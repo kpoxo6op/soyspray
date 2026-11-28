@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+bb=/bin/busybox
+$bb mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+trap '$bb poweroff -f' EXIT
+$bb mount -t proc proc /proc
+$bb mount -t sysfs sysfs /sys
+$bb mount -t cgroup2 cgroup2 /sys/fs/cgroup
+$bb ip link set lo up
+/bin/warden --json --protected /lab/.env --config /lab/status.conf \
+    --weights /lab/model.bin >/run/events 2>/run/warden.log &
+warden=$!
+for _ in $($bb seq 100); do
+    $bb grep -q 'READY mode=4' /run/warden.log && break
+    kill -0 "$warden" 2>/dev/null || break
+    $bb sleep 0.05
+done
+if ! $bb grep -q 'READY mode=4' /run/warden.log; then
+    $bb tail -30 /run/warden.log
+    exit 1
+fi
+/usr/bin/python3 -ISB /lab/lesson.py
