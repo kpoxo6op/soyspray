@@ -1,8 +1,9 @@
 """Rotate one boundary cell about its shared face in the two perpendicular 4D directions."""
 
-import numpy as np
-import moderngl as gl
 from pathlib import Path
+
+import moderngl as gl
+import numpy as np
 
 HERE = Path(__file__).resolve().parent
 

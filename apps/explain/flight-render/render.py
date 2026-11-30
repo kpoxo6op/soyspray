@@ -2,18 +2,17 @@
 
 import argparse
 import json
-from pathlib import Path
 import subprocess
 import tempfile
-
-from captions import script
-from hinge import setup_hinge
-from timing import flight_pose
+from pathlib import Path
 
 import moderngl as gl
 import numpy as np
+from captions import script
+from hinge import setup_hinge
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.interpolate import CubicSpline
+from timing import flight_pose
 
 HERE = Path(__file__).resolve().parent
 FPS = 60

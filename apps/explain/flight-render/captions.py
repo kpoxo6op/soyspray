@@ -1,6 +1,6 @@
 """One-line film cues. Times in the second act follow the 4D hinge motion."""
 
-from timing import markers, FIRST_HOLD, SECOND_HOLD
+from timing import FIRST_HOLD, SECOND_HOLD, markers
 
 POV = {
     "120-cell": (
