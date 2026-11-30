@@ -80,7 +80,7 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
-      slug: 'four-d', title: 'Four dimensions', summary: 'Fly through four-dimensional figures and their mirrored chambers in a continuous first-person film.',
+      slug: 'four-d', title: 'Four dimensions', summary: 'Fly through four-dimensional chambers and follow twelve landmarks on a four-axis map.',
       path: '/four-d/', store: 'explain.four-d.done', link: 'id',
       chapters: exhibits.map((e,i) => ({
         id: e.id, title: e.title, section: 'Four-dimensional shapes', goal: e.subtitle,

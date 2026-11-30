@@ -29,9 +29,13 @@ Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shar
 
 ## Four dimensions
 
-Open `/four-d/` for a 4 minute 24 second, 1080p60 first-person flight through the 120-cell, tesseract, 5-cell and 16-cell. A full-screen title introduces each flight, then one line near the bottom describes the current turn. The camera slows and holds at the doorway and inside the cell. The camera crosses a real face of a projected boundary cell. Light strips and repeated corridors are mirror reflections inside that cell. Each flight then isolates two adjacent cells. The gold face remains fixed as the teal cell unfolds. The camera stops edge-on to the face, moves back to reveal it, then watches the cell fold along the fourth direction. The 5-cell highlights the fifth vertex and the 16-cell traces the edges of its octahedral equator.
+Open `/four-d/` for a 6 minute 24 second tour through the 120-cell, tesseract, 5-cell and 16-cell at 1080p60. Each flight crosses a face of a projected boundary cell. Reflections in its walls create the repeating corridors. A 30-second excursion then visits three vertices, edges or faces before two adjacent cells unfold around their shared gold face.
 
-Click or press OK to pause and choose a shape. During flight, Left and Right seek five seconds. Up and Down change figures. The normal route honours reduced motion. `/four-d/?tour=1` starts the hands-free loop on the TV. Chapter hashes such as `#tesseract` start directly at a title.
+The corner map shows X/Z and Y/W views of the same scene. White marks the camera and its viewing direction. Gold tracks the entry doorway, the current landmark, then a corner on the moving teal room. Both panes use the original model coordinates. Their scales stay fixed within each shot.
+
+The 3D projection permits several 4D positions for the same screen-space camera. For the fly-in, the map places the camera in the entry cell’s hyperplane. During the excursion it shares the landmark’s W coordinate. During the fold it lies in the stationary room’s hyperplane.
+
+Click or press OK to pause, choose a shape or revisit one of its three landmarks. During flight, Left and Right seek five seconds. Up and Down change figures. The normal route honours reduced motion. `/four-d/?tour=1` starts the hands-free loop on the TV. Chapter hashes such as `#tesseract` start directly at a title.
 
 The four source clips under `app/four-d/films/` are remuxed with FFmpeg during the Explain build into one revisioned, byte-seekable MP4. The player uses the native video decoder. Regenerate the clips with `python flight-render/render.py app/four-d/films` from this app's directory on a machine with EGL, ModernGL, NumPy, SciPy, Pillow, the DejaVu and Quicksand fonts, Node and FFmpeg. The source geometry and chapter timing are shared with the catalog. Promote and roll back using the existing Explain image workflow.
 

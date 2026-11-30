@@ -5,7 +5,7 @@ console.log(
     cardSeconds,
     shapes: exhibits.map((e) => {
       const m = makeShape(e.id);
-      return { ...e, vertices: m.vertices, edges: m.edges, cell: [...m.cell], cellFaces: m.cellFaces };
+      return { ...e, vertices: m.vertices, edges: m.edges, faces: m.faces, cell: [...m.cell], cellFaces: m.cellFaces };
     }),
   }),
 );

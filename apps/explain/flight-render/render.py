@@ -10,6 +10,8 @@ import moderngl as gl
 import numpy as np
 from captions import script
 from hinge import setup_hinge
+from landmarks import SECONDS, setup_excursion
+from navigation import Navigator
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.interpolate import CubicSpline
 from timing import flight_pose
@@ -182,7 +184,12 @@ def projection(shape):
         if shape["id"] == "tesseract" and b in cell and a not in cell:
             a, b = b, a  # The light travels from the outer cube toward the inner one.
         instances.append([*projected[a], *projected[b], radius, group])
-    return np.float32(planes), np.float32(instances)
+    # The POV starts in the chosen cell's hyperplane. Its 4D centre and three
+    # independent directions give a unique lift for every 3D camera position.
+    affine = np.linalg.lstsq(
+        np.column_stack((projected[cell], np.ones(len(cell)))), pts[cell], rcond=None
+    )[0]
+    return np.float32(planes), np.float32(instances), affine
 
 
 def tube():
@@ -195,7 +202,7 @@ def tube():
 
 
 def setup(ctx, shape, size):
-    planes, edges = projection(shape)
+    planes, edges, affine = projection(shape)
     wall = ctx.program(vertex_shader=VERTEX, fragment_shader=(HERE / "mirrors.frag").read_text())
     quad = ctx.vertex_array(
         wall, [(ctx.buffer(np.float32([[-1, -1], [3, -1], [-1, 3]])), "2f", "xy")]
@@ -227,6 +234,14 @@ def setup(ctx, shape, size):
         beacon = ctx.vertex_array(
             glow, [(ctx.buffer(np.float32([[-1, -1], [3, -1], [-1, 3]])), "2f", "xy")]
         )
+
+    cell = set(shape["cell"])
+    map_edges = [e for e in shape["edges"] if all(v in cell for v in e)]
+    points = np.array(shape["vertices"])
+    gate = points[shape["cellFaces"][0]].mean(axis=0)
+    path = splines[0](np.linspace(0, 1, 100))
+    bounds = np.vstack([points[list(cell)], np.column_stack([path, np.ones(len(path))]) @ affine])
+    nav = Navigator(points, map_edges, bounds, "Doorway")
 
     def draw(t, fade):
         pos, aim, bank = (s(t) for s in splines)
@@ -264,6 +279,8 @@ def setup(ctx, shape, size):
                 beacon.render()
                 ctx.disable(gl.BLEND)
 
+        return nav, np.r_[pos, 1] @ affine, unit(-cam[2] @ affine[:3]), gate
+
     return draw
 
 
@@ -292,6 +309,7 @@ def render_shot(ctx, target, shape, card_seconds, size, out, still, act):
         .filter(ImageFilter.GaussianBlur(3))
     )
     hinge = setup_hinge(ctx, shape, size, tube, backdrop)
+    excursion = setup_excursion(ctx, shape, size, tube, backdrop)
     card = title_card(shape, size)
     last_pose = None
     last_image = None
@@ -312,12 +330,35 @@ def render_shot(ctx, target, shape, card_seconds, size, out, still, act):
             if last_pose == (t, fade):
                 return last_image
             last_pose = (t, fade)
-            draw(t, fade)
+            nav, eye, direction, poi = draw(t, fade)
+            marker = None
+        elif seconds < shape["flightLength"] + SECONDS:
+            t = seconds - shape["flightLength"]
+            fade = smooth(0, 0.65, t) * (1 - smooth(SECONDS - 0.65, SECONDS, t))
+            nav, eye, direction, poi, marker = excursion(t, fade)
         else:
-            t = (seconds - shape["flightLength"]) / (shape["length"] - shape["flightLength"])
-            hinge(t, smooth(0, 0.033, t) * (1 - smooth(0.963, 1, t)))
+            t = (seconds - shape["flightLength"] - SECONDS) / (
+                shape["length"] - shape["flightLength"] - SECONDS
+            )
+            fade = smooth(0, 0.033, t) * (1 - smooth(0.963, 1, t))
+            nav, eye, direction, poi, marker = hinge(t, fade)
         data = target.read(components=3, alignment=1)
-        last_image = np.frombuffer(data, dtype="u1").reshape(size[1], size[0], 3)[::-1].tobytes()
+        img = Image.frombytes("RGB", size, data, "raw", "RGB", 0, -1)
+        if marker is not None and fade > 0.15:
+            # Corners of an open reticle leave the actual vertex or face visible.
+            overlay = ImageDraw.Draw(img)
+            r = max(3, round(size[1] * 0.012))
+            x, y = marker
+            for a in range(0, 360, 90):
+                overlay.arc(
+                    [x - r, y - r, x + r, y + r],
+                    a + 10,
+                    a + 72,
+                    fill=tuple(round(c * fade) for c in (255, 205, 87)),
+                    width=max(1, round(r * 0.2)),
+                )
+        nav.stamp(img, eye, direction, poi, fade)
+        last_image = img.tobytes()
         return last_image
 
     if still:
@@ -327,7 +368,11 @@ def render_shot(ctx, target, shape, card_seconds, size, out, still, act):
         return
     captions = tempfile.TemporaryDirectory(prefix="soy-flight-")
     subtitle = Path(captions.name) / "cues.ass"
-    script(shape, subtitle)
+    start = shape["flightLength"] if act == "landmarks" else 0
+    end = {"flight": shape["flightLength"], "landmarks": start + SECONDS, "both": shape["length"]}[
+        act
+    ]
+    script(shape, subtitle, start)
     args = [
         "ffmpeg",
         "-hide_banner",
@@ -374,7 +419,7 @@ def render_shot(ctx, target, shape, card_seconds, size, out, still, act):
         str(out / (shape["id"] + ".mp4")),
     ]
     with subprocess.Popen(args, stdin=subprocess.PIPE) as enc:
-        for i in range(FPS * (shape["flightLength"] if act == "flight" else shape["length"])):
+        for i in range(FPS * start, FPS * end):
             enc.stdin.write(frame(i / FPS))
         enc.stdin.close()
         if enc.wait():
@@ -388,9 +433,9 @@ def main():
     cli.add_argument("--shape")
     cli.add_argument(
         "--act",
-        choices=["flight", "both"],
+        choices=["flight", "landmarks", "both"],
         default="both",
-        help="render just the approach for an edit, or the whole chapter",
+        help="render one camera act for an edit, or the complete chapter",
     )
     cli.add_argument("--width", type=int, default=1920)
     cli.add_argument("--still", type=float, nargs="+")

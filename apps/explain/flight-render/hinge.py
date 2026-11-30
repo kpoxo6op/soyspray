@@ -4,6 +4,7 @@ from pathlib import Path
 
 import moderngl as gl
 import numpy as np
+from navigation import Navigator
 
 HERE = Path(__file__).resolve().parent
 
@@ -41,20 +42,36 @@ def hinged_pair(shape):
     groups = np.array([2 if i in face and j in face else int(i in b and j in b) for i, j in edges])
     scale = np.max(np.linalg.norm(coords[list(ids)], axis=1))
 
-    def project(amount):
+    def rotated(amount):
         q = coords.copy()
         c, s = np.cos(amount * (np.pi - angle)), np.sin(amount * (np.pi - angle))
         q[b, 2], q[b, 3] = c * coords[b, 2] - s * coords[b, 3], s * coords[b, 2] + c * coords[b, 3]
+        return q
+
+    def project(amount):
+        q = rotated(amount)
         # A fixed oblique projection makes displacement along w visible in depth.
         return (
             np.stack([-q[:, 2], q[:, 1] + 0.65 * q[:, 3], q[:, 0] + 1.05 * q[:, 3]], axis=1) / scale
         )
 
-    return project, np.array(edges), groups, face
+    basis = np.stack([u, v, z, w])
+    # Far corner of the moving room; pick the frontmost among equally far vertices.
+    far = b[np.isclose(coords[b, 3], coords[b, 3].max())]
+    tracked = far[np.argmax(project(0)[far, 2])]
+
+    def tracked_point(amount):
+        return mid + rotated(amount)[tracked] @ basis
+
+    def lift_camera(pos):
+        # Choose the stationary cell's hyperplane (local w=0).
+        return mid + np.array([pos[2], pos[1], -pos[0], 0]) * scale @ basis
+
+    return project, np.array(edges), groups, face, tracked, tracked_point, lift_camera
 
 
 def setup_hinge(ctx, shape, size, tube, backdrop):
-    project, edges, groups, face = hinged_pair(shape)
+    project, edges, groups, face, tracked, tracked_point, lift_camera = hinged_pair(shape)
     vertex = (HERE / "struts.vert").read_text()
     rails = ctx.program(vertex_shader=vertex, fragment_shader=(HERE / "hinge.frag").read_text())
     instance = ctx.buffer(reserve=len(edges) * 8 * 4)
@@ -116,6 +133,14 @@ void main(){pixel=vec4(vec3(1.,.59,.07)*fade,.31);}""",
             return np.array(side)
         return move(side, front, 23.3, 26.6, seconds)
 
+    points = np.array(shape["vertices"])
+    bounds = [
+        *points[np.unique(edges)],
+        *[lift_camera(camera_pose(t)) for t in np.linspace(0, 34, 50)],
+        *[tracked_point(t) for t in np.linspace(0, 1, 30)],
+    ]
+    # Only the stationary room belongs to the fixed outline on the map.
+    nav = Navigator(points, edges[groups != 1], bounds, "Teal corner")
     for shader in (rails, glass):
         shader["resolution"].value = size
         shader["focal"].value = 3.02
@@ -148,5 +173,9 @@ void main(){pixel=vec4(vec3(1.,.59,.07)*fade,.31);}""",
         ctx.blend_func = gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA
         panel.render(mode=gl.TRIANGLE_FAN)
         ctx.disable(gl.BLEND)
+        view = cam @ (world[tracked] - pos)
+        screen = np.array(size) / 2 + view[:2] * [1, -1] * 3.02 * size[1] / (-2 * view[2])
+        eye4 = lift_camera(pos)
+        return nav, eye4, unit(lift_camera(pos - axis) - eye4), tracked_point(amount), screen
 
     return draw

@@ -6,6 +6,7 @@ const menu = document.querySelector('#menu');
 const notice = document.querySelector('#notice');
 const resume = document.querySelector('#resume');
 const gallery = document.querySelector('#shapes');
+const landmarks = document.querySelector('#landmarks');
 const full = document.querySelector('#full');
 const total = exhibits.reduce((sum, e) => sum + e.length, 0);
 const starts = exhibits.map((_, i) => exhibits.slice(0, i).reduce((sum, e) => sum + e.length, 0));
@@ -29,6 +30,18 @@ function controls(message = '') {
   attempt++;
   film.pause();
   notice.textContent = message;
+  const exhibit = exhibits[chapter];
+  const stopTimes = [3, 12, 24];
+  landmarks.replaceChildren(...exhibit.landmarks.map((name, i) => {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.disabled = !ready;
+    button.onclick = () => {
+      film.currentTime = starts[chapter] + exhibit.flightLength + stopTimes[i];
+      play();
+    };
+    return button;
+  }));
   menu.hidden = false;
   resume.focus({ preventScroll: true });
 }

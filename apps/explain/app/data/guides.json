@@ -543,7 +543,7 @@
  {
   "slug": "four-d",
   "title": "Four dimensions",
-  "summary": "Fly through four-dimensional figures and their mirrored chambers in a continuous first-person film.",
+  "summary": "Fly through four-dimensional chambers and follow twelve landmarks on a four-axis map.",
   "path": "/four-d/",
   "store": "explain.four-d.done",
   "link": "id",
@@ -554,31 +554,31 @@
     "section": "Four-dimensional shapes",
     "goal": "Through a pentagon",
     "start": 0,
-    "length": 68
+    "length": 98
    },
    {
     "id": "tesseract",
     "title": "Tesseract",
     "section": "Four-dimensional shapes",
     "goal": "Between two cubes",
-    "start": 68,
-    "length": 66
+    "start": 98,
+    "length": 96
    },
    {
     "id": "5-cell",
     "title": "5-cell",
     "section": "Four-dimensional shapes",
     "goal": "Past the fifth vertex",
-    "start": 134,
-    "length": 64
+    "start": 194,
+    "length": 94
    },
    {
     "id": "16-cell",
     "title": "16-cell",
     "section": "Four-dimensional shapes",
     "goal": "Through the equator",
-    "start": 198,
-    "length": 66
+    "start": 288,
+    "length": 96
    }
   ]
  }

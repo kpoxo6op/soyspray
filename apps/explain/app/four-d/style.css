@@ -45,6 +45,11 @@ h1 {
     normal clamp(2rem, 6vw, 4rem)/1.1 Georgia,
     serif;
 }
+h2 {
+  margin: 24px 0 10px;
+  font-size: 1rem;
+  color: #d6bd88;
+}
 #notice {
   color: #c7d9d4;
 }
