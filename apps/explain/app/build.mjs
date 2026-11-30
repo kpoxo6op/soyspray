@@ -36,12 +36,12 @@ const html = renderPage(guides, {
 });
 writeFileSync(resolve(out, 'index.html'), html);
 
-if (!plain) {
-  const net = resolve(out, 'network');
-  mkdirSync(net, { recursive: true });
+for (const guide of plain ? [] : ['network', 'four-d']) {
+  const destination = resolve(out, guide);
+  mkdirSync(destination, { recursive: true });
   await build({
-    entryPoints: [resolve(here, 'network/main.js')],
-    outfile: resolve(net, 'app.js'),
+    entryPoints: [resolve(here, guide, 'main.js')],
+    outfile: resolve(destination, 'app.js'),
     bundle: true,
     format: 'iife',
     platform: 'browser',
@@ -50,9 +50,13 @@ if (!plain) {
     legalComments: 'eof',
     logLevel: 'warning',
   });
-  copyFileSync(resolve(here, 'network/network.svg'), resolve(net, 'network.svg'));
-  let page = readFileSync(resolve(here, 'network/index.html'), 'utf8');
-  for (const asset of ['app.js', 'app.css', 'network.svg']) page = page.replace(`"${asset}"`, `"${asset}?v=${rev(resolve(net, asset))}"`);
-  writeFileSync(resolve(net, 'index.html'), page);
+  const assets = ['app.js', 'app.css'];
+  if (guide === 'network') {
+    copyFileSync(resolve(here, 'network/network.svg'), resolve(destination, 'network.svg'));
+    assets.push('network.svg');
+  }
+  let page = readFileSync(resolve(here, guide, 'index.html'), 'utf8');
+  for (const asset of assets) page = page.replace(`"${asset}"`, `"${asset}?v=${rev(resolve(destination, asset))}"`);
+  writeFileSync(resolve(destination, 'index.html'), page);
 }
 console.log('built', out);
