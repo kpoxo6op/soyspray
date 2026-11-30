@@ -543,42 +543,42 @@
  {
   "slug": "four-d",
   "title": "Four dimensions",
-  "summary": "Rotate four-dimensional shapes, inspect a single cell and sweep a three-dimensional slice.",
+  "summary": "Fly through four-dimensional figures and their mirrored chambers in a continuous first-person film.",
   "path": "/four-d/",
   "store": "explain.four-d.done",
   "link": "id",
   "chapters": [
    {
+    "id": "120-cell",
+    "title": "120-cell",
+    "section": "Four-dimensional shapes",
+    "goal": "Through a pentagon",
+    "start": 0,
+    "length": 68
+   },
+   {
     "id": "tesseract",
     "title": "Tesseract",
     "section": "Four-dimensional shapes",
-    "goal": "Eight cubes",
-    "start": 0,
-    "length": 39
+    "goal": "Between two cubes",
+    "start": 68,
+    "length": 66
    },
    {
     "id": "5-cell",
     "title": "5-cell",
     "section": "Four-dimensional shapes",
-    "goal": "Five tetrahedra",
-    "start": 39,
-    "length": 39
+    "goal": "Past the fifth vertex",
+    "start": 134,
+    "length": 64
    },
    {
     "id": "16-cell",
     "title": "16-cell",
     "section": "Four-dimensional shapes",
-    "goal": "Sixteen tetrahedra",
-    "start": 78,
-    "length": 39
-   },
-   {
-    "id": "120-cell",
-    "title": "120-cell",
-    "section": "Four-dimensional shapes",
-    "goal": "120 dodecahedra",
-    "start": 117,
-    "length": 52
+    "goal": "Through the equator",
+    "start": 198,
+    "length": 66
    }
   ]
  }

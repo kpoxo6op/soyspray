@@ -5,86 +5,38 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="robots" content="noindex" />
-    <meta name="theme-color" content="#0a1017" />
+    <meta name="theme-color" content="#030508" />
     <title>Four dimensions · Soyspray</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
-    <header>
-      <a href="/" class="brand" aria-label="Soyspray explainers home"
-        ><span class="mark" aria-hidden="true">◇</span> Soyspray <span class="brand-end">/ Explain</span></a
-      >
-      <div class="actions">
-        <button id="tour">Play tour</button
-        ><button id="full" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
-      </div>
-    </header>
-    <main>
-      <div class="intro">
-        <h1>Four dimensions<span>.</span></h1>
-        <p>Four shapes to turn, take apart and slice.</p>
-      </div>
-      <div class="bench">
-        <section class="stage" aria-label="Interactive model">
-          <div class="stage-head"><span id="stage-title"></span><span id="stage-kind"></span></div>
-          <canvas
-            id="model"
-            role="button"
-            aria-pressed="false"
-            tabindex="0"
-            aria-label="Shape model. Drag or use arrow keys to orbit."
-          ></canvas>
-          <div class="stage-foot">
-            <span class="key" id="key"></span
-            ><span id="orbit-hint">Drag to orbit · OK for arrow controls</span>
+    <main aria-label="Four dimensions">
+      <video
+        id="film"
+        src="flight.mp4"
+        muted
+        playsinline
+        loop
+        preload="auto"
+        tabindex="0"
+        role="button"
+        aria-label="Flight through four dimensions. Press OK or tap to pause and choose a shape."
+      ></video>
+      <section id="menu" hidden aria-label="Flight controls">
+        <div class="sheet">
+          <p id="notice" role="status"></p>
+          <h1>Four dimensions</h1>
+          <nav id="shapes" aria-label="Choose a shape"></nav>
+          <div class="transport">
+            <button id="back" aria-label="Rewind five seconds">−5 s</button>
+            <button id="resume">Resume flight</button>
+            <button id="forward" aria-label="Advance five seconds">+5 s</button>
           </div>
-        </section>
-        <section class="panel" aria-label="Shape controls">
-          <div>
-            <span class="eyebrow">Selected shape</span>
-            <h2 id="title"></h2>
-          </div>
-          <div class="modes" aria-label="Model view">
-            <button data-mode="projection">Projection</button
-            ><button data-mode="lens" hidden>Look inside</button><button data-mode="chamber">One cell</button
-            ><button data-mode="slice">Slice</button>
-          </div>
-          <p id="explanation"></p>
-          <p class="lesson" id="lesson"></p>
-          <div class="adjust">
-            <div class="label-row">
-              <label id="paramLabel" for="param">4D rotation</label><output id="value" for="param"></output>
-            </div>
-            <input type="range" id="param" min="0" max="360" step="1" value="0" />
-            <div class="play-row"><button id="motion"></button><button id="reset">Reset view</button></div>
-          </div>
-          <div class="stats-wrap">
-            <p class="eyebrow">Whole shape</p>
-            <dl class="stats" aria-label="Whole shape counts">
-              <div>
-                <dt>Vertices</dt>
-                <dd id="vertices"></dd>
-              </div>
-              <div>
-                <dt>Edges</dt>
-                <dd id="edges"></dd>
-              </div>
-              <div>
-                <dt>Faces</dt>
-                <dd id="faces"></dd>
-              </div>
-              <div>
-                <dt>Cells</dt>
-                <dd id="cells"></dd>
-              </div>
-            </dl>
-          </div>
-        </section>
-      </div>
-      <nav class="gallery" id="gallery" aria-label="Choose a four-dimensional shape"></nav>
+          <div class="secondary"><a href="/">All guides</a><button id="full">Fullscreen</button></div>
+        </div>
+      </section>
     </main>
-    <noscript>Enable JavaScript to explore the shapes.</noscript>
     <script src="app.js" defer></script>
   </body>
 </html>
