@@ -3,6 +3,8 @@
 // explainer, a 3D guide served from this image); `--plain` writes dist-plain/, the catalog with native controls
 // only, for the agent comparison.
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
+import { exhibits } from './four-d/story.js';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
@@ -54,6 +56,29 @@ for (const guide of plain ? [] : ['network', 'four-d']) {
   if (guide === 'network') {
     copyFileSync(resolve(here, 'network/network.svg'), resolve(destination, 'network.svg'));
     assets.push('network.svg');
+  }
+  if (guide === 'four-d') {
+    // Remux once so native playback crosses chapters without decoder restarts.
+    const sources = resolve(here, 'four-d/films');
+    const list = exhibits.map(e => "file 'file:" + e.id + ".mp4'").join('\n');
+    const metadataPath = resolve(destination, 'chapters.ffmeta');
+    let seconds = 0;
+    const chapters = exhibits.map(e => {
+      const start = seconds;
+      seconds += e.length;
+      return `[CHAPTER]\nTIMEBASE=1/1\nSTART=${start}\nEND=${seconds}\ntitle=${e.title}`;
+    });
+    writeFileSync(metadataPath, [';FFMETADATA1', ...chapters].join('\n')+'\n');
+    try {
+      execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'concat', '-safe', '0', '-protocol_whitelist', 'file,pipe', '-i', 'pipe:0',
+        '-f', 'ffmetadata', '-i', metadataPath, '-map', '0:v:0', '-map_chapters', '1',
+        '-c', 'copy', '-movflags', '+faststart', resolve(destination, 'flight.mp4')],
+        { cwd: sources, input: list+'\n' });
+    } finally {
+      rmSync(metadataPath);
+    }
+    assets.push('flight.mp4');
   }
   let page = readFileSync(resolve(here, guide, 'index.html'), 'utf8');
   for (const asset of assets) page = page.replace(`"${asset}"`, `"${asset}?v=${rev(resolve(destination, asset))}"`);

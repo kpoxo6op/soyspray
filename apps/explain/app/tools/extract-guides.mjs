@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { beatSeconds, exhibits, viewsFor } from '../four-d/story.js';
+import { exhibits } from '../four-d/story.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const apps = resolve(here, '../../..');
@@ -80,11 +80,11 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
-      slug: 'four-d', title: 'Four dimensions', summary: 'Rotate four-dimensional shapes, inspect a single cell and sweep a three-dimensional slice.',
+      slug: 'four-d', title: 'Four dimensions', summary: 'Fly through four-dimensional figures and their mirrored chambers in a continuous first-person film.',
       path: '/four-d/', store: 'explain.four-d.done', link: 'id',
       chapters: exhibits.map((e,i) => ({
         id: e.id, title: e.title, section: 'Four-dimensional shapes', goal: e.subtitle,
-        start: exhibits.slice(0,i).reduce((seconds, shape) => seconds + viewsFor(shape).length * beatSeconds, 0), length: viewsFor(e).length * beatSeconds,
+        start: exhibits.slice(0,i).reduce((seconds, shape) => seconds + shape.length, 0), length: e.length,
       })),
     },
   ];

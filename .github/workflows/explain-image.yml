@@ -46,6 +46,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12.13"
+      - name: Ensure the film remuxer is available
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Check the chapter list against both guides
         run: |
           (cd apps/pearl-guide/app && npm ci)
@@ -79,6 +81,8 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/missing")" = 404
           curl --fail --silent "$base/four-d/" -o "$RUNNER_TEMP/four-d.html"
           grep -q '<title>Four dimensions' "$RUNNER_TEMP/four-d.html"
+          film=$(grep -oE 'flight\.mp4\?v=[0-9a-f]{16}' "$RUNNER_TEMP/four-d.html")
+          test "$(curl --silent --output /dev/null --range 0-127 --write-out '%{http_code} %{size_download}' "$base/four-d/$film")" = '206 128'
           test "$(curl --silent --output /dev/null --write-out '%{redirect_url}' "$base/four-d?tour=1")" = "$base/four-d/?tour=1"
           # the network explainer, served from this image
           curl --fail --silent --dump-header "$RUNNER_TEMP/net.headers" -o "$RUNNER_TEMP/net.html" "$base/network/"

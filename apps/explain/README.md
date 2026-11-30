@@ -29,9 +29,11 @@ Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shar
 
 ## Four dimensions
 
-Open `/four-d/` to explore the tesseract, 5-cell, 16-cell and 120-cell. Select a shape, drag to orbit its 3D image or focus the model and press OK to enter arrow-key orbit. Press OK again to navigate the controls. The rotation slider turns the shape in the x–w plane. **One cell** isolates a boundary solid. **Slice** sweeps a constant-w cut through the original orientation. Counts describe the whole shape. On the 120-cell, **Look inside** places the projection point just outside one dodecahedron to reveal nested pentagonal chambers. **Play tour** loops through all thirteen views, or open `/four-d/?tour=1#tesseract` on a TV. Selecting a control lets you take over. Reduced-motion preferences start the guide still.
+Open `/four-d/` for a 4 minute 24 second, 1080p60 first-person flight through the 120-cell, tesseract, 5-cell and 16-cell. A full-screen title introduces each flight, then one line near the bottom describes the current turn. The camera slows and holds at the doorway and inside the cell. The camera crosses a real face of a projected boundary cell. Light strips and repeated corridors are mirror reflections inside that cell. Each flight then isolates two adjacent cells. The gold face remains fixed as the teal cell unfolds. The camera stops edge-on to the face, moves back to reveal it, then watches the cell fold along the fourth direction. The 5-cell highlights the fifth vertex and the 16-cell traces the edges of its octahedral equator.
 
-The build bundles `app/four-d/` into the existing Explain image. The geometry check exercises the actual regular polytopes and the cuts. The image workflow checks the live nginx route. Promote and roll back the Explain digest as below.
+Click or press OK to pause and choose a shape. During flight, Left and Right seek five seconds. Up and Down change figures. The normal route honours reduced motion. `/four-d/?tour=1` starts the hands-free loop on the TV. Chapter hashes such as `#tesseract` start directly at a title.
+
+The four source clips under `app/four-d/films/` are remuxed with FFmpeg during the Explain build into one revisioned, byte-seekable MP4. The player uses the native video decoder. Regenerate the clips with `python flight-render/render.py app/four-d/films` from this app's directory on a machine with EGL, ModernGL, NumPy, SciPy, Pillow, the DejaVu and Quicksand fonts, Node and FFmpeg. The source geometry and chapter timing are shared with the catalog. Promote and roll back using the existing Explain image workflow.
 
 ## Network explainer
 
