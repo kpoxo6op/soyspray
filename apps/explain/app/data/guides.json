@@ -539,5 +539,47 @@
     "goal": "Private name lookups, ad blocking, smooth calls, tighter Tailscale, and what to do first."
    }
   ]
+ },
+ {
+  "slug": "four-d",
+  "title": "Four dimensions",
+  "summary": "Rotate four-dimensional shapes, inspect a single cell and sweep a three-dimensional slice.",
+  "path": "/four-d/",
+  "store": "explain.four-d.done",
+  "link": "id",
+  "chapters": [
+   {
+    "id": "tesseract",
+    "title": "Tesseract",
+    "section": "Four-dimensional shapes",
+    "goal": "Eight cubes",
+    "start": 0,
+    "length": 39
+   },
+   {
+    "id": "5-cell",
+    "title": "5-cell",
+    "section": "Four-dimensional shapes",
+    "goal": "Five tetrahedra",
+    "start": 39,
+    "length": 39
+   },
+   {
+    "id": "16-cell",
+    "title": "16-cell",
+    "section": "Four-dimensional shapes",
+    "goal": "Sixteen tetrahedra",
+    "start": 78,
+    "length": 39
+   },
+   {
+    "id": "120-cell",
+    "title": "120-cell",
+    "section": "Four-dimensional shapes",
+    "goal": "120 dodecahedra",
+    "start": 117,
+    "length": 52
+   }
+  ]
  }
 ]

@@ -27,6 +27,12 @@ an origin with the catalog, the catalog shows each guide's own Done ticks
 Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shares
 `pearl.stage0.kit` with Pearl.
 
+## Four dimensions
+
+Open `/four-d/` to explore the tesseract, 5-cell, 16-cell and 120-cell. Select a shape, drag to orbit its 3D image or focus the model and use the arrow keys. The rotation slider turns the shape in the x–w plane. **One cell** isolates a boundary solid. **Slice** sweeps a constant-w cut through the original orientation. Counts describe the whole shape. On the 120-cell, **Look inside** places the projection point just outside one dodecahedron to reveal nested pentagonal chambers. **Play tour** loops through all thirteen views, or open `/four-d/?tour=1#tesseract` on a TV. Selecting a control lets you take over. Reduced-motion preferences start the guide still.
+
+The build bundles `app/four-d/` into the existing Explain image. The geometry check exercises the actual regular polytopes and the cuts. The image workflow checks the live nginx route. Promote and roll back the Explain digest as below.
+
 ## Network explainer
 
 `app/network/` is a 3D player in 16 chapters for someone who has never set up a
