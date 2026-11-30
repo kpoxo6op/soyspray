@@ -551,14 +551,24 @@ input[type='range'] {
   header {
     height: 42px;
   }
+  main {
+    padding-top: 8px;
+  }
   .intro {
-    margin: 8px 0;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    height: 42px;
+    display: flex;
+    align-items: center;
   }
   .intro h1 {
-    font-size: 2rem;
+    font-size: 1.45rem;
   }
   .intro p {
-    font-size: 0.9rem;
+    display: none;
   }
   .bench {
     grid-template-columns: minmax(0, 1.35fr) minmax(370px, 1fr);
