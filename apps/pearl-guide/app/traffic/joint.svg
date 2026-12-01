@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="420" viewBox="0 0 580 420">
+<rect width="580" height="420" rx="18" fill="#182e34"/>
+<g font-family="sans-serif" fill="#eff6f2">
+<text x="32" y="49" font-size="25" font-weight="bold">Вид сбоку · плата перевёрнута</text>
+<rect x="54" y="256" width="471" height="38" rx="3" fill="#315f62"/>
+<path fill="#dcac64" d="M201 245h135v11H201z"/>
+<path stroke="#d4dedd" stroke-width="11" d="M270 137v200"/>
+<rect x="241" y="318" width="57" height="42" rx="11" fill="#c49e70"/>
+<path d="m44 110 49-29 94 75-13 18z" fill="#657b83"/>
+<path d="m187 156 77 82-20 7-70-71z" fill="#bdc9c7"/>
+<path stroke="#d3d9d5" stroke-width="7" fill="none" d="M512 131q-96 18-234 110"/>
+<path d="M242 244q19-8 28-30 6 23 29 30z" fill="#e2e8ec"/>
+<text x="40" y="210" font-size="24">Жало</text><text x="378" y="112" font-size="24">Припой</text>
+<text x="315" y="339" font-size="22">Деталь</text><text x="315" y="375" font-size="19" fill="#b5c7c7">с другой стороны</text>
+</g></svg>

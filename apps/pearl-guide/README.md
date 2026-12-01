@@ -26,9 +26,21 @@ Files serves the printable STLs with the slicer settings. `#files`, `#kit` or
 `#chapters` in the address opens that panel. Ticks in Kit and Chapters stay in
 the reader's browser. The app stores nothing and needs no backup.
 
+## Traffic light on the bench
+
+Open `/soldering/` for the Russian bench guide. A left or right arrow, or the
+buttons on screen, changes one step. A link to a step restores it on reload.
+The photographs, component map and controls live in `app/traffic/`.
+The [seller manual](https://ae-pic-a1.aliexpress-media.com/kf/S23969b09691d4e61ad9e046b9fb7a3465.pdf)
+belongs to the [Micro USB DIY variant](https://www.aliexpress.com/item/1005010493148502.html).
+Pages 14 and 17 show the fitted resistors. Page 1 repeats a value and page 10
+uses a Type-C symbol. Verify loose resistor values with the meter and use the
+actual two-contact Micro USB footprint. Power and timing can be verified only
+after physical assembly.
+
 ## Soldering and shared controls
 
-`https://explain.soyspray.vip/soldering/` teaches first joints in the same image.
+`https://explain.soyspray.vip/soldering/?film` teaches first joints in the same image.
 It builds from `app/src/soldering-main.js` and the content in `app/src/soldering/`.
 Its folder ships only `data/bench.glb`, its own Draco decoder and revisioned JS/CSS;
 there is no Files panel. A null kit omits the Kit button and dialog.

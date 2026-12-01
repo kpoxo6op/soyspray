@@ -1,6 +1,6 @@
 // Each page is self-contained: relative assets, decoder copies and content revisions.
 import { build } from 'esbuild';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,3 +62,5 @@ for (const page of pages) {
   writeFileSync(resolve(out, 'index.html'), html);
   console.log('built', out, assets);
 }
+
+cpSync(resolve(here, 'traffic'), resolve(dist, 'soldering/traffic'), { recursive: true });
