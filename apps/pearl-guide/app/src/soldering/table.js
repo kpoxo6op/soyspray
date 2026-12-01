@@ -24,7 +24,7 @@ const MARKS = [
   ['solder', 38.4, 63.3, 'Wire stripper', 'Teal handles.', 'Chapter 5. Use the notch marked 28.'],
   ['solder', 51.2, 97.3, 'Multimeter, ANENG M126', 'Black and orange box.', 'Chapters 4 to 6: the beep checks a joint.'],
   ['solder', 50.6, 29.8, 'Heatshrink, 127 pieces', 'Black bag with a white label.', 'Chapter 5, over a splice.'],
-  ['solder', 59.3, 58.0, 'Practice kit, probably', 'Silver bag, a printed board shows through it.', 'Its green board with holes is the board in chapters 2 to 4. Its sheet shows how it is powered.'],
+  ['solder', 59.3, 58.0, 'Practice kit, probably', 'Silver bag, a printed board shows through it.', 'The opened kit has a black road base and four signal posts. Follow the photo guide at /soldering/.'],
   ['solder', 81.4, 39.6, 'Driver boards, probably', 'Silver bag with a white label. Five small green boards.', 'The board in chapter 6. Keep two untouched for Pearl.'],
   ['solder', 74.4, 69.1, '28 AWG silicone wire, probably', 'The big white bag.', 'Chapters 5 and 6.'],
   ['solder', 18.6, 38.0, 'JST battery leads, 10 pairs', 'Red and black wires in a small bag.', 'Chapter 6, to read the battery.'],
@@ -50,7 +50,7 @@ export const TABLE = {
   // The build adds a content revision (build.mjs).
   src: typeof __PEARL_PHOTOS__ !== 'undefined' ? __PEARL_PHOTOS__.table : 'data/table.jpg',
   alt: 'Boris’s soldering tools and Pearl parts laid out on an oak table, with numbered marks.',
-  missing: 'No stand came with the iron: an old board with two blocks is its rest, as chapter 1 shows. Still to buy at Jaycar: the TH1981 third hand, safety glasses and slide switches.',
+  missing: 'The current bench has a metal iron stand and a Jaycar TH1981 four-clip board holder. Wear safety glasses for soldering and trimming leads.',
   groups: TABLE_GROUPS,
   marks: MARKS.map(([group, x, y, name, looks, use], i) => ({ n: i + 1, group, x, y, name, looks, use })),
 };

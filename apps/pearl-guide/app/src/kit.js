@@ -18,7 +18,7 @@ export const GROUPS = [
     title: 'On your bench',
     when: 'Arrived from AliExpress, plus the resistors and white heatshrink from Jaycar. Tick each one as you unpack it.',
     items: [
-      ['station', 'CXG E60WT pen-style soldering iron, 60 W', 'Set 330 °C with the buttons on the handle. No stand came: put it down only on its rest board.', 'cxg e60wt soldering iron'],
+      ['station', 'CXG E60WT pen-style soldering iron, 60 W', 'Set 330 °C with the buttons on the handle. Park it in the metal stand.', 'cxg e60wt soldering iron'],
       ['solder', 'JCD 60/40 rosin-core solder, 0.8 mm, 50 g', 'The rosin core is the flux. It contains lead, so wash your hands after.', 'jcd 60 40 rosin core solder 0.8mm 50g'],
       ['flux', 'Flux pen', 'A dab makes a dull joint flow again.', 'solder flux pen'],
       ['braid', 'Desolder braid, 1.5 mm', 'Soaks up bridges and extra solder.', 'desolder braid 1.5mm'],
@@ -39,6 +39,7 @@ export const GROUPS = [
       ['motors', '0610 coreless motors (6 × 10 mm, 3.7 V), 4', 'The same size as Pearl’s fans, for the thrust test.', '0610 coreless motor 6x10mm 3.7v'],
       ['props', 'Gemfan 1219 props, 31 mm 3-blade, 0.8 mm hole', 'Press onto the motor shaft.', 'gemfan 1219 31mm 3 blade propeller 0.8mm'],
     ].map(byPost).concat([
+      { id: 'third_hand', name: 'Four-clip PCB holder', code: 'TH1981', why: 'Two clips hold opposite bare edges of the board above the mat.', shop: 'Jaycar', url: jaycar('TH1981') },
       { id: 'resistors', name: '10 kΩ resistors, pack of 8', code: 'RR0596', why: 'Two make the battery divider you check with the meter.', shop: 'Jaycar', url: jaycar('RR0596') },
       { id: 'sleeve', name: '1.5 mm white heatshrink', code: 'WH5570', why: 'Sleeves Pearl’s red and blue motor leads so they disappear on the white pod.', shop: 'Jaycar', url: jaycar('WH5570') },
     ]),
@@ -46,9 +47,8 @@ export const GROUPS = [
   {
     id: 'buy',
     title: 'Still to buy',
-    when: 'One Jaycar trip: the third hand and glasses before your first joint, switches before Pearl’s switched lead. Helium is click and collect only.',
+    when: 'One Jaycar trip: glasses before your first joint, switches before Pearl’s switched lead. Helium is click and collect only.',
     items: [
-      { id: 'third_hand', name: 'Third hand with magnifier', code: 'TH1981', why: 'A heavy base and two clips that hold the board and wires. Your AliExpress arms came without their base.', shop: 'Jaycar', url: jaycar('TH1981'), price: 19.9 },
       { id: 'glasses', name: 'Wrap-around clear safety glasses', code: 'TH3002', why: 'Solder and cut legs can flick. Wear them whenever the iron is hot.', shop: 'Jaycar', url: jaycar('TH3002'), price: 5.9 },
       { id: 'switch', name: 'SPDT micro slide switches, 2', code: 'SS0834', why: 'One for the practice lead and one for Pearl. Check it fits the hatch’s switch cradle, drawn for an SS-12D00.', shop: 'Jaycar', url: jaycar('SS0834'), price: 6 },
       { id: 'helium', name: 'Alpen Jumbo helium balloon tank', why: '90% helium, 10% oxygen. Enough for the first fill and several top-ups.', shop: 'Spotlight', url: 'https://www.spotlightstores.com/en-nz/p/alpen-jumbo-helium-balloon-tank/BP80530768-blue', price: 85 },
@@ -63,8 +63,8 @@ export const GROUPS = [
       { id: 'coins', name: 'Coins: six $2 and four 10c', why: '$2 weighs 10 g and 10c weighs 3.3 g: handy test weights.' },
       { id: 'cup', name: 'A paper cup and sewing thread', why: 'For the lift test.' },
       { id: 'tape', name: 'Tape measure, masking tape, a small block of foam or wood', why: 'For measuring the orb and the thrust test.' },
-      { id: 'stand', name: 'An old wooden board and two small wood blocks', why: 'The iron’s rest, as no stand came. Tape or screw the blocks down so they cannot slide.' },
-      { id: 'sponge', name: 'A piece of cellulose kitchen sponge', why: 'Sits on the board, damp, for wiping the tip. Synthetic foam melts.' },
+      { id: 'stand', name: 'Metal soldering iron stand', why: 'Check the cold iron sits securely with its tip clear.' },
+      { id: 'sponge', name: 'Tip-cleaning sponge', why: 'Dampen and wring it out, then place it in the holder tray.' },
     ],
   },
 ];
