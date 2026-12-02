@@ -138,3 +138,17 @@ test('player activity during a view gesture cancels the deferred restart', (t) =
   assert.equal(player.time, 0.5);
   assert.equal(player.playing, false);
 });
+
+// An absolute decoder clock can already equal the sought endpoint, so no further tick is guaranteed.
+test('seeking to the playing boundary finishes immediately and permits replay', () => {
+  const player = new Player({ duration: 12, chapters: [{ start: 0, end: 12 }] });
+  player.play();
+  player.seek(12);
+  assert.equal(player.playing, false);
+  player.play();
+  assert.equal(player.time, 0);
+  player.seek(6);
+  player.reverse();
+  player.seek(0);
+  assert.equal(player.playing, false);
+});

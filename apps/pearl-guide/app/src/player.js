@@ -73,6 +73,10 @@ export class Player {
 
   seek(t, reason = 'seek') {
     const next = clamp(t, 0, this.duration);
+    if ((this.direction > 0 && next === this.duration) || (this.direction < 0 && next === 0)) {
+      this.advanceTo(next);
+      return;
+    }
     if (next === this.time) return;
     this.time = next;
     this.emit(reason);
