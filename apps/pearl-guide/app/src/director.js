@@ -38,6 +38,7 @@ export function makeDirector(stage, S, timeline) {
       const local = i < bi ? b.d : tt - b.start;
       b.act?.(S, clamp(local / b.d), local);
     }
+    beat.pose?.(S, clamp((tt - beat.start) / beat.d), tt - beat.start);
     c.after?.(S);
     S.commit();
     // camera: cut at a new chapter, glide between beats, drift within a beat

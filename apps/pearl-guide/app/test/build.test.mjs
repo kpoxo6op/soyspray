@@ -45,8 +45,8 @@ test('soldering ships only its revisioned runtime, bench, table photo and decode
     assert.match(revision || '', /^[0-9a-f]{16}$/);
     assert.ok(digest(`soldering/${file}`).startsWith(revision), `${r} identifies its bytes`);
   }
-  assert.deepEqual(readdirSync(resolve(dist, 'soldering/data')).sort(), ['bench.glb', 'table.jpg']);
-  for (const file of ['bench.glb', 'table.jpg']) {
+  assert.deepEqual(readdirSync(resolve(dist, 'soldering/data')).sort(), ['bench.glb', 'crossing', 'table.jpg']);
+  for (const file of ['bench.glb', 'table.jpg', ...['road', 'logic', 'post-face', 'post-rear'].map(n => 'crossing/' + n + '.webp')]) {
     const revision = bundle.match(new RegExp(`data/${file.replace('.', '\\.')}\\?v=([0-9a-f]{16})`));
     assert.ok(revision, `bundle names ${file} with a revision`);
     assert.ok(digest(`soldering/data/${file}`).startsWith(revision[1]));
@@ -68,4 +68,15 @@ test('soldering exposes a Kit button and dialog only when it has kit content', a
   const solder = readFileSync(resolve(dist, 'soldering/index.html'), 'utf8');
   assert.equal(solder.includes('id="btnKit"'), !!KIT);
   assert.equal(solder.includes('id="kitSheet"'), !!KIT);
+});
+
+// A GL-capable preview can pass while an unshipped clip breaks the same chapter on TV.
+test('the TV can request the film for every chapter and original lesson insert', async () => {
+  const { CHAPTERS } = await import('../src/soldering/story.js');
+  const paths = new Set(CHAPTERS.flatMap(chapter =>
+    chapter.beats.map(beat => beat.film?.src || `films/crossing-${chapter.id}.mp4`)));
+  for (const path of paths) {
+    const bytes = readFileSync(resolve(dist, 'soldering', path));
+    assert.equal(bytes.toString('ascii', 4, 8), 'ftyp', path);
+  }
 });

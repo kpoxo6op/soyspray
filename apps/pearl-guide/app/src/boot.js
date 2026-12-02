@@ -9,7 +9,7 @@ import { createSheets } from './sheets.js';
 import { autoplay, autoLoop, createLoop } from './loop.js';
 import { createTapTracker, loopWanted, parseHash } from './nav.js';
 
-export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefault = false, sheets: sheetOptions }) {
+export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = false, onGraphicsFailure, loop: loopDefault = false, sheets: sheetOptions }) {
   const root = document.getElementById('app');
   const stageEl = document.getElementById('stage');
   const loading = document.getElementById('loading');
@@ -24,39 +24,43 @@ export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefaul
   }
 
   async function start() {
-    let stage;
-    try {
-      stage = new Stage({ container: stageEl, labelLayer: document.getElementById('labels'), reducedMotion: reducedMotion.matches, phone, canvasLabel });
-    } catch (err) {
-      fail('This browser cannot show the 3D view.', 'WebGL is off or missing here. Try a current Chrome, Firefox or Safari.', err);
-      return;
-    }
+    let stage, S;
     const bar = loading.querySelector('i');
-    let assets;
-    try {
-      assets = await loadAssets((f) => bar && (bar.style.transform = `scaleX(${0.85 * f})`), { light: phone });
-    } catch (err) {
-      fail('The 3D models did not load.', 'Reload the page. If it keeps happening, the site needs a look.', err);
-      return;
-    }
+    if (!cinemaOnly) {
+      try {
+        stage = new Stage({ container: stageEl, labelLayer: document.getElementById('labels'), reducedMotion: reducedMotion.matches, phone, canvasLabel });
+      } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
+        fail('This browser cannot show the 3D view.', 'WebGL is off or missing here. Try a current Chrome, Firefox or Safari.', err);
+        return;
+      }
+      let assets;
+      try {
+        assets = await loadAssets((f) => bar && (bar.style.transform = `scaleX(${0.85 * f})`), { light: phone });
+      } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
+        fail('The 3D models did not load.', 'Reload the page. If it keeps happening, the site needs a look.', err);
+        return;
+      }
 
-    let S;
-    try {
-      S = buildScene(stage, assets);
-    } catch (err) {
-      fail('The 3D scene did not build.', 'Reload the page. If it keeps happening, the site needs a look.', err);
-      return;
+      try {
+        S = buildScene(stage, assets);
+      } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
+        fail('The 3D scene did not build.', 'Reload the page. If it keeps happening, the site needs a look.', err);
+        return;
+      }
+      await warmUp(stage, S);
     }
-    await warmUp(stage, S);
     if (bar) bar.style.transform = 'scaleX(1)';
     const timeline = buildTimeline(chapters);
-    const direct = makeDirector(stage, S, timeline);
+    const direct = stage && makeDirector(stage, S, timeline);
     const player = new Player(timeline);
     const film = timeline.chapters.some((c) => c.beats.some((b) => b.film)) ? createFilm({ container: stageEl }) : null;
     const allBeats = timeline.chapters.flatMap((c) => c.beats);
     const beatAt = (t) => allBeats.find((b) => t < b.end) || allBeats[allBeats.length - 1];
     const looping = loopWanted(window.location.search, loopDefault);
-    const cancelLoop = autoLoop(player, looping, reducedMotion, stage.controls);
+    const cancelLoop = autoLoop(player, looping, reducedMotion, stage?.controls);
     let sheets = null;
     const ui = createUI({ root, player, timeline, stage, reducedMotion, onActivity: () => schedule(), dialogsOpen: () => sheets?.anyOpen() });
     sheets = createSheets({
@@ -77,12 +81,12 @@ export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefaul
     const caption = document.getElementById('caption');
     function syncInsets() {
       const h = stageEl.clientHeight || window.innerHeight;
-      stage.setInsets(top.getBoundingClientRect().bottom, Math.max(0, h - caption.getBoundingClientRect().top + 8));
+      stage?.setInsets(top.getBoundingClientRect().bottom, Math.max(0, h - caption.getBoundingClientRect().top + 8));
       schedule();
     }
     new ResizeObserver(syncInsets).observe(document.getElementById('hud'));
     window.addEventListener('resize', () => {
-      stage.resize();
+      stage?.resize();
       syncInsets();
     });
 
@@ -91,21 +95,24 @@ export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefaul
     const loop = createLoop((now) => {
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
-      // while a film plays, its own clock drives the timeline (see film.advance)
-      const vdt = film && player.playing ? film.advance() : null;
-      player.tick(vdt !== null ? vdt : dt);
-      if (player.playing && dt > 0) stage.adapt(dt * 1000);
+      const before = film ? beatAt(player.time) : null;
+      if (before?.film && player.direction > 0) {
+        film.update(before, player.time - before.start, player.direction, player.speed);
+        const mediaTime = film.time(before);
+        if (mediaTime !== null && mediaTime > player.time) player.advanceTo(mediaTime);
+      } else player.tick(dt);
+      if (player.playing && dt > 0) stage?.adapt(dt * 1000);
       // while a rendered film covers the stage, skip posing the 3D scene and the WebGL frame entirely, so the TV
       // spends its time on the video (measured 21 Nov: posing + drawing under the film cost 60+ ms a frame)
       const beat = film ? beatAt(player.time) : null;
-      const filmOn = beat ? film.update(beat, player.time - beat.start, player.playing) : false;
-      if (!filmOn) {
+      const filmOn = beat ? film.update(beat, player.time - beat.start, player.direction, player.speed) : false;
+      if (!filmOn && stage) {
         direct(player.time);
         stage.controls.update();
         stage.render();
       }
       // Damping keeps the camera gliding after a drag: allow it 90 quiet frames, then rest.
-      const more = player.playing || (stage.controls.enableDamping && idleFrames++ <= 90);
+      const more = player.playing || (stage?.controls.enableDamping && idleFrames++ <= 90);
       if (!more) last = 0;
       return more;
     });
@@ -113,16 +120,24 @@ export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefaul
       idleFrames = 0;
       loop.schedule();
     }
-    stage.controls.addEventListener('change', schedule);
-    stage.controls.addEventListener('start', schedule);
+    stage?.controls.addEventListener('change', schedule);
+    stage?.controls.addEventListener('start', schedule);
 
     // A tap toggles playback; drags, pinches and the second click of a double click do not.
     const tapEvents = createTapTracker(() => player.toggle());
-    for (const [type, handler] of Object.entries(tapEvents)) stage.canvas.addEventListener(type, handler);
+    for (const [type, handler] of Object.entries(tapEvents)) (film?.video && cinemaOnly ? film.video : stage?.canvas)?.addEventListener(type, handler);
 
+    film?.video.addEventListener('loadedmetadata', schedule);
+    film?.video.addEventListener('loadeddata', schedule);
+    film?.video.addEventListener('seeked', schedule);
+    if (film) film.video.addEventListener('error', () => {
+      player.pause();
+      fail('Не удалось загрузить видео главы', 'Обнови страницу, чтобы повторить загрузку.');
+    });
     let hashTimer = 0;
     let navigating = false;
     player.on((reason) => {
+      if (!['tick','ended','play','speed'].includes(reason)) film?.seek();
       schedule();
       if (navigating || sheets.anyOpen() || reason === 'play' || reason === 'scrub') return;
       // While playing, write at most once a second without postponing forever on each tick.
@@ -139,7 +154,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, loop: loopDefaul
       }, reason === 'tick' ? 1000 : 250);
     });
     reducedMotion.addEventListener?.('change', () => {
-      stage.controls.enableDamping = !reducedMotion.matches;
+      if (stage) stage.controls.enableDamping = !reducedMotion.matches;
       if (reducedMotion.matches) {
         cancelLoop();
         player.pause();

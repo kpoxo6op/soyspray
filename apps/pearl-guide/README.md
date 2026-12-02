@@ -28,9 +28,10 @@ the reader's browser. The app stores nothing and needs no backup.
 
 ## Traffic light on the bench
 
-Open `/soldering/` for the Russian bench guide. A left or right arrow, or the
-buttons on screen, changes one step. A link to a step restores it on reload.
-The photographs, component map and controls live in `app/traffic/`.
+Open `/soldering/` for the four-post crossing in the original Explain player.
+The model uses the kit's digit lead pitch to register both surfaces of the
+post. Four photographs supply the solder mask and silkscreen of the two boards.
+Parts, holes, tools, clips and joints are separate 3D geometry.
 The [seller manual](https://ae-pic-a1.aliexpress-media.com/kf/S23969b09691d4e61ad9e046b9fb7a3465.pdf)
 belongs to the [Micro USB DIY variant](https://www.aliexpress.com/item/1005010493148502.html).
 Pages 14 and 17 show the fitted resistors. Page 1 repeats a value and page 10
@@ -45,12 +46,11 @@ It builds from `app/src/soldering-main.js` and the content in `app/src/soldering
 Its folder ships only `data/bench.glb`, its own Draco decoder and revisioned JS/CSS;
 there is no Files panel. A null kit omits the Kit button and dialog.
 
-It is six chapters and 39 beats, about 6 minutes a loop, written for a first-time
-solderer with the kit Boris bought: set up the bench, your first joint, fix a bad
-joint, build the traffic light, join two wires and Pearl-size pads. Each chapter ends
-at a checkpoint, and `#bench`, `#first`, `#fix`, `#light`, `#wires` or `#small` opens
-one. The page loops by default (`?loop=0` turns that off) so it can run on the TV at
-the bench. Its Kit panel shows the soldering part of Pearl's list.
+The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to select the same decoder path in any browser. To rebuild those films, serve the built app and run `node tools/render-crossing.mjs http://localhost:4173/soldering/` from `app/` with Playwright, Chrome and FFmpeg available.
+
+The first seven chapters follow the physical build. The remaining chapters
+retain the original joint-repair, wire and Pearl lessons. Use the Chapters
+panel to revisit an operation, or pause and scrub its motion.
 
 On the soldering page the film fills the player, with step captions over the picture. During playback the header and transport hide after inactivity. Move the pointer or use the remote to bring them back.
 

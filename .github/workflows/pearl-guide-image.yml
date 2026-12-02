@@ -115,9 +115,14 @@ jobs:
             grep -qi '^content-encoding: gzip' "$RUNNER_TEMP/solder-app.headers"
             grep -qi '^cache-control: public, max-age=31536000, immutable' "$RUNNER_TEMP/solder-app.headers"
           done
-          for path in traffic/index.html traffic/guide.js traffic/steps.js traffic/bench.webp; do
+          for path in data/crossing/road.webp data/crossing/logic.webp data/crossing/post-face.webp data/crossing/post-rear.webp; do
             curl --fail --silent "${host[@]}" --output /dev/null "$base/soldering/$path"
           done
+          curl --silent "${host[@]}" --dump-header "$RUNNER_TEMP/solder-retired.headers" --output /dev/null "$base/soldering/traffic/index.html"
+          grep -qi '^HTTP/1.1 301' "$RUNNER_TEMP/solder-retired.headers"
+          grep -qi '^location: /soldering/\s*$' "$RUNNER_TEMP/solder-retired.headers"
+          test "$(curl --silent "${host[@]}" --range 0-15 --output "$RUNNER_TEMP/solder-range.bin" --write-out '%{http_code}' "$base/soldering/films/crossing-bench.mp4")" = 206
+          test "$(wc -c < "$RUNNER_TEMP/solder-range.bin")" -eq 16
           for path in data/bench.glb draco/draco_decoder.wasm draco/draco_wasm_wrapper.js; do
             curl --fail --silent "${host[@]}" --header 'Accept-Encoding: gzip' \
               --dump-header "$RUNNER_TEMP/solder-asset.headers" --output /dev/null "$base/soldering/$path"

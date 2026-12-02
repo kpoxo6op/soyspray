@@ -1175,3 +1175,10 @@ body.tvui .time { font-size: 18px; }
   .intro-body { flex-direction: column-reverse; }
   .intro-pic { max-width: 260px; }
 }
+
+@media (max-width: 700px) {
+  html[lang="ru"] body.tvui .brand { display: none; }
+  html[lang="ru"] body.tvui #btnChapters { display: inline-block; }
+  html[lang="ru"] body.tvui .crumb { font-size: 15px; }
+  html[lang="ru"] body.tvui .top-btn { font-size: 15px; padding: 8px 10px; }
+}

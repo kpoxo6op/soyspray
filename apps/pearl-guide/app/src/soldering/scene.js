@@ -7,6 +7,7 @@
 // S.W(x, y, z) turns millimetres in the frame (board centre, board underside y = 0) into a world position.
 
 import { Box3, Color, CylinderGeometry, Group, Mesh, Object3D, Vector3 } from 'three';
+import { crossing, matSurface } from './crossing.js';
 import { Cast } from '../cast.js';
 import * as P from '../props.js';
 import * as SP from './props.js';
@@ -36,6 +37,9 @@ const DRY = new Color(0xd8c487);
 const DAMP = new Color(0x8f7b45);
 
 export function buildScene(stage, assets) {
+  const kit = crossing();
+  stage.scene.add(kit.root);
+  kit.root.visible = false;
   const cast = new Cast(stage.scene);
   const frame = new Group();
   frame.name = 'work frame';
@@ -59,6 +63,12 @@ export function buildScene(stage, assets) {
     c.color.setHex(i === 2 ? 0x8fd0ff : 0x1f86c4);
     return c;
   });
+  stage.benchMat.material[2].map = matSurface();
+  stage.benchMat.material[2].color.setHex(0xffffff);
+  Object.assign(stage.key.shadow.camera, { left: -.29, right: .29, top: .29, bottom: -.29 });
+  stage.key.shadow.camera.updateProjectionMatrix();
+  stage.key.shadow.normalBias = .00035;
+  stage.renderer.toneMappingExposure = .92;
   cast.wrap('frame', frame, { own: false, shown: true });
 
   // the meter's screen rides on the meter, so it moves and fades with it
@@ -215,8 +225,10 @@ export function buildScene(stage, assets) {
   const S = {
     t: 0,
     cast,
+    crossing: kit,
     a: (n) => cast.get(n),
     reset() {
+      kit.root.visible = false;
       cast.reset();
       for (const h of toolHands.values()) h.visible = false;
       iron.userData.setReading('');

@@ -347,56 +347,88 @@
  {
   "slug": "soldering",
   "title": "Soldering, first joints",
-  "summary": "Set up the pen iron, make and fix your first joints, build the traffic-light kit, join two wires and solder Pearl-size pads.",
+  "summary": "Собери перекрёсток с четырьмя светофорами и отсчётом. Отдельные главы показывают ремонт швов, сращивание проводов и пайку плат Pearl.",
   "path": "/soldering/",
   "store": "explain.soldering.done",
   "link": "id",
   "chapters": [
    {
     "id": "bench",
-    "title": "Set up the bench",
+    "title": "Твой перекрёсток",
     "section": "First joints",
     "start": 0,
-    "length": 58,
-    "goal": "A safe bench and an iron at 330 °C."
+    "length": 34,
+    "goal": "Узнай детали и закрепи первую стойку."
    },
    {
     "id": "first",
-    "title": "Your first joint",
+    "title": "Первый шов",
     "section": "First joints",
-    "start": 58,
-    "length": 78,
-    "goal": "One resistor soldered and clipped."
+    "start": 34,
+    "length": 83,
+    "goal": "Впаяй R1 и R2 в одну стойку."
+   },
+   {
+    "id": "light",
+    "title": "Собери четыре стойки",
+    "section": "First joints",
+    "start": 117,
+    "length": 47,
+    "goal": "Проверь Q1, точку индикатора и полярность двенадцати огней."
+   },
+   {
+    "id": "base",
+    "title": "Обратная сторона платы",
+    "section": "First joints",
+    "start": 164,
+    "length": 49,
+    "goal": "Установи контроллер и гнездо Micro USB."
+   },
+   {
+    "id": "controls",
+    "title": "Ползунок и конденсаторы",
+    "section": "First joints",
+    "start": 213,
+    "length": 29,
+    "goal": "Сверь полярность C1 до пайки."
+   },
+   {
+    "id": "mount",
+    "title": "Поставь стойки",
+    "section": "First joints",
+    "start": 242,
+    "length": 38,
+    "goal": "Совмести контактные пары по обе стороны каждой прорези."
+   },
+   {
+    "id": "power",
+    "title": "Первое включение",
+    "section": "First joints",
+    "start": 280,
+    "length": 59,
+    "goal": "Увидь смену сигналов и отсчёт на всех четырёх цифрах."
    },
    {
     "id": "fix",
     "title": "Read the joint and fix it",
-    "section": "First joints",
-    "start": 136,
+    "section": "Техника пайки",
+    "start": 339,
     "length": 57,
     "goal": "Name each fault and repair it."
    },
    {
-    "id": "light",
-    "title": "Build the traffic light",
-    "section": "First joints",
-    "start": 193,
-    "length": 68,
-    "goal": "The practice kit soldered and lit."
-   },
-   {
     "id": "wires",
     "title": "Join two wires",
-    "section": "First joints",
-    "start": 261,
+    "section": "Техника пайки",
+    "start": 396,
     "length": 58,
     "goal": "A splice that holds a tug and beeps."
    },
    {
     "id": "small",
     "title": "Pearl-size joints, then pack up",
-    "section": "First joints",
-    "start": 319,
+    "section": "Техника пайки",
+    "start": 454,
     "length": 58,
     "goal": "Four wires on a spare driver board and a clean bench."
    }
