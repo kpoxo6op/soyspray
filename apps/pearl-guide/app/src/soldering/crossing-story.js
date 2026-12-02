@@ -1,6 +1,7 @@
 // Shots in the original Explain player. Dimensions and camera marks below are in millimetres.
 import { Vector3 } from 'three';
 import { smooth, span } from '../anim.js';
+import layout from './post-layout.json' with { type: 'json' };
 import { lightPost, resistorCutZ } from './crossing.js';
 
 const mm = (a) => a.map((n) => n / 1000);
@@ -114,14 +115,36 @@ function pose(S, u, k, shot) {
         S.a('solder_tube').show().at(-0.079, 0.005, -0.034);
         S.a('cutters').show().at(-0.083, 0.006, 0.046).turn(-0.35);
     }
+    C.meter.g.visible = !!shot.meter;
+    C.loose10k.visible = false;
     if (shot.meter) {
-        S.a('multimeter').show().at(0, 0.003, -0.045);
-        C.loose.visible = true;
-        C.loose.position.set(0, 3.06, 40);
-        // Land on opposite exposed leads. Fan the grips towards the viewer, clear of the case.
-        const { x, y, z } = C.loose.position;
-        probePair(S, [x - 11, y + 0.21, z], [x + 11, y + 0.21, z], u, -0.85, 0.98);
-        S.meter(fraction(u) === 1 ? shot.meter : 'OL', 'Ω');
+        const m = shot.meter;
+        const contact = fraction(u, 0.18, 0.46);
+        const sample = m === '10k' || m === '10k-read' ? C.loose10k : C.loose;
+        const measuring = ['200', '200-read', '10k', '10k-read'].includes(m);
+        const held = m.endsWith('-read') ? 1 : contact;
+        const powered = !['overview','black', 'red'].includes(m) && (m !== 'power' || u >= 0.44);
+        let value = powered ? 'Auto' : '', unit = '';
+        if (measuring) {
+            sample.visible = true;
+            sample.position.set(0, 3.06, 37);
+            // The points meet bare metal on opposite sides of the striped body.
+            probePair(S, [-11, 3.27, 37], [11, 3.27, 37], held, -0.85, 0.98);
+            if (held === 1) {
+                value = sample === C.loose ? '200' : '10.00';
+                unit = sample === C.loose ? 'Ω' : 'kΩ';
+            }
+        }
+        if (m === 'tips') {
+            const gap = (1 - contact) * 9 + fraction(u, 0.73, 0.86) * 9;
+            probePair(S, [-gap, 15, 38], [gap, 15, 38], 1, -0.85, 1.05);
+            if (gap === 0) { value = '0.0'; unit = 'Ω'; }
+        }
+        C.meter.set({
+            blackLift: m === 'overview' ? 25 : m === 'black' ? 25 * (1 - contact) : 0,
+            redLift: m === 'overview' || m === 'black' ? 35 : m === 'red' ? 25 * (1 - contact) : 0,
+            power: m === 'power' && u > 0.18 && u < 0.5, value, unit,
+        });
     }
     const ends = C.work.tails[0];
     for (const tail of ends.children) {
@@ -152,7 +175,19 @@ function pose(S, u, k, shot) {
             }
         });
     }
-    if (shot.common) probePair(S, [-27.2, 58.9, 1], [-27.3, k < 4 ? 51.7 : 44.7, 1], u);
+    if (shot.common) {
+        // Touch the exposed edge of each square land, outside the drilled hole.
+        const points = layout.pads.slice(0, 3).map(([[x, y]]) => [x - 0.65, y + 13, 0.78]);
+        const [r, y, g] = points;
+        const second = shot.common === 'yg';
+        const move = fraction(u, 0.18, 0.55);
+        const black = second ? [r[0] + (g[0]-r[0])*move, r[1] + (g[1]-r[1])*move, r[2] + Math.sin(Math.PI*move)*8] : r;
+        for (const [key, point, direction] of [['probeR', y, -1], ['probeB', black, 1]]) {
+            const lift = second ? 0 : (1-move)*9;
+            S.a(key).show().at(...mm([point[0],point[1],point[2]+lift]))
+                .turn(0, 0.8, direction * 1.32);
+        }
+    }
     if (shot.joint) {
         const [part, pin] = shot.joint,
             j = C.work.joints[part][pin];
@@ -210,20 +245,44 @@ export const preparation = chapter('bench', 'Твой перекрёсток', '
         [workLabel('grip', 'Свободный край', -34, 38, -1, 'l')],
     ),
 ]);
+const meterFace = camera([0,24,-60],[0,163,49],36);
+const sockets = camera([0,33,-14],[3,100,53],34);
+const padCamera = camera([-26.5,52,1],[2,2,51],30);
+const resistorView = camera([0,4,37],[0,53,45],31);
+const displayView = camera([0,31,-84],[0,79,28],31);
 export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1 и R2 в одну стойку.', '10 мин', [
-    beat(
-        'На пустой стойке прозвони левые квадратные площадки R с Y, затем Y с G. Все три соединены. Это общий плюс.',
-        leds,
-        { common: true },
-        [workLabel('anodes', 'Общий плюс', -27.2, 45.8)],
-    ),
-    beat(
-        'Измерь каждый свободный резистор в режиме Ω. Чёрный щуп в COM, красный в VΩ. Ищи четыре по 200 Ом и четыре по 10 кОм.',
-        camera([0, 10, -10], [0, 250, 105], 48),
-        { meter: '200' },
-        [],
-        { d: 11, move: 0 },
-    ),
+    beat('Положи ANENG M126 экраном вверх. Оставь USB платы отключённым. На каждом проводе есть штекер и острый щуп.',
+        meterFace, { meter: 'overview' }, [], { d: 11, move: 0 }),
+    beat('Возьми чёрный провод за штекер. Вставь его до упора в левое гнездо с надписью COM.',
+        sockets, { meter: 'black' }, [label('com', 'Чёрный → COM', [-13, 30, -12], 'l')], { d: 9 }),
+    beat('Вставь красный штекер в правое гнездо INPUT. Для обеих проверок провода остаются в этих гнёздах.',
+        sockets, { meter: 'red' }, [label('input', 'Красный → INPUT', [13, 30, -12])], { d: 9 }),
+    beat('Удерживай среднюю красную кнопку SEL до включения экрана. Оставь прибор в автоматическом режиме AUTO.',
+        meterFace, { meter: 'power' }, [label('sel', 'Удерживай SEL', [0, 30, -43])], { d: 10 }),
+    beat('Коснись одним металлическим остриём другого. Прибор должен запищать. Разведи щупы, и звук прекратится.',
+        camera([0, 15, 38], [0, 81, 55], 30), { meter: 'tips' }, [],
+        { d: 11, labels: (_S,u) => u >= 0.46 && u <= 0.73 ? [label('beep','Слышен писк',[0,15,38])] : [] }),
+    beat('Если звука нет, проверь посадку штекеров и надпись AUTO. К проверке платы переходи, когда острия дают писк.',
+        meterFace, { meter: 'ready' }, [], { d: 10 }),
+    beat('Возьми пустую стойку надписями к себе. Слева три пары отверстий. Найди квадратные площадки возле букв R, Y и G.',
+        camera([-20, 52, 0], [0, 2, 65], 33), {}, [],
+        { d: 11, cam2: camera([-24.5, 52, 0], [0, 2, 46], 32) }),
+    beat('Чёрным щупом коснись металла квадрата R сверху. Красным коснись квадрата Y посередине. Держи оба до писка.',
+        padCamera, { common: 'ry' }, [],
+        { d: 12, labels: (_S,u) => [workLabel('r','R · чёрный',-27.87,45.875,0.8,'l'), workLabel('y',u < 0.57 ? 'Y · красный' : 'Y · писк',-27.97,38.713,0.8)] }),
+    beat('Оставь красный на Y. Перенеси чёрный с R на нижний квадрат G. Второй писк подтверждает общую дорожку трёх огней.',
+        padCamera, { common: 'yg' }, [],
+        { d: 12, labels: (_S,u) => [workLabel('y','Y · держи',-27.97,38.713,0.8), workLabel('g',u < 0.57 ? 'G · чёрный' : 'G · писк',-27.94,31.724,0.8,'l')] }),
+    beat('Если писка нет, снова сведи острия. Если они пищат, повтори на чистом металле квадратов. До проверки отложи пайку.',
+        camera([-24.5,52,0],[0,2,46],32), {}, [], { d: 11 }),
+    beat('Положи свободный резистор на коврик. Красным щупом коснись голой ножки слева, чёрным другой ножки справа.',
+        resistorView, { meter: '200' }, [], { d: 11, move: 0 }),
+    beat('Держи щупы на ножках. На экране около 200 и знак Ω. Отложи этот резистор для R1. Цвет щупов можно менять местами.',
+        displayView, { meter: '200-read' }, [], { d: 11 }),
+    beat('Возьми следующий резистор и повтори замер. На каждую металлическую ножку приходится одно остриё.',
+        resistorView, { meter: '10k' }, [], { d: 9 }),
+    beat('Около 10 и знак kΩ означают 10 000 Ом. Это R2. Отложи четыре штуки для R1 и четыре для R2.',
+        displayView, { meter: '10k-read' }, [], { d: 12 }),
     beat(
         'Вставь 200 Ом в R1 со стороны надписей. Оба вывода пройдут насквозь. При других номиналах остановись до пайки.',
         res,

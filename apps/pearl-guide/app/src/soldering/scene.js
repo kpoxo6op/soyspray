@@ -7,6 +7,7 @@
 // S.W(x, y, z) turns millimetres in the frame (board centre, board underside y = 0) into a world position.
 
 import { Box3, Color, CylinderGeometry, Group, Mesh, Object3D, Vector3 } from 'three';
+import { m126 } from './m126.js';
 import { crossing, matSurface } from './crossing.js';
 import { Cast } from '../cast.js';
 import * as P from '../props.js';
@@ -38,6 +39,8 @@ const DAMP = new Color(0x8f7b45);
 
 export function buildScene(stage, assets) {
   const kit = crossing();
+  kit.meter = m126();
+  kit.root.add(kit.meter.g);
   stage.scene.add(kit.root);
   kit.root.visible = false;
   const cast = new Cast(stage.scene);

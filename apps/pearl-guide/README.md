@@ -48,6 +48,9 @@ there is no Files panel. A null kit omits the Kit button and dialog.
 
 The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to select the same decoder path in any browser. To rebuild those films, serve the built app and run `node tools/render-crossing.mjs http://localhost:4173/soldering/` from `app/` with Playwright, Chrome and FFmpeg available.
 
+Chapter two shows the two sockets and SEL button on the [ANENG M126 front panel](https://ae-pic-a1.aliexpress-media.com/kf/S30b92a1e0c044c24918e26301f6dcbfd3.jpg).
+It demonstrates the AUTO-mode probe check, the two continuity measurements on the bare post, and sorting loose resistors by the displayed units.
+
 All seven chapters follow the traffic-light build. The original soldering lessons
 are preserved in `app/src/soldering/pearl-lessons.js` with their `app/films/ch*.mp4`
 footage for future edits. Only the crossing chapters enter playback and the catalog.
