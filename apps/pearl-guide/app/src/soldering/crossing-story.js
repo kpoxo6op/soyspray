@@ -41,14 +41,14 @@ function seat(post, count, install, u, complete) {
 function park(S) {
     S.iron(mm([28, 21, 8]), 0, -0.095, 1, false);
 }
-function probePair(S, a, b, u) {
+function probePair(S, a, b, u, yaw = 0.45, tilt = 0.65) {
     const lift = (1 - fraction(u)) * 7;
     for (const [i, key] of ['probeR', 'probeB'].entries()) {
         const p = i ? b : a;
         S.a(key)
             .show()
             .at(...mm([p[0], p[1] + lift, p[2]]))
-            .turn(i ? 0.45 : -0.45, 0, i ? -0.65 : 0.65);
+            .turn(i ? yaw : -yaw, 0, i ? -tilt : tilt);
     }
 }
 function solder(S, a, u, flip = false) {
@@ -114,11 +114,13 @@ function pose(S, u, k, shot) {
         S.a('cutters').show().at(-0.083, 0.006, 0.046).turn(-0.35);
     }
     if (shot.meter) {
-        S.a('multimeter').show().at(-0.072, 0.003, 0.003);
+        S.a('multimeter').show().at(0, 0.003, -0.045);
         C.loose.visible = true;
-        C.loose.position.set(-16, 4, 28);
-        S.meter(shot.meter, 'Ω');
-        probePair(S, [-27, 4, 28], [-5, 4, 28], u);
+        C.loose.position.set(0, 3.06, 40);
+        // Land on opposite exposed leads. Fan the grips towards the viewer, clear of the case.
+        const { x, y, z } = C.loose.position;
+        probePair(S, [x - 11, y + 0.21, z], [x + 11, y + 0.21, z], u, -0.85, 0.98);
+        S.meter(fraction(u) === 1 ? shot.meter : 'OL', 'Ω');
     }
     if (shot.trim) {
         const cut = C.cutters,
@@ -201,10 +203,10 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
     ),
     beat(
         'Измерь каждый свободный резистор в режиме Ω. Чёрный щуп в COM, красный в VΩ. Ищи четыре по 200 Ом и четыре по 10 кОм.',
-        camera([-47, 15, 4], [8, 179, 123]),
+        camera([0, 10, -24], [0, 250, 105], 43),
         { meter: '200' },
         [],
-        { d: 11 },
+        { d: 11, move: 0 },
     ),
     beat(
         'Вставь 200 Ом в R1 со стороны надписей. Оба вывода пройдут насквозь. При других номиналах остановись до пайки.',

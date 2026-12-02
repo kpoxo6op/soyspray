@@ -46,7 +46,7 @@ export function makeDirector(stage, S, timeline) {
     const u = clamp(kb / beat.d);
     const target = beat.cam2 ? mixPose(beat.cam, beat.cam2, u) : beat.cam;
     let pose = target;
-    if (bi > 0) {
+    if (bi > 0 && beat.move !== 0) {
       const prev = c.beats[bi - 1];
       const from = prev.cam2 || prev.cam;
       pose = mixPose(from, target, clamp(kb / (beat.move ?? 1.6)));
