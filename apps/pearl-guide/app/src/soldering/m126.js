@@ -43,7 +43,7 @@ function panel(group, w, h, x, y, z, paint) {
         texture.needsUpdate = true;
     };
     draw();
-    part(
+    const surface = part(
         group,
         new PlaneGeometry(w, h),
         new MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }),
@@ -51,7 +51,7 @@ function panel(group, w, h, x, y, z, paint) {
         y,
         z,
     );
-    return draw;
+    return { draw, surface };
 }
 function text(ctx, value, x, y, size, color) {
     ctx.textAlign = 'center';
@@ -109,7 +109,7 @@ export function m126() {
         text(c, 'COM', 15, 88, 5.4, 'white');
         text(c, 'INPUT', 41, 88, 5.1, '#ffd153');
     });
-    const draw = panel(g, 43, 29, 0, 28.5, 28.4, (c, value = '', unit = '') => {
+    const { draw, surface } = panel(g, 43, 29, 0, 28.5, 28.4, (c, value = '', unit = '') => {
         c.fillStyle = value ? '#b9c9b1' : '#99a498';
         c.fillRect(0, 0, 43, 29);
         if (!value) return;
@@ -117,6 +117,11 @@ export function m126() {
         text(c, value, 21, 15, 10.3, '#19231d');
         text(c, unit, 35, 24, 4.8, '#223125');
     });
+    // The inset uses the live LCD texture, so the response changes with the actual probe contact.
+    const inset = new Group();
+    part(inset, new RoundedBoxGeometry(45, 36, 1.5, 2, 0.7), casing, 0, 0, 0);
+    part(inset, new PlaneGeometry(43, 29), surface.material, 0, -2.4, 0.82);
+    panel(inset, 40, 4, 0, 15.1, 0.83, c => text(c, 'ЭКРАН M126', 20, 2, 3.5, '#fcfcfa'));
     const plugs = [leadPlug(g, -13, black, -1), leadPlug(g, 13, red, 1)];
     const press = disc(g, finish(0xf4c65c), 0, -13, 28.8, 2, 0.7);
     let last = '';
@@ -132,5 +137,5 @@ export function m126() {
             last = value + '|' + unit;
         }
     }
-    return { g, set };
+    return { g, inset, set };
 }

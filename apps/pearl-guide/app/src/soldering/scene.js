@@ -40,7 +40,7 @@ const DAMP = new Color(0x8f7b45);
 export function buildScene(stage, assets) {
   const kit = crossing();
   kit.meter = m126();
-  kit.root.add(kit.meter.g);
+  kit.root.add(kit.meter.g, kit.meter.inset);
   stage.scene.add(kit.root);
   kit.root.visible = false;
   const cast = new Cast(stage.scene);

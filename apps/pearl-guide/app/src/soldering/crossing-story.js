@@ -116,6 +116,14 @@ function pose(S, u, k, shot) {
         S.a('cutters').show().at(-0.083, 0.006, 0.046).turn(-0.35);
     }
     C.meter.g.visible = !!shot.meter;
+    const inset = C.meter.inset;
+    inset.visible = !!shot.common || shot.meter === 'tips';
+    if (inset.visible) {
+        const onPost = !!shot.common;
+        inset.position.set(...(onPost ? [-12.7, 62, 2] : [0, 21, 27]));
+        inset.rotation.x = onPost ? 0 : -0.95;
+        inset.scale.setScalar(onPost ? 0.25 : 0.40);
+    }
     C.loose10k.visible = false;
     if (shot.meter) {
         const m = shot.meter;
@@ -181,6 +189,8 @@ function pose(S, u, k, shot) {
         const [r, y, g] = points;
         const second = shot.common === 'yg';
         const move = fraction(u, 0.18, 0.55);
+        const touching = move === 1 || (second && move === 0);
+        C.meter.set({ value: touching ? '0.0' : 'Auto', unit: touching ? 'Ω' : '' });
         const black = second ? [r[0] + (g[0]-r[0])*move, r[1] + (g[1]-r[1])*move, r[2] + Math.sin(Math.PI*move)*8] : r;
         for (const [key, point, direction] of [['probeR', y, -1], ['probeB', black, 1]]) {
             const lift = second ? 0 : (1-move)*9;
@@ -247,7 +257,7 @@ export const preparation = chapter('bench', 'Твой перекрёсток', '
 ]);
 const meterFace = camera([0,24,-60],[0,163,49],36);
 const sockets = camera([0,33,-14],[3,100,53],34);
-const padCamera = camera([-26.5,52,1],[2,2,51],30);
+const padCamera = camera([-21.1,54.8,1],[0,1,61],31);
 const resistorView = camera([0,4,37],[0,53,45],31);
 const displayView = camera([0,31,-84],[0,79,28],31);
 export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1 и R2 в одну стойку.', '10 мин', [
@@ -259,7 +269,7 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
         sockets, { meter: 'red' }, [label('input', 'Красный → INPUT', [13, 30, -12])], { d: 9 }),
     beat('Удерживай среднюю красную кнопку SEL до включения экрана. Оставь прибор в автоматическом режиме AUTO.',
         meterFace, { meter: 'power' }, [label('sel', 'Удерживай SEL', [0, 30, -43])], { d: 10 }),
-    beat('Коснись одним металлическим остриём другого. Прибор должен запищать. Разведи щупы, и звук прекратится.',
+    beat('Сведи металлические острия. Прибор пищит, на экране около нуля Ом. Разведи щупы, и писк прекратится.',
         camera([0, 15, 38], [0, 81, 55], 30), { meter: 'tips' }, [],
         { d: 11, labels: (_S,u) => u >= 0.46 && u <= 0.73 ? [label('beep','Слышен писк',[0,15,38])] : [] }),
     beat('Если звука нет, проверь посадку штекеров и надпись AUTO. К проверке платы переходи, когда острия дают писк.',
