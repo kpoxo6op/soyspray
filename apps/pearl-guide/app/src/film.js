@@ -42,7 +42,7 @@ export function createFilm({ container, base = '' }) {
       return d !== null && d >= 0 && d < 0.25 ? d : null;
     },
     /** Call once per frame with the beat on screen, its local time in seconds and whether the player is playing. */
-    update(beat, local, playing) {
+    update(beat, local, direction, speed) {
       const f = beat && beat.film;
       if (!f) {
         if (!video.hidden) {
@@ -55,6 +55,7 @@ export function createFilm({ container, base = '' }) {
       const want = base + f.src;
       if (src !== want) {
         src = want;
+        lastVT = -1;
         video.src = want;
       }
       if (video.hidden) {
@@ -62,12 +63,17 @@ export function createFilm({ container, base = '' }) {
         document.body.classList.add('has-film');
       }
       const target = (f.from || 0) + local;
-      if (video.readyState >= 1 && Math.abs(video.currentTime - target) > (playing ? 0.6 : 0.04)) {
+      const forward = direction > 0;
+      if (forward && video.playbackRate !== speed) video.playbackRate = speed;
+      // HTML video cannot decode backwards. Let each paused reverse seek finish
+      // before asking for another frame. A normal pause or scrub lands precisely.
+      const tolerance = forward ? .6 : direction < 0 ? .12 : .04;
+      if (!forward && !video.paused) video.pause();
+      if (video.readyState >= 1 && !video.seeking && Math.abs(video.currentTime - target) > tolerance) {
         video.currentTime = target;
         lastVT = -1;
       }
-      if (playing && video.paused && !video.ended) video.play().catch(() => {});
-      if (!playing && !video.paused) video.pause();
+      if (forward && video.paused && !video.ended) video.play().catch(() => {});
       return true;
     },
     video,

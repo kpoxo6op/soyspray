@@ -69,3 +69,14 @@ test('soldering exposes a Kit button and dialog only when it has kit content', a
   assert.equal(solder.includes('id="btnKit"'), !!KIT);
   assert.equal(solder.includes('id="kitSheet"'), !!KIT);
 });
+
+// A GL-capable preview can pass while an unshipped clip breaks the same chapter on TV.
+test('the TV can request the film for every chapter and original lesson insert', async () => {
+  const { CHAPTERS } = await import('../src/soldering/story.js');
+  const paths = new Set(CHAPTERS.flatMap(chapter =>
+    chapter.beats.map(beat => beat.film?.src || `films/crossing-${chapter.id}.mp4`)));
+  for (const path of paths) {
+    const bytes = readFileSync(resolve(dist, 'soldering', path));
+    assert.equal(bytes.toString('ascii', 4, 8), 'ftyp', path);
+  }
+});

@@ -9,7 +9,7 @@ import { createSheets } from './sheets.js';
 import { autoplay, autoLoop, createLoop } from './loop.js';
 import { createTapTracker, loopWanted, parseHash } from './nav.js';
 
-export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = false, loop: loopDefault = false, sheets: sheetOptions }) {
+export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = false, onGraphicsFailure, loop: loopDefault = false, sheets: sheetOptions }) {
   const root = document.getElementById('app');
   const stageEl = document.getElementById('stage');
   const loading = document.getElementById('loading');
@@ -30,6 +30,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
       try {
         stage = new Stage({ container: stageEl, labelLayer: document.getElementById('labels'), reducedMotion: reducedMotion.matches, phone, canvasLabel });
       } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
         fail('This browser cannot show the 3D view.', 'WebGL is off or missing here. Try a current Chrome, Firefox or Safari.', err);
         return;
       }
@@ -37,6 +38,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
       try {
         assets = await loadAssets((f) => bar && (bar.style.transform = `scaleX(${0.85 * f})`), { light: phone });
       } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
         fail('The 3D models did not load.', 'Reload the page. If it keeps happening, the site needs a look.', err);
         return;
       }
@@ -44,6 +46,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
       try {
         S = buildScene(stage, assets);
       } catch (err) {
+        if (onGraphicsFailure) return onGraphicsFailure();
         fail('The 3D scene did not build.', 'Reload the page. If it keeps happening, the site needs a look.', err);
         return;
       }
@@ -93,13 +96,13 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
       // while a film plays, its own clock drives the timeline (see film.advance)
-      const vdt = film && player.playing ? film.advance() : null;
-      player.tick(vdt !== null ? vdt : dt);
+      const vdt = film && player.direction > 0 ? film.advance() : null;
+      player.tick(vdt !== null ? vdt / player.speed : dt);
       if (player.playing && dt > 0) stage?.adapt(dt * 1000);
       // while a rendered film covers the stage, skip posing the 3D scene and the WebGL frame entirely, so the TV
       // spends its time on the video (measured 21 Nov: posing + drawing under the film cost 60+ ms a frame)
       const beat = film ? beatAt(player.time) : null;
-      const filmOn = beat ? film.update(beat, player.time - beat.start, player.playing) : false;
+      const filmOn = beat ? film.update(beat, player.time - beat.start, player.direction, player.speed) : false;
       if (!filmOn && stage) {
         direct(player.time);
         stage.controls.update();

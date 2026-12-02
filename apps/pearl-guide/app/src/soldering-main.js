@@ -24,6 +24,11 @@ startGuide({
     buildScene,
     cinemaOnly,
     loop: true,
+    onGraphicsFailure: preference === null ? () => {
+        const url = new URL(location.href);
+        url.searchParams.set('cinema', '1');
+        location.replace(url);
+    } : undefined,
     canvasLabel: 'Перекрёсток в 3D. Потяни, чтобы повернуть, или увеличь двумя пальцами.',
     sheets: {
         keys: { done: 'explain.soldering.done', kit: 'pearl.stage0.kit' },

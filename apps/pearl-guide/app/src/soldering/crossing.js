@@ -389,14 +389,20 @@ function chip() {
 }
 function socket() {
     const g = new Group();
-    box(g, tin, 0, 0, 2.7, 8, 6, 0.45);
-    box(g, tin, 0, 0, 0.47, 8, 6, 0.5);
-    for (const x of [-3.8, 3.8]) {
-        box(g, tin, x, 0, 1.55, 0.45, 6, 2.3);
-        box(g, tin, x, -0.5, -0.65, 0.6, 1.3, 2.5);
+    // The mouth is the board-edge end (+y). A solid dark rear wall separates
+    // it from the two solder tails, which emerge towards the "micro" legend.
+    box(g, tin, 0, 0, 2.85, 7.8, 8.3, .38);
+    box(g, tin, 0, 0, .28, 6.3, 8.3, .38);
+    for (const sign of [-1, 1]) {
+        box(g,tin,sign*3.77,0,2.08,.35,8.3,1.6);
+        const bevel=box(g,tin,sign*3.42,0,.94,.36,8.3,1.55);
+        bevel.rotation.y=sign*.48;
+        box(g,tin,sign*3.7,.25,-.65,.62,1.3,2.5);
     }
-    box(g, black, 0, 0, 1.1, 6.7, 5.4, 0.55);
-    for (const x of [-1.25, 1.25]) box(g, tin, x, -3.7, 0.24, 0.75, 2, 0.38);
+    box(g,black,0,-3.77,1.53,7.25,.65,2.52);
+    box(g,black,0,.06,1.34,5.9,5.9,.53);
+    for(let i=-2;i<=2;i++)box(g,tin,i*.72,1.6,1.64,.22,2.8,.11);
+    for (const x of [-1.28, 1.28]) box(g, tin, x, -4.62, .21, .64, 1.7, .32);
     return pack(g);
 }
 function switches() {
@@ -571,7 +577,7 @@ export function crossing() {
     boardUnit.add(road, top, under);
     boardUnit.rotation.x = -pi / 2;
     const cpu = place(under, chip(), 0.15, -21.14, 0.76),
-        usb = place(under, socket(), 43.79, 46.7, 0.76);
+        usb = place(under, socket(), 43.6, 46.38, 0.76);
     const sw = place(top, switches(), -38.16, -47.23, 0.76),
         c1 = place(top, capacitor(false), 45.9, -45.3, 0.76),
         c2 = place(top, capacitor(true), 41.2, -45.5, 0.76);
