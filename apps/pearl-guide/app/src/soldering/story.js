@@ -1316,9 +1316,9 @@ const small = {
   ],
 };
 
-const flow = first.beats[3];
+const { film, cam } = first.beats[3];
 firstJoint.beats.splice(5, 0, {
-  ...flow,
+  film, cam,
   text: 'Посмотри шов в разрезе. Припой обтекает нагретую ножку и площадку. Убери проволоку первой, пока припой жидкий.',
   d: 9,
 });

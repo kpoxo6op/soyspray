@@ -162,6 +162,8 @@ function roadBoard() {
     }
     return board(s, skin('road'), skin('logic'), (x, y) => [x / 100 + 0.5, y / 100 + 0.5], true);
 }
+// Rear board face is at -0.75 mm. The solder cone ends at -1.99 mm.
+export const resistorCutZ = -2.55;
 function resistor(pads, bands) {
     const g = new Group(),
         [[x1, y1], [x2, y2]] = pads,
@@ -171,13 +173,13 @@ function resistor(pads, bands) {
         g,
         lead,
         [
-            [x1, y1, -2],
+            [x1, y1, resistorCutZ],
             [x1, y1, 1.8],
             [x, y1 - 0.75, 2.25],
             [x, y, 2.25],
             [x, y2 + 0.75, 2.25],
             [x2, y2, 1.8],
-            [x2, y2, -2],
+            [x2, y2, resistorCutZ],
         ],
         0.22,
     );
@@ -341,7 +343,12 @@ function makePost(pcb) {
     const joints = [R1, R2, Q, displayPads, R, Y, G].map((p) => p.map(([x, y]) => fillet(x, y)));
     const tails = [R1, R2, Q, displayPads, R, Y, G].map((row, i) => {
         const bundle = new Group();
-        row.forEach(([x, y], j) => rod(bundle, lead, [x, y, -2], [x, y, i >= 4 ? (j === 0 ? -15 : -11) : -7], 0.21));
+        row.forEach(([x, y], j) => {
+            const tail = new Group();
+            place(bundle, tail, x, y, i < 2 ? resistorCutZ : -2);
+            const end = i >= 4 ? (j === 0 ? -15 : -11) : -7;
+            rod(tail, lead, [0, 0, 0], [0, 0, end - tail.position.z], 0.21);
+        });
         parts[i].add(bundle);
         return bundle;
     });
@@ -457,12 +464,12 @@ function snips() {
                 [1.7 * side, 1.1],
                 [2.65 * side, 7.6],
                 [0, 10],
-                [-0.7 * side, 7.9],
+                [0, 3.5],
             ].map((a) => new Vector2(...a)),
         );
         place(arm, mesh(new ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }), tin), 0, -8, 0);
-        rod(arm, tin, [0, 0, 0.5], [-side * 3.4, 14, 0.5], 1.7);
-        rod(arm, mat(0x146499), [-side * 3.4, 12, 0.5], [-side * 7, 39, 0.5], 3.1, 2.2);
+        rod(arm, tin, [0, 0, 0.5], [-side * 3.4, 14, 4.5], 1.7);
+        rod(arm, mat(0x146499), [-side * 3.4, 12, 4.2], [-side * 7, 39, 10], 3.1, 2.2);
         pack(arm);
     }
     return g;

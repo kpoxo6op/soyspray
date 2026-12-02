@@ -365,14 +365,14 @@
     "title": "Первый шов",
     "section": "First joints",
     "start": 34,
-    "length": 83,
+    "length": 112,
     "goal": "Впаяй R1 и R2 в одну стойку."
    },
    {
     "id": "light",
     "title": "Собери четыре стойки",
     "section": "First joints",
-    "start": 117,
+    "start": 146,
     "length": 47,
     "goal": "Проверь Q1, точку индикатора и полярность двенадцати огней."
    },
@@ -380,7 +380,7 @@
     "id": "base",
     "title": "Обратная сторона платы",
     "section": "First joints",
-    "start": 164,
+    "start": 193,
     "length": 49,
     "goal": "Установи контроллер и гнездо Micro USB."
    },
@@ -388,7 +388,7 @@
     "id": "controls",
     "title": "Ползунок и конденсаторы",
     "section": "First joints",
-    "start": 213,
+    "start": 242,
     "length": 29,
     "goal": "Сверь полярность C1 до пайки."
    },
@@ -396,7 +396,7 @@
     "id": "mount",
     "title": "Поставь стойки",
     "section": "First joints",
-    "start": 242,
+    "start": 271,
     "length": 38,
     "goal": "Совмести контактные пары по обе стороны каждой прорези."
    },
@@ -404,7 +404,7 @@
     "id": "power",
     "title": "Первое включение",
     "section": "First joints",
-    "start": 280,
+    "start": 309,
     "length": 59,
     "goal": "Увидь смену сигналов и отсчёт на всех четырёх цифрах."
    },
@@ -412,7 +412,7 @@
     "id": "fix",
     "title": "Read the joint and fix it",
     "section": "Техника пайки",
-    "start": 339,
+    "start": 368,
     "length": 57,
     "goal": "Name each fault and repair it."
    },
@@ -420,7 +420,7 @@
     "id": "wires",
     "title": "Join two wires",
     "section": "Техника пайки",
-    "start": 396,
+    "start": 425,
     "length": 58,
     "goal": "A splice that holds a tug and beeps."
    },
@@ -428,7 +428,7 @@
     "id": "small",
     "title": "Pearl-size joints, then pack up",
     "section": "Техника пайки",
-    "start": 454,
+    "start": 483,
     "length": 58,
     "goal": "Four wires on a spare driver board and a clean bench."
    }
