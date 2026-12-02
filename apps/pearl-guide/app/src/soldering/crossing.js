@@ -659,14 +659,18 @@ export function crossing() {
     const holder = place(root, fixture()),
         roadHolder = place(root, fixture(true)),
         stand = place(root, metalStand(), 112, 0, 8);
-    const loose = place(root, new Group());
-    rod(loose, lead, [-17, 0, 0], [17, 0, 0], 0.21);
-    rod(loose, tan, [-3.1, 0, 0], [3.1, 0, 0], 1.04);
-    for (const [i, color] of [0xb8201d, 0x111111, 0x6a351e, 0xac893f].entries()) {
-        const x = -2.2 + i * 1.35;
-        rod(loose, mat(color), [x, 0, 0], [x + 0.42, 0, 0], 1.06);
+    function looseResistor(bands) {
+        const g = place(root, new Group());
+        rod(g, lead, [-17, 0, 0], [17, 0, 0], 0.21);
+        rod(g, tan, [-3.1, 0, 0], [3.1, 0, 0], 1.04);
+        for (const [i, color] of bands.entries()) {
+            const x = -2.2 + i * 1.35;
+            rod(g, mat(color), [x, 0, 0], [x + 0.42, 0, 0], 1.06);
+        }
+        return pack(g);
     }
-    pack(loose);
+    const loose = looseResistor([0xb8201d, 0x111111, 0x6a351e, 0xac893f]);
+    const loose10k = looseResistor([0x6a351e, 0x111111, 0xf38120, 0xac893f]);
     place(root, work.g, 0, 13, 0);
     return {
         root,
@@ -678,6 +682,7 @@ export function crossing() {
         roadHolder,
         stand,
         loose,
+        loose10k,
         cable,
         cutters,
         boardUnit,
