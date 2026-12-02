@@ -74,7 +74,10 @@ export class Player {
   seek(t, reason = 'seek') {
     const next = clamp(t, 0, this.duration);
     if ((this.direction > 0 && next === this.duration) || (this.direction < 0 && next === 0)) {
-      this.advanceTo(next);
+      // An explicit End or Home is a user stop. Only natural completion starts the replay timer.
+      this.time = next;
+      this.direction = 0;
+      this.emit(reason);
       return;
     }
     if (next === this.time) return;
