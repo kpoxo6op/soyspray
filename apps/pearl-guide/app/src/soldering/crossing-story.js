@@ -1,7 +1,7 @@
 // Shots in the original Explain player. Dimensions and camera marks below are in millimetres.
 import { Vector3 } from 'three';
 import { smooth, span } from '../anim.js';
-import { lightPost } from './crossing.js';
+import { lightPost, resistorCutZ } from './crossing.js';
 
 const mm = (a) => a.map((n) => n / 1000);
 const camera = (target, offset, fov = 32) => ({
@@ -122,20 +122,35 @@ function pose(S, u, k, shot) {
         probePair(S, [x - 11, y + 0.21, z], [x + 11, y + 0.21, z], u, -0.85, 0.98);
         S.meter(fraction(u) === 1 ? shot.meter : 'OL', 'Ω');
     }
-    if (shot.trim) {
-        const cut = C.cutters,
-            second = u >= 0.5,
-            phase = second ? (u - 0.5) * 2 : u * 2,
-            close = fraction(phase, 0.32, 0.52);
-        const joint = C.work.joints[0][second ? 1 : 0].position;
-        cut.visible = true;
-        cut.position.set(joint.x, joint.y + 13, -10.2 - (1 - fraction(phase, 0.04, 0.26)) * 13);
-        cut.rotation.x = -Math.PI / 2;
-        cut.rotation.y = 0.2;
-        cut.children.forEach((arm, i) => (arm.rotation.z = (i ? 1 : -1) * (0.14 * (1 - close))));
-        C.work.tails[0].visible = true;
-        C.work.tails[0].children.forEach((tail, i) => (tail.visible = i === 0 ? u < 0.25 : u < 0.75));
-    } else C.work.tails[0].children.forEach((t) => (t.visible = true));
+    const ends = C.work.tails[0];
+    for (const tail of ends.children) {
+        tail.visible = true;
+        tail.rotation.y = 0;
+        tail.position.z = resistorCutZ;
+    }
+    if (shot.turnR1) {
+        ends.visible = true;
+        C.work.g.rotation.y = Math.PI * (1 - fraction(u, 0.14, 0.72));
+    }
+    if (shot.trimPin !== undefined) {
+        const pin = shot.trimPin, jaw = C.cutters, joint = C.work.joints[0][pin].position;
+        const enter = fraction(u, 0.1, 0.35), squeeze = fraction(u, 0.40, 0.54);
+        const leave = fraction(u, 0.6, 0.82);
+        // Closed edges meet 6 mm ahead of the hinge. Their flat face looks towards the board.
+        jaw.rotation.set(0, Math.PI, Math.PI / 2);
+        jaw.position.set(joint.x + 6 + 18 * (1 - enter + leave), joint.y + 13, resistorCutZ);
+        jaw.visible = u < 0.82;
+        jaw.children.forEach((arm, i) => { arm.rotation.z = (i ? 1 : -1) * 0.30 * (1 - squeeze + leave); });
+        ends.visible = true;
+        ends.children.forEach((tail, i) => {
+            tail.visible = i > pin || (i === pin && u < 0.75);
+            if (i === pin) {
+                const lift = fraction(u, 0.54, 0.75);
+                tail.position.z -= 10 * lift;
+                tail.rotation.y = 0.32 * lift;
+            }
+        });
+    }
     if (shot.common) probePair(S, [-27.2, 58.9, 1], [-27.3, k < 4 ? 51.7 : 44.7, 1], u);
     if (shot.joint) {
         const [part, pin] = shot.joint,
@@ -233,10 +248,32 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
         [workLabel('lead', 'Второй вывод', -2.46, 20.2, -1)],
     ),
     beat(
-        'Возьми синие бокорезы плоской стороной к плате. Придержи обрезок и срежь лишнее над швом, когда он остыл.',
-        rear,
-        { n: 1, done: 1, trim: true },
-        [workLabel('cut', 'Срез над швом', -2.46, 20.2, -2)],
+        'Дай обоим швам R1 остыть. Надень защитные очки. Поверни стойку, чтобы две длинные ножки смотрели на тебя.',
+        camera([0, 38, 0], [-23, 5, -46], 29),
+        { n: 1, turnR1: true }, [],
+        { d: 9, move: 0, cam2: camera([-2.6, 38, -2], [-31, 4, -27], 23) },
+    ),
+    beat(
+        'Придержи кончик верхней ножки. Подведи синие бокорезы сбоку, плоской стороной к плате. Сожми лезвия над швом.',
+        camera([-2.69, 42.38, -3], [-30, 4, -24], 19),
+        { n: 1, done: 1, trimPin: 0 }, [],
+        { d: 10, labels: (_S, u) => u < 0.30 ? [workLabel('cut', 'Место среза', -2.69, 29.38, resistorCutZ, 'r')] : [] },
+    ),
+    beat(
+        'Повтори на нижней ножке. Оставь немного проволоки над припоем. Сожми ручки один раз и убери обрезок.',
+        camera([-2.46, 33.2, -3], [-30, 4, -24], 19),
+        { n: 1, done: 1, trimPin: 1 }, [],
+        { d: 10 },
+    ),
+    beat(
+        'Проверь результат сбоку. Над каждым швом виден короткий кончик. Оба конуса припоя целы. Убери обрезки с коврика.',
+        camera([-2.6, 38, -1.5], [-36, 4, -13], 24),
+        { n: 1, done: 1 }, [],
+        {
+            d: 9,
+            cam2: camera([-2.6, 38, -1.5], [-23, 4, -31], 24),
+            labels: (_S, u) => u > 0.35 ? [workLabel('stub', 'Короткий кончик', -2.69, 29.38, resistorCutZ)] : [],
+        },
     ),
     beat(
         'Вставь 10 кОм в R2 у внешнего края. Припаяй и подрежь оба вывода. Между соседними швами видна чёрная плата.',
