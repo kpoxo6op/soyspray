@@ -92,23 +92,23 @@ function skin(name) {
     m.side = DoubleSide;
     return m;
 }
-function board(shape, front, back, uv, reverseU = false) {
-    const g = new Group(),
-        thick = 1.5;
-    const side = new ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 8 });
+const boardThickness = 1.5;
+function board(shape, front, back, uv, reverseU = false, faceShape = shape) {
+    const g = new Group();
+    const side = new ExtrudeGeometry(shape, { depth: boardThickness, bevelEnabled: false, curveSegments: 8 });
     const rim = mat(edge.color);
     const hidden = mat(0);
     hidden.visible = false;
-    place(g, mesh(side, [hidden, rim]), 0, 0, -thick / 2);
+    place(g, mesh(side, [hidden, rim]), 0, 0, -boardThickness / 2);
     for (const [sign, m] of [
         [1, front],
         [-1, back],
     ]) {
-        const geo = new ShapeGeometry(shape, 12),
+        const geo = new ShapeGeometry(faceShape, 12),
             pos = geo.attributes.position,
             coords = [];
         for (let i = 0; i < pos.count; i++) {
-            const [u, v] = uv(pos.getX(i), pos.getY(i));
+            const [u, v] = uv(pos.getX(i), pos.getY(i), sign);
             coords.push(sign < 0 && reverseU ? 1 - u : u, v);
         }
         geo.setAttribute('uv', new BufferAttribute(new Float32Array(coords), 2));
@@ -117,7 +117,7 @@ function board(shape, front, back, uv, reverseU = false) {
             for (let i = 0; i < ids.length; i += 3) [ids[i + 1], ids[i + 2]] = [ids[i + 2], ids[i + 1]];
             geo.computeVertexNormals();
         }
-        place(g, mesh(geo, m), 0, 0, (sign * thick) / 2);
+        place(g, mesh(geo, m), 0, 0, (sign * boardThickness) / 2);
     }
     return g;
 }
@@ -128,10 +128,62 @@ function hole(s, x, y, r) {
 }
 const [R, Y, G, Q, R1, R2] = layout.pads;
 const displayPads = [46.5, 31.26].flatMap((y) => Array.from({ length: 5 }, (_, i) => [-18.5 + 2.54 * i, y]));
+const postFaceZ = boardThickness / 2;
+const drillRadius = 0.45;
+const landRadius = 0.92;
+const postPads = [...layout.pads.flat(), ...displayPads].map((point, i) => ({
+    x: point[0], y: point[1],
+    square: point === R[0] || point === Y[0] || point === G[0],
+    rx: Q.includes(point) ? 0.64 : landRadius,
+    pixels: layout.padPhotoPixels[i], // component x/y, solder x/y in the two 850 × 1100 photographs
+}));
+function landContour(pad) {
+    const { x, y, square } = pad, r = landRadius;
+    const outline = new Shape();
+    if (square) {
+        outline.moveTo(x - r, y - r);
+        outline.lineTo(x + r, y - r);
+        outline.lineTo(x + r, y + r);
+        outline.lineTo(x - r, y + r);
+        outline.closePath();
+    } else outline.absellipse(x, y, pad.rx, r, 0, 2 * pi, true, 0);
+    return outline;
+}
+function postUV(x, y, sign) {
+    // The two photos were taken at different angles. Pin each land perimeter to its own
+    // photographed centre. The intervening face triangles carry the original traces and legends.
+    const pad = postPads.find(p => Math.abs(x - p.x) <= p.rx + 1e-4 && Math.abs(y - p.y) <= landRadius + 1e-4);
+    const i = sign > 0 ? 0 : 2;
+    if (!pad) {
+        const at = layout.outline.findIndex(([px, py]) => Math.abs(px - x) < 1e-4 && Math.abs(py - y) < 1e-4);
+        const rim = layout.outlinePhotoPixels[at];
+        return rim ? [rim[i] / 850, 1 - rim[i + 1] / 1100] : [(x * 20 + 700) / 850, (40 + y * 20) / 1100];
+    }
+    // Sample just outside the photographed metal. All metal and the open bore are geometry.
+    const scale = 23 / landRadius;
+    return [(pad.pixels[i] + (x - pad.x) * scale) / 850, 1 - (pad.pixels[i + 1] - (y - pad.y) * scale) / 1100];
+}
 function postBoard() {
-    const s = new Shape(layout.outline.map((a) => new Vector2(...a)));
-    for (const [x, y] of [...layout.pads.flat(), ...displayPads]) hole(s, x, y, 0.41);
-    return board(s, skin('post-face'), skin('post-rear'), (x, y) => [(x * 20 + 700) / 850, 1 - (1060 - y * 20) / 1100]);
+    const outline = layout.outline.map(a => new Vector2(...a));
+    const core = new Shape(outline), mask = new Shape(outline);
+    const plating = new Group(), finish = mat(0xb8b6ac, 0.42, 0.62);
+    const barrel = new CylinderGeometry(drillRadius, drillRadius, 2 * postFaceZ, 24, 1, true);
+    const lining = mat(0x797369, 0.55, 0.5);
+    lining.side = DoubleSide;
+    barrel.rotateX(pi / 2);
+    finish.side = DoubleSide;
+    for (const pad of postPads) {
+        const { x, y } = pad;
+        const land = landContour(pad);
+        mask.holes.push(land);
+        hole(land, x, y, drillRadius);
+        const annulus = new ShapeGeometry(land, 12);
+        for (const z of [-postFaceZ, postFaceZ]) place(plating, mesh(annulus, finish), 0, 0, z);
+        place(plating, mesh(barrel, lining), x, y);
+    }
+    const g = board(core, skin('post-face'), skin('post-rear'), postUV, false, mask);
+    g.add(pack(plating));
+    return g;
 }
 // Local X/Z of the four slots when the USB corner is at the far left.
 const slots = [
@@ -169,17 +221,17 @@ function resistor(pads, bands) {
         [[x1, y1], [x2, y2]] = pads,
         y = (y1 + y2) / 2,
         x = (x1 + x2) / 2;
+    rod(g, lead, [x1, y1, resistorCutZ], [x1, y1, 1.8], 0.22);
+    rod(g, lead, [x2, y2, resistorCutZ], [x2, y2, 1.8], 0.22);
     path(
         g,
         lead,
         [
-            [x1, y1, resistorCutZ],
             [x1, y1, 1.8],
             [x, y1 - 0.75, 2.25],
             [x, y, 2.25],
             [x, y2 + 0.75, 2.25],
             [x2, y2, 1.8],
-            [x2, y2, resistorCutZ],
         ],
         0.22,
     );
@@ -216,10 +268,10 @@ function resistor(pads, bands) {
 }
 function led(pads, color) {
     const g = new Group(),
-        [[a, y], [b]] = pads,
+        [[a, y], [b, y2]] = pads,
         x = (a + b) / 2;
     rod(g, lead, [a, y, -2], [a, y, 2], 0.23);
-    rod(g, lead, [b, y, -2], [b, y, 2], 0.23);
+    rod(g, lead, [b, y2, -2], [b, y2, 2], 0.23);
     const resin = mat(color, 0.18, 0.2);
     const lens = mesh(
         new LatheGeometry(
@@ -304,12 +356,12 @@ function display() {
     rod(g, glass, [x + 4.7, y - 6.2, 7.37], [x + 4.7, y - 6.2, 7.43], 0.52);
     return { g: pack(g), segs };
 }
-function fillet(x, y) {
+function fillet(x, y, radius) {
     const profile = [
         [0, 0],
-        [1.08, 0],
-        [0.95, 0.13],
-        [0.65, 0.31],
+        [radius, 0],
+        [radius * 0.9, 0.13],
+        [radius * 0.7, 0.31],
         [0.43, 0.63],
         [0.25, 1.15],
         [0.19, 1.23],
@@ -325,7 +377,7 @@ function fillet(x, y) {
     o.rotation.x = -pi / 2;
     const g = new Group();
     place(g, o);
-    g.position.set(x, y, -0.76);
+    g.position.set(x, y, -postFaceZ);
     return g;
 }
 function makePost(pcb) {
@@ -340,7 +392,9 @@ function makePost(pcb) {
         digit.g,
         ...lamps.map((l) => l.g),
     ];
-    const joints = [R1, R2, Q, displayPads, R, Y, G].map((p) => p.map(([x, y]) => fillet(x, y)));
+    const joints = [R1, R2, Q, displayPads, R, Y, G].map(row =>
+        row.map(([x, y]) => fillet(x, y, row === Q ? 0.55 : 0.77)),
+    );
     const tails = [R1, R2, Q, displayPads, R, Y, G].map((row, i) => {
         const bundle = new Group();
         row.forEach(([x, y], j) => {
