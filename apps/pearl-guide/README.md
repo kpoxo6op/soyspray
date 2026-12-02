@@ -41,16 +41,16 @@ after physical assembly.
 
 ## Soldering and shared controls
 
-`https://explain.soyspray.vip/soldering/?film` teaches first joints in the same image.
+`https://explain.soyspray.vip/soldering/?film` shows how to assemble the traffic-light kit.
 It builds from `app/src/soldering-main.js` and the content in `app/src/soldering/`.
 Its folder ships only `data/bench.glb`, its own Draco decoder and revisioned JS/CSS;
 there is no Files panel. A null kit omits the Kit button and dialog.
 
 The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to select the same decoder path in any browser. To rebuild those films, serve the built app and run `node tools/render-crossing.mjs http://localhost:4173/soldering/` from `app/` with Playwright, Chrome and FFmpeg available.
 
-The first seven chapters follow the physical build. The remaining chapters
-retain the original joint-repair, wire and Pearl lessons. Use the Chapters
-panel to revisit an operation, or pause and scrub its motion.
+All seven chapters follow the traffic-light build. The original soldering lessons
+are preserved in `app/src/soldering/pearl-lessons.js` with their `app/films/ch*.mp4`
+footage for future edits. Only the crossing chapters enter playback and the catalog.
 
 On the soldering page the film fills the player, with step captions over the picture. During playback the header and transport hide after inactivity. Move the pointer or use the remote to bring them back.
 

@@ -86,6 +86,7 @@ function pose(S, u, k, shot) {
     C.work.g.rotation.y = 0;
     C.work.g.visible = (front && !shot.meter) || wide;
     seat(C.work, n, drop, u, done);
+    if (shot.upperSoldered) C.work.joints[0][0].visible = true;
     lightPost(C.work, 0, 0, false);
     C.extras.forEach((p, i) => {
         p.visible = i < extra;
@@ -242,10 +243,18 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
         [workLabel('pad', 'Кольцо и вывод', -2.69, 29.38, -1, 'l')],
     ),
     beat(
-        'Дай первому шву застыть. Припаяй второй вывод тем же движением. Небольшой конус припоя охватывает ножку.',
+        'Дай припою застыть. Осмотри верхний вывод R1 сбоку. Припой должен соединять ножку с кольцом по всему кругу.',
+        camera([-2.69, 42.38, -1], [-24, 4, -27], 22),
+        { n: 1, done: 0, upperSoldered: true },
+        [],
+        { d: 9 },
+    ),
+    beat(
+        'Припаяй нижний вывод R1 тем же движением. Убери припой, затем жало. Держи стойку неподвижно, пока шов остывает.',
         rear,
-        { n: 1, done: 0, joint: [0, 1] },
+        { n: 1, done: 0, upperSoldered: true, joint: [0, 1] },
         [workLabel('lead', 'Второй вывод', -2.46, 20.2, -1)],
+        { d: 9 },
     ),
     beat(
         'Дай обоим швам R1 остыть. Надень защитные очки. Поверни стойку, чтобы две длинные ножки смотрели на тебя.',
