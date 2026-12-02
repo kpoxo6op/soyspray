@@ -15,6 +15,7 @@ const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => KIT_IDS.i
 export const KIT = {
   title: 'Kit for soldering',
   lede: 'What this page uses. Ticks here and in the Pearl guide are the same list.',
+  manual: { href: 'https://ae-pic-a1.aliexpress-media.com/kf/S23969b09691d4e61ad9e046b9fb7a3465.pdf', title: 'Инструкция продавца (PDF)' },
   checked: CHECKED,
   table: TABLE,
   groups,

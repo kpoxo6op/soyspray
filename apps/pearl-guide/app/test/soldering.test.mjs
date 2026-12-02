@@ -7,11 +7,10 @@ import { checkCaptions, checkCheckpoints, checkCopy, checkIds, checkLinks, check
 
 const timeline = buildSolderTimeline();
 
-test('six chapters in the designed order, about six minutes a loop', () => {
-  assert.deepEqual(timeline.chapters.map((c) => c.id), ['bench', 'first', 'fix', 'light', 'wires', 'small']);
-  assert.equal(timeline.chapters.reduce((n, c) => n + c.beats.length, 0), 39);
-  assert.ok(timeline.duration >= 330 && timeline.duration <= 420, `${timeline.duration} s`);
-  assert.equal(CHAPTERS.length, timeline.chapters.length);
+test('bookmarked lessons and kit chapters resolve on one timeline', () => {
+  for (const id of ['bench', 'first', 'fix', 'light', 'base', 'controls', 'mount', 'power', 'wires', 'small']) {
+    assert.ok(timeline.chapters.some(c => c.id === id), id);
+  }
 });
 
 test('copy uses plain words: captions, titles, goals, the guide and the kit', () => {

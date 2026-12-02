@@ -136,7 +136,7 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
     else stepLink.removeAttribute('href');
     stepTag.hidden = !b.check;
     caption.classList.toggle('is-check', !!b.check);
-    crumb.textContent = `Chapter ${c.index + 1} of ${chapters.length} · ${c.title}`;
+    crumb.textContent = document.documentElement.lang === 'ru' ? `Глава ${c.index + 1} из ${chapters.length} · ${c.title}` : `Chapter ${c.index + 1} of ${chapters.length} · ${c.title}`;
     clearTimeout(liveTimer);
     liveTimer = setTimeout(() => {
       live.textContent = `${c.title}. ${b.check ? 'Checkpoint. ' : ''}${b.text}`;
@@ -235,7 +235,7 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
   btn.next.addEventListener('click', () => player.nextChapter());
   btn.speed.addEventListener('click', () => player.cycleSpeed());
   btn.view.addEventListener('click', () => {
-    stage.resetView();
+    stage?.resetView();
     onActivity?.();
   });
   const fsTarget = document.documentElement;
@@ -258,10 +258,10 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
     else fsTarget.requestFullscreen().catch(() => {});
   }
   function syncView() {
-    btn.view.classList.toggle('is-hidden', stage.pristine);
-    btn.view.tabIndex = stage.pristine ? -1 : 0;
+    btn.view.classList.toggle('is-hidden', !stage || stage.pristine);
+    btn.view.tabIndex = !stage || stage.pristine ? -1 : 0;
   }
-  stage.onPristineChange = syncView;
+  if (stage) stage.onPristineChange = syncView;
   syncView();
 
   // ---------------------------------------------------------- keyboard
@@ -273,6 +273,10 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
     const jump = e.shiftKey || e.ctrlKey || e.metaKey || e.altKey;
     let handled = true;
     switch (e.key) {
+      case 'Enter':
+        if (document.documentElement.lang !== 'ru' || !['BODY','HTML','MAIN','CANVAS','VIDEO'].includes(tag)) return;
+        player.toggle();
+        break;
       case ' ':
       case 'k':
       case 'K':
@@ -339,7 +343,7 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
         break;
       case 'v':
       case 'V':
-        stage.resetView();
+        stage?.resetView();
         break;
       default:
         if (/^[1-9]$/.test(e.key) && Number(e.key) <= chapters.length) player.goToChapter(Number(e.key) - 1);

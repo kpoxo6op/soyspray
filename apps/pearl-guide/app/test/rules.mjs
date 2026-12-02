@@ -42,7 +42,7 @@ export function checkCaptions(timeline) {
 export function checkTitles(titles, proper = PROPER) {
   for (const t of titles) {
     const [first, ...rest] = t.split(/\s+/);
-    assert.match(first, /^[A-Z0-9]/, t);
+    assert.match(first, /^[\p{Lu}0-9]/u, t);
     for (const w of rest) assert.ok(proper.has(w) || !/^[A-Z][a-z]/.test(w), `Title Case in: ${t}`);
   }
 }

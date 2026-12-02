@@ -58,7 +58,7 @@ export function adoptCarried(loc = window.location, hist = window.history) {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function shell(dialog, title, body) {
-  dialog.innerHTML = `<div class="sheet"><header class="sheet-head"><h2>${esc(title)}</h2><button class="sheet-close" type="button" aria-label="Close">Close</button></header><div class="sheet-body">${body}</div></div>`;
+  dialog.innerHTML = `<div class="sheet"><header class="sheet-head"><h2>${esc(title)}</h2><button class="sheet-close" type="button" aria-label="Close">${document.documentElement.lang === 'ru' ? 'Закрыть' : 'Close'}</button></header><div class="sheet-body">${body}</div></div>`;
   dialog.querySelector('.sheet-close').addEventListener('click', () => dialog.close());
 }
 
@@ -79,7 +79,7 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
         const done = doneTicks.has(c.id);
         return `<li class="chap${done ? ' is-done' : ''}">
           <button class="chap-go" type="button" data-go="${c.index}"><span class="chap-no">${c.index + 1}</span><span class="chap-title">${esc(c.title)}</span><span class="chap-goal">${esc(c.goal)}</span><span class="chap-work">${esc(c.work)}</span></button>
-          <label class="tick"><input type="checkbox" data-done="${c.id}"${done ? ' checked' : ''}><span>Done</span></label>
+          <label class="tick"><input type="checkbox" data-done="${c.id}"${done ? ' checked' : ''}><span>${document.documentElement.lang === 'ru' ? 'Готово' : 'Done'}</span></label>
         </li>`;
       })
       .join('');
@@ -123,7 +123,7 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
     shell(
       dialogs.kit,
       kit.title,
-      `<p class="lede">${esc(kit.lede)}</p>${kit.table ? renderTable(kit.table) : ''}${groups}`,
+      `<p class="lede">${esc(kit.lede)}</p>${kit.manual ? `<p><a href="${esc(kit.manual.href)}" target="_blank" rel="noopener">${esc(kit.manual.title)}</a></p>` : ''}${kit.table ? renderTable(kit.table) : ''}${groups}`,
     );
     if (kit.table) wireTable(dialogs.kit);
     dialogs.kit.querySelectorAll('[data-kit]').forEach((box) =>

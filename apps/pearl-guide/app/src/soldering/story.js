@@ -1,14 +1,5 @@
-// The soldering page: six chapters, 39 beats, about six minutes a loop (design-teaching.md section 3). Each beat
-// has one caption, a camera, optional labels and an act(S, u, k) that poses the cast for progress u (0..1) or k
-// seconds into the beat. Nothing keeps state between frames: every frame resets the cast and replays the chapter up
-// to the playhead, so scrubbing and rewinding are exact.
-//
-// Conventions: the iron always comes from the right and the solder from the left; no drawn hands, the grip is a
-// label; the tip glows only while the iron is on; smoke rises only while solder or flux is on heat; counting is one
-// strong label that changes text. The practice board stands in for his traffic-light kit until it is measured.
-//
-// Must import in plain Node (tools/extract-guides.mjs, the tests): nothing touches document or window up here.
-
+// The kit build shares the original timeline, player, kit inventory and teaching films.
+import { preparation, firstJoint, signals, controller, roadTop, mount, testing } from './crossing-story.js';
 import { Vector3 } from 'three';
 import { clamp, drop, easeInOut, easeOut, lerp, mix3, smooth, span } from '../anim.js';
 import { buildTimeline } from '../director.js';
@@ -16,9 +7,9 @@ import { buildTimeline } from '../director.js';
 export const GUIDE = {
   slug: 'soldering',
   title: 'Soldering, first joints',
-  summary: 'Set up the pen iron, make and fix your first joints, build the traffic-light kit, join two wires and solder Pearl-size pads.',
+  summary: 'Собери перекрёсток с четырьмя светофорами и отсчётом. Отдельные главы показывают ремонт швов, сращивание проводов и пайку плат Pearl.',
   section: 'First joints',
-  lede: 'You practise on the traffic-light kit board from silver bag 13, which you have. Six short chapters, each ending at a fine place to stop.',
+  lede: 'Первые семь глав ведут от пустой платы до проверки четырёх светофоров. Дальше можно отдельно открыть уроки по технике пайки.',
 };
 
 const MM = 0.001;
@@ -1325,19 +1316,20 @@ const small = {
   ],
 };
 
-export const CHAPTERS = [bench, first, fix, light, wires, small];
-
-// Every beat plays video so the TV never draws WebGL (measured 21 Nov on the Sony TV: live 3D 61-81 ms a frame,
-// the same page as plain MP4 9 ms). All six chapters are Blender films (~/code/pearl-solder-film) with captions burned
-// in; ch2 beats 2 and 7 are still clips recorded from the 3D player (capture_all.sh).
-first.beats[1].film = { src: 'films/ch2b2.mp4', from: 0 };
-first.beats[6].film = { src: 'films/ch2b7.mp4', from: 0 };
-[[fix, 'ch3'], [light, 'ch4'], [wires, 'ch5'], [small, 'ch6']].forEach(([c, name]) => {
-  let at = 0;
-  for (const b of c.beats) {
-    b.film = { src: `films/${name}.mp4`, from: at };
-    at += b.d;
-  }
+const flow = first.beats[3];
+firstJoint.beats.splice(5, 0, {
+  ...flow,
+  text: 'Посмотри шов в разрезе. Припой обтекает нагретую ножку и площадку. Убери проволоку первой, пока припой жидкий.',
+  d: 9,
 });
+export const CHAPTERS = [preparation, firstJoint, signals, controller, roadTop, mount, testing, fix, wires, small];
 
+for (const [chapter, name] of [[fix, 'ch3'], [wires, 'ch5'], [small, 'ch6']]) {
+  let at = 0;
+  for (const beat of chapter.beats) {
+    beat.film = { src: `films/${name}.mp4`, from: at };
+    at += beat.d;
+  }
+  chapter.section = 'Техника пайки';
+}
 export const buildSolderTimeline = () => buildTimeline(CHAPTERS);

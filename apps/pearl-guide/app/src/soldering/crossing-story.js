@@ -1,0 +1,419 @@
+// Shots in the original Explain player. Dimensions and camera marks below are in millimetres.
+import { Vector3 } from 'three';
+import { smooth, span } from '../anim.js';
+import { lightPost } from './crossing.js';
+
+const mm = (a) => a.map((n) => n / 1000);
+const camera = (target, offset, fov = 32) => ({
+    t: mm(target),
+    p: mm(target.map((v, i) => v + offset[i] * 1.32)),
+    fov,
+});
+const hero = camera([0, 23, 0], [103, 86, 134]);
+const bench = camera([0, 30, -17], [94, 181, 216], 42);
+const post = camera([-13, 48, 0], [13, 11, 102]);
+const res = camera([0, 38, 2], [15, 6, 45]);
+const rear = camera([0, 38, -1], [-13, 7, -46]);
+const leds = camera([-20, 52, 4], [4, 4, 75]);
+const underside = camera([0, 8, 3], [0, 148, 30], 42);
+const chip = camera([0, 9, 21], [3, 40, 24]);
+const usb = camera([44, 9, -46], [8, 24, 17]);
+const caps = camera([44, 11, 45], [8, 27, 17]);
+const powerSwitch = camera([-38, 10, 47], [8, 26, 18]);
+const foot = camera([-32, 12, -36], [27, 17, 28]);
+const pos = (a) => new Vector3(...mm(a));
+function label(id, text, point, side = 'r') {
+    return { id, text, at: pos(point), side, strong: true };
+}
+const workLabel = (id, text, x, y, z = 2, side = 'r') => label(id, text, [x, y + 13, z], side);
+const fraction = (u, a = 0.14, b = 0.69) => smooth(span(u, a, b));
+function seat(post, count, install, u, complete) {
+    post.parts.forEach((p, i) => {
+        p.visible = i < count;
+        p.position.z = i === install ? (1 - fraction(u)) * 14 : 0;
+        post.tails[i].visible = i >= complete;
+        post.joints[i].forEach((j) => {
+            j.visible = i < complete;
+            j.scale.setScalar(1);
+        });
+    });
+}
+function park(S) {
+    S.iron(mm([28, 21, 8]), 0, -0.095, 1, false);
+}
+function probePair(S, a, b, u) {
+    const lift = (1 - fraction(u)) * 7;
+    for (const [i, key] of ['probeR', 'probeB'].entries()) {
+        const p = i ? b : a;
+        S.a(key)
+            .show()
+            .at(...mm([p[0], p[1] + lift, p[2]]))
+            .turn(i ? 0.45 : -0.45, 0, i ? -0.65 : 0.65);
+    }
+}
+function solder(S, a, u, flip = false) {
+    const approach = 1 - fraction(u, 0.05, 0.24) + fraction(u, 0.64, 0.82);
+    const feed = 1 - fraction(u, 0.26, 0.4) + fraction(u, 0.52, 0.66);
+    S.iron(
+        mm([a[0] + approach * 13 + 0.35, a[1] + approach * 7 + 0.15, a[2] + (flip ? -1 : 1) * approach * 8]),
+        flip ? 0.5 : -0.4,
+        0.35,
+    );
+    S.tip({ tin: 1, heat: 0.3 });
+    S.screen('330');
+    S.a('solder')
+        .show()
+        .at(...mm([a[0] - feed * 11 - 0.38, a[1] + feed * 4 + 0.1, a[2]]))
+        .turn(Math.PI, 0, 0.25);
+}
+function pose(S, u, k, shot) {
+    const C = S.crossing;
+    C.root.visible = true;
+    C.loose.visible = false;
+    C.cutters.visible = false;
+    const { mode = 'post', n = 0, drop = -1, done = n, extra = 0, insert = -1 } = shot;
+    const assembled = mode === 'road',
+        wide = mode === 'bench',
+        front = mode === 'post';
+    C.base.visible = assembled;
+    C.work.g.visible = front || wide;
+    C.holder.visible = wide || !!shot.clamp;
+    C.stand.visible = wide;
+    C.base.rotation.z = shot.reverse ? Math.PI : 0;
+    C.base.position.y = shot.raised ? 63 : shot.reverse ? 8 : 7;
+    C.work.g.position.set(0, 13, 0);
+    C.work.g.rotation.y = 0;
+    C.work.g.visible = (front && !shot.meter) || wide;
+    seat(C.work, n, drop, u, done);
+    lightPost(C.work, 0, 0, false);
+    C.extras.forEach((p, i) => {
+        p.visible = i < extra;
+        p.position.z = 0.76 + (i === insert ? (1 - fraction(u)) * 11 : 0);
+    });
+    C.cable.visible = !!shot.on;
+    C.cable.position.y = 50.4 + (shot.connect ? 13 * (1 - fraction(u, 0.12, 0.49)) : 0);
+    const running = !!shot.on && (!shot.connect || u > 0.62);
+    C.extras[2].userData.slider.position.x = running ? 1.6 : -1.6;
+    C.posts.forEach((p, i) => {
+        const mounted = shot.poles ?? 0;
+        p.g.visible = i < mounted;
+        p.seams.forEach((seam, j) => {
+            seam.visible = !shot.mount && (!shot.tack || (j === 0 && u > 0.38));
+            seam.scale.setScalar(shot.tack ? Math.max(0.01, fraction(u, 0.38, 0.6)) : 1);
+        });
+        const joining = shot.mount && i < mounted;
+        const lower = joining ? fraction(u, 0.04 + i * 0.13, 0.35 + i * 0.14) : 1;
+        p.g.position.z = -4.8 + (1 - lower) * 28;
+        seat(p, 7, -1, 1, 7);
+        lightPost(p, k, i, running);
+    });
+    if (wide) {
+        park(S);
+        S.a('solder_tube').show().at(-0.079, 0.005, -0.034);
+        S.a('cutters').show().at(-0.083, 0.006, 0.046).turn(-0.35);
+    }
+    if (shot.meter) {
+        S.a('multimeter').show().at(-0.072, 0.003, 0.003);
+        C.loose.visible = true;
+        C.loose.position.set(-16, 4, 28);
+        S.meter(shot.meter, 'Ω');
+        probePair(S, [-27, 4, 28], [-5, 4, 28], u);
+    }
+    if (shot.trim) {
+        const cut = C.cutters,
+            second = u >= 0.5,
+            phase = second ? (u - 0.5) * 2 : u * 2,
+            close = fraction(phase, 0.32, 0.52);
+        const joint = C.work.joints[0][second ? 1 : 0].position;
+        cut.visible = true;
+        cut.position.set(joint.x, joint.y + 13, -10.2 - (1 - fraction(phase, 0.04, 0.26)) * 13);
+        cut.rotation.x = -Math.PI / 2;
+        cut.rotation.y = 0.2;
+        cut.children.forEach((arm, i) => (arm.rotation.z = (i ? 1 : -1) * (0.14 * (1 - close))));
+        C.work.tails[0].visible = true;
+        C.work.tails[0].children.forEach((tail, i) => (tail.visible = i === 0 ? u < 0.25 : u < 0.75));
+    } else C.work.tails[0].children.forEach((t) => (t.visible = true));
+    if (shot.common) probePair(S, [-27.2, 58.9, 1], [-27.3, k < 4 ? 51.7 : 44.7, 1], u);
+    if (shot.joint) {
+        const [part, pin] = shot.joint,
+            j = C.work.joints[part][pin];
+        const point = [j.position.x, j.position.y + 13, -0.85];
+        solder(S, point, u, true);
+        j.visible = u > 0.37;
+        j.scale.setScalar(Math.max(0.001, fraction(u, 0.37, 0.53)));
+    }
+    if (shot.tip) {
+        park(S);
+        S.screen('330');
+        S.tip({ tin: 1, heat: 0.2 });
+    }
+    if (shot.baseJoint) solder(S, shot.baseJoint, u);
+    if (shot.test) probePair(S, ...shot.test, u);
+}
+function beat(text, cam, shot, labels = [], options = {}) {
+    return {
+        text,
+        cam,
+        d: Math.max(7, Math.ceil(text.length / 14 + 1)),
+        move: 0.8,
+        pose: (S, u, k) => pose(S, u, k, shot),
+        labels: () => labels,
+        ...options,
+    };
+}
+function chapter(id, title, goal, work, beats) {
+    beats[beats.length - 1].check = true;
+    return { id, title, goal, work, bench: true, beats };
+}
+const road = (extra, props = {}) => ({ mode: 'road', extra, ...props });
+const ready = road(5, { poles: 4, on: true });
+export const preparation = chapter('bench', 'Твой перекрёсток', 'Узнай детали и закрепи первую стойку.', '5 мин', [
+    beat('Вот что ты соберёшь. На каждом углу дороги три огня и цифра обратного отсчёта.', hero, ready, [], {
+        d: 9,
+        cam2: camera([0, 23, 0], [71, 76, 141]),
+    }),
+    beat(
+        'Поставь держатель Jaycar за синим ковриком, а паяльник на металлическую подставку справа. Кабель USB отложи.',
+        bench,
+        { mode: 'bench' },
+        [label('stand', 'Подставка', [112, 12, 8]), label('holder', 'Четыре зажима', [0, 7, -63], 'l')],
+    ),
+    beat(
+        'Открой окно, убери еду и надень защитные очки. Слегка смочи и отожми губку в основании держателя.',
+        bench,
+        { mode: 'bench' },
+        [label('sponge', 'Влажная губка', [0, 9, -49])],
+    ),
+    beat(
+        'Зажми холодную стойку за свободные края. Слегка качни её. Площадки и отверстия остаются открытыми.',
+        post,
+        { clamp: true },
+        [workLabel('grip', 'Свободный край', -34, 38, -1, 'l')],
+    ),
+]);
+export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1 и R2 в одну стойку.', '10 мин', [
+    beat(
+        'На пустой стойке прозвони левые квадратные площадки R с Y, затем Y с G. Все три соединены. Это общий плюс.',
+        leds,
+        { common: true },
+        [workLabel('anodes', 'Общий плюс', -27.2, 45.8)],
+    ),
+    beat(
+        'Измерь каждый свободный резистор в режиме Ω. Чёрный щуп в COM, красный в VΩ. Ищи четыре по 200 Ом и четыре по 10 кОм.',
+        camera([-47, 15, 4], [8, 179, 123]),
+        { meter: '200' },
+        [],
+        { d: 11 },
+    ),
+    beat(
+        'Вставь 200 Ом в R1 со стороны надписей. Оба вывода пройдут насквозь. При других номиналах остановись до пайки.',
+        res,
+        { n: 1, drop: 0, done: 0 },
+        [workLabel('r1', 'R1 · 200 Ом', -2.6, 25)],
+    ),
+    beat(
+        'Проверь подставку на холодном паяльнике. Включи CXG на 330 °C. Нанеси на чистое жало тонкий слой припоя.',
+        bench,
+        { mode: 'bench', tip: true },
+        [label('iron', 'CXG · 330 °C', [88, 15, 8])],
+    ),
+    beat(
+        'Со стороны выводов приложи бок жала к кольцу и ножке. Подай припой с другой стороны. Убери припой, затем жало.',
+        rear,
+        { n: 1, done: 0, joint: [0, 0] },
+        [workLabel('pad', 'Кольцо и вывод', -2.69, 29.38, -1, 'l')],
+    ),
+    beat(
+        'Дай первому шву застыть. Припаяй второй вывод тем же движением. Небольшой конус припоя охватывает ножку.',
+        rear,
+        { n: 1, done: 0, joint: [0, 1] },
+        [workLabel('lead', 'Второй вывод', -2.46, 20.2, -1)],
+    ),
+    beat(
+        'Возьми синие бокорезы плоской стороной к плате. Придержи обрезок и срежь лишнее над швом, когда он остыл.',
+        rear,
+        { n: 1, done: 1, trim: true },
+        [workLabel('cut', 'Срез над швом', -2.46, 20.2, -2)],
+    ),
+    beat(
+        'Вставь 10 кОм в R2 у внешнего края. Припаяй и подрежь оба вывода. Между соседними швами видна чёрная плата.',
+        res,
+        { n: 2, drop: 1, done: 1 },
+        [workLabel('r2', 'R2 · 10 кОм', 2.5, 25)],
+    ),
+]);
+export const signals = chapter(
+    'light',
+    'Собери четыре стойки',
+    'Проверь Q1, точку индикатора и полярность двенадцати огней.',
+    '25 мин',
+    [
+        beat(
+            'Установи транзистор 8550 в Q1. Плоская сторона корпуса совпадает с прямой линией контура. Пропаяй три ножки.',
+            camera([0.5, 53, 1], [11, 12, 43]),
+            { n: 3, drop: 2, done: 2 },
+            [workLabel('q', 'Q1 · 8550', 0.5, 40)],
+        ),
+        beat(
+            'Вставь индикатор в SEG. Совмести точку справа внизу с точкой на плате. Прихвати одну ножку, проверь и пропаяй десять.',
+            post,
+            { n: 4, drop: 3, done: 3 },
+            [workLabel('dot', 'Точка справа внизу', -8.7, 32.7, 7)],
+        ),
+        beat(
+            'Красный вставь в R. Длинная ножка идёт в левое квадратное отверстие, короткая в круглое. Прихвати и проверь посадку.',
+            leds,
+            { n: 5, drop: 4, done: 4 },
+            [workLabel('r', 'R · красный', -27, 46, 1, 'l')],
+        ),
+        beat(
+            'Так же поставь жёлтый в Y и зелёный в G. Припаяй по две ножки каждого светодиода и подрежь их после остывания.',
+            leds,
+            { n: 7, drop: 6, done: 6 },
+            [workLabel('y', 'Y', -26, 38.7, 5, 'l'), workLabel('g', 'G', -26, 31.7, 5)],
+        ),
+        beat(
+            'Повтори сборку ещё на трёх стойках. На каждой красный сверху, зелёный снизу. Контакты язычка оставь чистыми.',
+            post,
+            { n: 7 },
+            [workLabel('tab', 'Язычок', 0, 3, 0)],
+        ),
+    ],
+);
+export const controller = chapter(
+    'base',
+    'Обратная сторона платы',
+    'Установи контроллер и гнездо Micro USB.',
+    '20 мин',
+    [
+        beat(
+            'Переверни большую плату дорогой вниз. Поверни её надписью U1 к себе. Гнездо micro окажется в дальнем правом углу.',
+            underside,
+            road(0, { reverse: true }),
+            [label('u', 'U1', [0.2, 9, 21]), label('usb', 'micro', [44, 9, -45])],
+        ),
+        beat(
+            'Найди вывод 1 по точке или выемке корпуса. На таком виде это верхняя левая ножка U1. Если метка неясна, остановись.',
+            chip,
+            road(1, { reverse: true, insert: 0 }),
+            [label('pin', 'Вывод 1', [-4.7, 10, 12.9], 'l')],
+        ),
+        beat(
+            'Нанеси флюс. Прихвати одну угловую ножку и проверь, что все 28 лежат на площадках. Затем прихвати противоположный угол.',
+            chip,
+            road(1, { reverse: true, baseJoint: [-4.7, 9.25, 12.9] }),
+            [label('pin', 'Сначала один угол', [-4.7, 9.25, 12.9], 'l')],
+        ),
+        beat(
+            'Пропаяй остальные ножки по одной. Между ними должны остаться просветы. Лишний припой сними оплёткой с флюсом.',
+            chip,
+            road(1, { reverse: true, baseJoint: [5, 9.25, 29.4] }),
+        ),
+        beat(
+            'Поставь гнездо micro входом наружу. Запаяй обе крепёжные лапки и два отдельных контакта питания. Кабель пока вынут.',
+            usb,
+            road(2, { reverse: true, insert: 1 }),
+            [label('pads', 'Два контакта', [43.8, 9, -42.1], 'l')],
+        ),
+    ],
+);
+export const roadTop = chapter('controls', 'Ползунок и конденсаторы', 'Сверь полярность C1 до пайки.', '5 мин', [
+    beat(
+        'Поверни плату дорогой вверх. Вставь ползунок в POWER1 рычажком к краю. Запаяй выводы и крепления. Оставь его у 关.',
+        powerSwitch,
+        road(3, { insert: 2 }),
+        [label('off', '关 · выкл.', [-40, 10, 47])],
+    ),
+    beat(
+        'У C1 на 10 мкФ полоса с минусами идёт к заштрихованной половине круга. Сверь её до пайки. Длинная ножка идёт к плюсу.',
+        caps,
+        road(4, { insert: 3 }),
+        [label('c1', 'C1 · минус на полосе', [46, 13, 47.8])],
+    ),
+    beat(
+        'Вставь оранжевый диск 104 в C2 любой стороной. Пропаяй по два вывода C1 и C2 с обратной стороны и подрежь их.',
+        caps,
+        road(5, { insert: 4 }),
+        [label('c2', 'C2 · 104', [41.2, 12, 45.5], 'l')],
+    ),
+]);
+export const mount = chapter(
+    'mount',
+    'Поставь стойки',
+    'Совмести контактные пары по обе стороны каждой прорези.',
+    '15 мин',
+    [
+        beat(
+            'Поверни дорогу гнездом USB в дальний левый угол. Цифры смотрят как в модели. Проверь направление всех четырёх до пайки.',
+            camera([0, 12, 0], [0, 170, 45], 42),
+            road(5, { poles: 4, mount: true }),
+        ),
+        beat(
+            'Вставь язычок до совпадения площадок. Удерживай плату за края и стойку под прямым углом. Прихвати одну пару.',
+            foot,
+            road(5, { poles: 1, tack: true, baseJoint: [-31.0, 8, -32.4] }),
+        ),
+        beat(
+            'Проверь угол сбоку. Запаяй каждую совпавшую пару с обеих сторон стойки. Оставь просветы между соседними швами.',
+            camera([-32, 10, -36], [-21, 12, 28]),
+            road(5, { poles: 1 }),
+        ),
+        beat(
+            'Закрепи оставшиеся три стойки так же. Осмотри низ платы под увеличением, убери обрезки. Кабель всё ещё вынут.',
+            hero,
+            road(5, { poles: 4 }),
+        ),
+    ],
+);
+export const testing = chapter(
+    'power',
+    'Первое включение',
+    'Увидь смену сигналов и отсчёт на всех четырёх цифрах.',
+    '3 мин',
+    [
+        beat(
+            'Без кабеля поставь ползунок в 关. Проверь сопротивление между двумя контактами питания micro. Устойчивый ноль опасен.',
+            camera([44, 64, -46], [8, 24, 17]),
+            road(5, {
+                reverse: true,
+                raised: true,
+                poles: 4,
+                test: [
+                    [42.54, 64, -43],
+                    [45.04, 64, -43],
+                ],
+            }),
+        ),
+        beat(
+            'Переведи в 开. Прозвони ножки C1 снизу, верни в 关. При устойчивом писке или почти нуле оставь USB отключённым.',
+            camera([-46, 64, 45], [-6, 24, 15]),
+            road(5, {
+                reverse: true,
+                raised: true,
+                poles: 4,
+                test: [
+                    [-46, 64, 44],
+                    [-46, 64, 46.6],
+                ],
+            }),
+        ),
+        beat(
+            'Отключи паяльник и оставь на подставке. Убери зажимы. Подключи Micro USB к источнику 5 В, 1 А и переведи ползунок в 开.',
+            hero,
+            { ...ready, connect: true },
+        ),
+        beat(
+            'Посмотри полный цикл. Четыре цифры считают, огни сменяются. При запахе или быстром нагреве сразу отключи USB.',
+            hero,
+            ready,
+            [],
+            { d: 20, cam2: camera([0, 23, 0], [118, 70, 115]) },
+        ),
+        beat(
+            'Одна стойка погасла? Отключи USB и осмотри её нижние швы. Для одного огня проверь полярность. После работы вымой руки.',
+            post,
+            { n: 7 },
+            [workLabel('feet', 'Проверь обе стороны', 0, 3)],
+        ),
+    ],
+);
