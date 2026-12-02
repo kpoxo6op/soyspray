@@ -467,13 +467,15 @@ function snips() {
     }
     return g;
 }
-function fixture() {
+function fixture(holdsRoad = false) {
     const g = new Group();
     box(g, rubber, 0, 3, -70, 83, 6, 59);
     for (const x of [-26, 26]) rod(g, black, [x, 6, -71], [x, 6.6, -71], 9);
     box(g, black, 0, 6.5, -49, 31, 2.7, 14);
     box(g, mat(0xdfb550, 0.95), 0, 8.1, -49, 27, 1.5, 11);
-    const tips = [
+    const tips = holdsRoad ? [
+        [-22, 34, -49.6], [22, 34, -49.6], [-32.43, 67.2, -1.9], [39, 83, -56],
+    ] : [
         [-34, 52, -1],
         [4, 27, -1],
         [-41, 77, -52],
@@ -594,6 +596,7 @@ export function crossing() {
     const cable = place(under, usbLead(), 43.79, 50.4, 0.76);
     const cutters = place(root, snips());
     const holder = place(root, fixture()),
+        roadHolder = place(root, fixture(true)),
         stand = place(root, metalStand(), 112, 0, 8);
     const loose = place(root, new Group());
     rod(loose, lead, [-17, 0, 0], [17, 0, 0], 0.21);
@@ -611,6 +614,7 @@ export function crossing() {
         posts,
         slots,
         holder,
+        roadHolder,
         stand,
         loose,
         cable,

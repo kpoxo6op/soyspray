@@ -20,7 +20,7 @@ const chip = camera([0, 9, 21], [3, 40, 24]);
 const usb = camera([43.6, 9, -46.5], [9, 20, -22]);
 const caps = camera([44, 11, 45], [8, 27, 17]);
 const powerSwitch = camera([-38, 10, 47], [8, 26, 18]);
-const foot = camera([-32, 12, -36], [27, 17, 28]);
+const foot = camera([-32, 39, -36], [27, 17, 28]);
 const pos = (a) => new Vector3(...mm(a));
 function label(id, text, point, side = 'r') {
     return { id, text, at: pos(point), side, strong: true };
@@ -78,9 +78,10 @@ function pose(S, u, k, shot) {
     C.base.visible = assembled;
     C.work.g.visible = front || wide;
     C.holder.visible = wide || !!shot.clamp;
+    C.roadHolder.visible = !!shot.jig;
     C.stand.visible = wide;
     C.base.rotation.z = shot.reverse ? Math.PI : 0;
-    C.base.position.y = shot.raised ? 63 : shot.reverse ? 8 : 7;
+    C.base.position.y = shot.jig ? 34 : shot.raised ? 63 : shot.reverse ? 8 : 7;
     C.work.g.position.set(0, 13, 0);
     C.work.g.rotation.y = 0;
     C.work.g.visible = (front && !shot.meter) || wide;
@@ -349,14 +350,16 @@ export const mount = chapter(
             road(5, { poles: 4, mount: true }),
         ),
         beat(
-            'Вставь язычок до совпадения площадок. Удерживай плату за края и стойку под прямым углом. Прихвати одну пару.',
-            foot,
-            road(5, { poles: 1, tack: true, baseJoint: [-31.0, 8, -32.4] }),
+            'Двумя зажимами держи основание за края. Третьим удерживай стойку под 90°. Прихвати одну пару площадок.',
+            camera([-7, 36, -36], [35, 76, 115]),
+            road(5, { poles: 1, jig: true, tack: true, baseJoint: [-31.0, 35, -32.4] }),
+            [label('clip','Зажим держит стойку',[-32.43,67.2,-1.9],'l')],
+            {cam2: foot, d: 10},
         ),
         beat(
             'Проверь угол сбоку. Запаяй каждую совпавшую пару с обеих сторон стойки. Оставь просветы между соседними швами.',
-            camera([-32, 10, -36], [-21, 12, 28]),
-            road(5, { poles: 1 }),
+            camera([-32, 37, -36], [-21, 12, 28]),
+            road(5, { poles: 1, jig: true }),
         ),
         beat(
             'Закрепи оставшиеся три стойки так же. Осмотри низ платы под увеличением, убери обрезки. Кабель всё ещё вынут.',

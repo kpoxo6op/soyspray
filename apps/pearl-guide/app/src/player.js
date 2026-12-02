@@ -132,7 +132,12 @@ export class Player {
   tick(dt) {
     if (!this.direction || this.scrubbing || !(dt > 0)) return false;
     const step = Math.min(dt, 0.1) * this.speed * this.direction; // clamp long frames (tab switches)
-    const next = clamp(this.time + step, 0, this.duration);
+    return this.advanceTo(this.time + step);
+  }
+
+  /** Commit a wall-clock step or an absolute time supplied by a media decoder. */
+  advanceTo(time) {
+    const next = clamp(time, 0, this.duration);
     const moved = next !== this.time;
     this.time = next;
     if ((this.direction > 0 && next >= this.duration) || (this.direction < 0 && next <= 0)) {

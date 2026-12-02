@@ -95,9 +95,12 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
     const loop = createLoop((now) => {
       const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
       last = now;
-      // while a film plays, its own clock drives the timeline (see film.advance)
-      const vdt = film && player.direction > 0 ? film.advance() : null;
-      player.tick(vdt !== null ? vdt / player.speed : dt);
+      const before = film ? beatAt(player.time) : null;
+      if (before?.film && player.direction > 0) {
+        film.update(before, player.time - before.start, player.direction, player.speed);
+        const mediaTime = film.time(before);
+        if (mediaTime !== null && mediaTime > player.time) player.advanceTo(mediaTime);
+      } else player.tick(dt);
       if (player.playing && dt > 0) stage?.adapt(dt * 1000);
       // while a rendered film covers the stage, skip posing the 3D scene and the WebGL frame entirely, so the TV
       // spends its time on the video (measured 21 Nov: posing + drawing under the film cost 60+ ms a frame)
@@ -124,6 +127,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
     const tapEvents = createTapTracker(() => player.toggle());
     for (const [type, handler] of Object.entries(tapEvents)) (film?.video && cinemaOnly ? film.video : stage?.canvas)?.addEventListener(type, handler);
 
+    film?.video.addEventListener('loadedmetadata', schedule);
     film?.video.addEventListener('loadeddata', schedule);
     film?.video.addEventListener('seeked', schedule);
     if (film) film.video.addEventListener('error', () => {
@@ -133,6 +137,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
     let hashTimer = 0;
     let navigating = false;
     player.on((reason) => {
+      if (!['tick','ended','play','speed'].includes(reason)) film?.seek();
       schedule();
       if (navigating || sheets.anyOpen() || reason === 'play' || reason === 'scrub') return;
       // While playing, write at most once a second without postponing forever on each tick.

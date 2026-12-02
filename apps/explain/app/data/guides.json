@@ -397,14 +397,14 @@
     "title": "Поставь стойки",
     "section": "First joints",
     "start": 242,
-    "length": 37,
+    "length": 38,
     "goal": "Совмести контактные пары по обе стороны каждой прорези."
    },
    {
     "id": "power",
     "title": "Первое включение",
     "section": "First joints",
-    "start": 279,
+    "start": 280,
     "length": 59,
     "goal": "Увидь смену сигналов и отсчёт на всех четырёх цифрах."
    },
@@ -412,7 +412,7 @@
     "id": "fix",
     "title": "Read the joint and fix it",
     "section": "Техника пайки",
-    "start": 338,
+    "start": 339,
     "length": 57,
     "goal": "Name each fault and repair it."
    },
@@ -420,7 +420,7 @@
     "id": "wires",
     "title": "Join two wires",
     "section": "Техника пайки",
-    "start": 395,
+    "start": 396,
     "length": 58,
     "goal": "A splice that holds a tug and beeps."
    },
@@ -428,7 +428,7 @@
     "id": "small",
     "title": "Pearl-size joints, then pack up",
     "section": "Техника пайки",
-    "start": 453,
+    "start": 454,
     "length": 58,
     "goal": "Four wires on a spare driver board and a clean bench."
    }

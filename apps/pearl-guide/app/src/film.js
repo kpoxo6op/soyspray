@@ -29,24 +29,26 @@ export function createFilm({ container, base = '' }) {
     }, 2000);
   }
   let src = '';
-  let lastVT = -1;
+  let previousBeat = null;
+  let previousDirection = 0;
+  let pendingSeek = true;
+  let metadata = false;
+  video.addEventListener('loadedmetadata', () => { metadata = true; });
   return {
-    /** Seconds the video itself advanced since the last call, or null when it is not the clock (hidden, paused,
-     *  buffering, just seeked). The guide's player follows this while a film plays, so a slow TV never makes the
-     *  player run ahead and force a seek, which restarts the hardware decoder and stutters (Sony TV, 23 Nov). */
-    advance() {
-      if (video.hidden || video.paused || video.seeking || video.readyState < 3) { lastVT = -1; return null; }
-      const t = video.currentTime;
-      const d = lastVT < 0 ? null : t - lastVT;
-      lastVT = t;
-      return d !== null && d >= 0 && d < 0.25 ? d : null;
+    seek() { pendingSeek = true; },
+    // The decoder is the forward clock, even when it is stalled. Only a user
+    // seek or a discontinuous edit moves the decoder's position.
+    time(beat) {
+      if (pendingSeek || !metadata || video.seeking || video.readyState < 2) return null;
+      if (video.ended) return beat.end;
+      return Math.min(beat.end, beat.start + video.currentTime - (beat.film.from || 0));
     },
-    /** Call once per frame with the beat on screen, its local time in seconds and whether the player is playing. */
     update(beat, local, direction, speed) {
       const f = beat && beat.film;
       if (!f) {
         if (!video.hidden) {
           video.pause();
+          previousBeat = null;
           video.hidden = true;
           document.body.classList.remove('has-film');
         }
@@ -55,7 +57,8 @@ export function createFilm({ container, base = '' }) {
       const want = base + f.src;
       if (src !== want) {
         src = want;
-        lastVT = -1;
+        metadata = false;
+        pendingSeek = true;
         video.src = want;
       }
       if (video.hidden) {
@@ -64,16 +67,25 @@ export function createFilm({ container, base = '' }) {
       }
       const target = (f.from || 0) + local;
       const forward = direction > 0;
-      if (forward && video.playbackRate !== speed) video.playbackRate = speed;
-      // HTML video cannot decode backwards. Let each paused reverse seek finish
-      // before asking for another frame. A normal pause or scrub lands precisely.
-      const tolerance = forward ? .6 : direction < 0 ? .12 : .04;
-      if (!forward && !video.paused) video.pause();
-      if (video.readyState >= 1 && !video.seeking && Math.abs(video.currentTime - target) > tolerance) {
-        video.currentTime = target;
-        lastVT = -1;
+      if (previousBeat !== beat) {
+        const contiguous = previousBeat && previousBeat.end === beat.start &&
+          previousBeat.film.src === f.src &&
+          Math.abs((previousBeat.film.from || 0) + previousBeat.d - (f.from || 0)) < .001;
+        if (!contiguous) pendingSeek = true;
+        previousBeat = beat;
       }
-      if (forward && video.paused && !video.ended) video.play().catch(() => {});
+      if (previousDirection < 0 && direction >= 0) pendingSeek = true;
+      previousDirection = direction;
+      if (forward && video.playbackRate !== speed) video.playbackRate = speed;
+      if (!forward && !video.paused) video.pause();
+      if (metadata && !video.seeking) {
+        // HTML video cannot run backwards. Decode discrete frames while rewinding;
+        // scrubbing or pausing lands on the requested frame.
+        const tolerance = direction < 0 ? .12 : .04;
+        if ((pendingSeek || !forward) && Math.abs(video.currentTime - target) > tolerance) video.currentTime = target;
+        pendingSeek = false;
+      }
+      if (forward && metadata && video.paused && !video.ended) video.play().catch(() => {});
       return true;
     },
     video,
