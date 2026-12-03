@@ -1,0 +1,22 @@
+[Unit]
+Description=Verify an original through a restored home Immich backup
+Wants=network-online.target
+After=network-online.target
+ConditionHost=node-1
+StartLimitIntervalSec=8h
+StartLimitBurst=2
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/soyspray-home-executor-release
+ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /var/lib/soyspray-home-executor/accepted/playbooks/operations/recovery/home-executor/run.py ${RELEASE} latest
+TimeoutStartSec=75min
+TimeoutStopSec=5min
+Restart=on-failure
+RestartSec=20min
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/soyspray-home-executor
+NoNewPrivileges=true
