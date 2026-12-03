@@ -1,0 +1,122 @@
+"""Verify source attestation, decrypt and check all members on the operator recovery host."""
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import re
+import resource
+import socket
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+from archive import LIMIT, verify_archive
+from seal import pinned_recipient
+
+CONTEXT = "soyspray-recovery-inputs-home-v1"
+
+
+def receipt_bytes(receipt):
+    if (
+        not isinstance(receipt, dict)
+        or set(receipt) != {"day_utc", "bytes", "ciphertext_sha256"}
+        or not re.fullmatch("[0-9a-f]{64}", receipt["ciphertext_sha256"])
+        or type(receipt["bytes"]) is not int
+        or not 0 < receipt["bytes"] <= LIMIT
+        or dt.date.fromisoformat(receipt["day_utc"]).isoformat() != receipt["day_utc"]
+    ):
+        raise ValueError("Invalid receipt")
+    return (json.dumps(receipt, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def verify(blob, receipt, allowed, signature, cert, key, pin, expected_catalog, models=None):
+    canonical = receipt_bytes(receipt)
+    if (
+        len(blob) != receipt["bytes"]
+        or hashlib.sha256(blob).hexdigest() != receipt["ciphertext_sha256"]
+    ):
+        raise ValueError("Ciphertext receipt mismatch")
+    subprocess.run(
+        [
+            "ssh-keygen",
+            "-Y",
+            "verify",
+            "-f",
+            str(allowed),
+            "-I",
+            "soyspray-recovery-inputs",
+            "-n",
+            CONTEXT,
+            "-s",
+            str(signature),
+        ],
+        input=canonical,
+        check=True,
+        capture_output=True,
+        timeout=10,
+    )
+    pinned_recipient(cert.read_bytes(), pin, for_encryption=False)
+    # OpenSSL may write plaintext before detecting a bad GCM tag. Only parse after its successful exit.
+    plaintext = subprocess.run(
+        [
+            "openssl",
+            "cms",
+            "-decrypt",
+            "-binary",
+            "-inform",
+            "DER",
+            "-recip",
+            str(cert),
+            "-inkey",
+            str(key),
+        ],
+        input=blob,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    ).stdout
+    return verify_archive(plaintext, expected_catalog, models)
+
+
+def main():
+    if socket.gethostname().split(".")[0] in {"platt", "node-0", "node-1", "node-2"}:
+        raise ValueError("Use an independent operator recovery host")
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    parser = argparse.ArgumentParser(description=__doc__)
+    for option in ("receipt", "allowed-signers", "signature", "recipient-cert", "recipient-key"):
+        parser.add_argument("--" + option, type=Path, required=True)
+    parser.add_argument("--recipient-spki-sha256", required=True)
+    parser.add_argument("--expected-catalog-sha256", required=True)
+    args = parser.parse_args()
+    with args.receipt.open("rb") as source:
+        raw = source.read(2049)
+    if len(raw) > 2048:
+        raise ValueError("Oversized receipt")
+    result = verify(
+        sys.stdin.buffer.read(LIMIT + 1),
+        json.loads(raw),
+        args.allowed_signers,
+        args.signature,
+        args.recipient_cert,
+        args.recipient_key,
+        args.recipient_spki_sha256,
+        args.expected_catalog_sha256,
+    )
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        EOFError,
+        zipfile.BadZipFile,
+        subprocess.SubprocessError,
+    ):
+        sys.exit("Independent archive verification failed; no members were extracted.")
