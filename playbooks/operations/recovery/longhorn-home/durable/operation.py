@@ -338,9 +338,9 @@ def legacy_reader(pod, name, size):
     expected = reader_spec(name, size)
     worker = pod.get("spec", {}).get("initContainers", [{}])[0]
     command = worker.get("command", [])
-    if len(command) != 5 or hashlib.sha256(command[3].encode()).hexdigest() != LEGACY_PAYLOAD:
+    if len(command) != 6 or hashlib.sha256(command[4].encode()).hexdigest() != LEGACY_PAYLOAD:
         return False
-    expected["initContainers"][0]["command"][3] = command[3]
+    expected["initContainers"][0]["command"][4] = command[4]
     return matches(expected, pod["spec"])
 
 

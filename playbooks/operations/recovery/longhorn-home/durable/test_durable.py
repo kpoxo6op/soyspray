@@ -328,3 +328,17 @@ def test_csi_root_mtime_only(tmp_path, modules, monkeypatch):
     monkeypatch.setattr(Path, "lstat", owner)
     with pytest.raises(m.PilotError):
         m.comparison(before, now())
+
+
+def test_recognize_exact_legacy_reader_spec(modules, monkeypatch):
+    import hashlib
+
+    m, _ = modules
+    monkeypatch.setattr(m, "LEGACY_PAYLOAD", hashlib.sha256(b"prior-script").hexdigest())
+    name, size = "fixture", 100 * m.MIB
+    pod = {"spec": m.reader_spec(name, size)}
+    assert not m.legacy_reader(pod, name, size)
+    pod["spec"]["initContainers"][0]["command"][4] = "prior-script"
+    assert m.legacy_reader(pod, name, size)
+    pod["spec"]["automountServiceAccountToken"] = True
+    assert not m.legacy_reader(pod, name, size)
