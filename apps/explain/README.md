@@ -48,6 +48,12 @@ certificate chapter at `/rsa/#root-ca` follows the server chain observed on
 4 December 2026. The model's trust switch changes page state. Workplace scenes
 show managed roots, TLS inspection and mutual TLS.
 
+The opening byte example starts at `/ru/rsa/#bit-rule` or `/en/rsa/#bit-rule`.
+The reader follows the same byte through XOR, transit and recovery, then sees
+the same bit columns with a mask calculated from the page’s AES key and the
+first GCM data counter ([NIST SP 800-38D, §7.1](https://doi.org/10.6028/NIST.SP.800-38D)).
+The optional RSA signature arithmetic follows the main story.
+
 The traffic scenes use Web Crypto AES-GCM with fresh local keys to illustrate
 a one-byte record. The integrity experiment decrypts the original and a
 one-bit modification with the same key and tag. The button on `/rsa/#reply`

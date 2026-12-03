@@ -1,4 +1,30 @@
 export const scenes = {
+  'bit-rule': {
+    title: 'What happens to one bit?',
+    start: 'Suppose the browser and server already share a one-byte key.',
+    end: 'A mask bit of 0 means keep the bit. A 1 means flip it. This rule is called XOR.'
+  },
+  'encrypt-a': {
+    title: 'How does the browser encrypt A?',
+    start: 'A is written as 01000001. Line up our key, 10110110, underneath it.',
+    end: 'XOR produces 11110111. Its short hexadecimal form is F7.'
+  },
+  'wire-byte': {
+    title: 'What crosses the network?',
+    start: 'Both sides already have B6. The browser sends the result of its calculation.',
+    end: 'The observer saw F7 in place of the letter. The mask B6 stayed on the devices.'
+  },
+  'decrypt-a': {
+    title: 'How does the server recover A?',
+    start: 'The server lines up the same mask under F7, the byte it received.',
+    end: 'XOR with the same mask gives 01000001. That’s the original A.'
+  },
+  'aes-mask': {
+    title: 'Where does HTTPS get the mask?',
+    start:
+      'We picked B6 by hand. An HTTPS connection using AES-GCM derives the mask from a key and a counter.',
+    end: 'The page shows the mask byte from its AES-GCM experiment. XOR with it gives the ciphertext byte.'
+  },
   byte: {
     title: 'What does the browser send?',
     start: 'You typed the letter A.',
@@ -7,12 +33,13 @@ export const scenes = {
   clear: {
     title: 'Who else can read the letter?',
     start: 'First, send it without encryption.',
-    end: 'Anyone listening sees the same A as the server. Let’s hold onto the letter while we set up HTTPS.'
+    end: 'Anyone listening sees the same A as the server. Let’s change the bits of A in a way the server can undo.'
   },
   'key-bytes': {
-    title: 'What does a key look like in memory?',
-    start: 'We’ll draw a key like this.',
-    end: 'In memory, a key is a sequence of bytes. The algorithm uses those bytes in a calculation.'
+    title: 'Who shares our secret?',
+    start:
+      'We know how to encrypt A. How can we tell that we share a secret with the site we meant to visit?',
+    end: 'The site proves its identity with a signature. It has a separate key for signing, also stored as bytes.'
   },
   'site-key': {
     title: 'Why does the site need two keys?',
@@ -181,7 +208,8 @@ export const scenes = {
 export const sections = {
   Байт: 'One byte',
   'Ключи сайта · под лупой': 'The site’s keys, up close',
-  'RSA на маленьких числах': 'RSA with small numbers',
+  'Подробнее · арифметика подписи RSA': 'A closer look · RSA signature arithmetic',
+  'Как шифруется буква A': 'Encrypting the letter A',
   'До визита · выдача сертификата': 'Before the visit · issuing a certificate',
   'Сегодня · браузер знакомится с сайтом': 'Today · the browser meets the site',
   'Передача A': 'Sending A',
@@ -189,6 +217,12 @@ export const sections = {
 };
 
 export const notes = {
+  'encrypt-a':
+    '41, B6 and F7 are hexadecimal. Each character stands for four bits: 0100 0001 = 41, 1011 0110 = B6, 1111 0111 = F7. We chose our toy key for a single byte. Repeating this mask over a whole message would be insecure.',
+  'aes-mask':
+    'The page encrypts A with a fresh AES-128-GCM key using Web Crypto. For a 12-byte nonce the first data counter is the nonce followed by 00 00 00 02. AES encrypts that counter. Its first output byte is the mask for A. TLS 1.3 derives the nonce from the directional IV and the record sequence number. The server repeats the calculation and verifies the tag before releasing application data.',
+  'why-four':
+    'How would RSA itself encrypt A? Pick a toy modulus large enough for 65: 187 = 11 × 17. With public exponent 3, dividing 65³ by 187 leaves 109. With private exponent 27, dividing 109²⁷ by 187 leaves 65. That gives A back. This is bare arithmetic. In our HTTPS connection AES-GCM encrypts the request bytes and RSA signs the handshake.',
   primes:
     'A prime number has only two positive divisors: one and itself. A real RSA key starts with two distinct, randomly chosen large primes.',
   inverse:

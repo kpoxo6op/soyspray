@@ -19,6 +19,7 @@ import {
 } from './art.js';
 import { numbers } from './numbers.js';
 import { keyScenes } from './key-scenes.js';
+import { byteScenes } from './byte-scenes.js';
 import { channel } from './channel.js';
 import { motion } from './timeline.js';
 
@@ -168,6 +169,7 @@ function trust(c) {
   }
 }
 const drawings = {
+  ...byteScenes,
   ...numbers,
   ...keyScenes,
   ...channel,
