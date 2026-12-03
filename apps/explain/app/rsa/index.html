@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ru">
+<html lang="{{lang}}">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#101b26" />
     <meta name="robots" content="noindex" />
-    <title>Один байт через HTTPS · RSA · Explain</title>
+    <title>{{title}}</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="app.css" />
     <script src="app.js" defer></script>
@@ -13,7 +13,9 @@
   <body>
     <main>
       <header>
-        <a href="/">← Все гайды</a><button id="contents" aria-haspopup="dialog">Сцены</button>
+        <a id="home" href="/{{lang}}/">{{home}}</a>
+        <a id="language" class="language" href="/{{other}}/rsa/" hreflang="{{other}}" lang="{{other}}" aria-label="{{switchLabel}}">{{switchText}}</a>
+        <button id="contents" aria-haspopup="dialog">{{scenes}}</button>
       </header>
       <article id="frame" tabindex="-1">
         <div class="intro">
@@ -26,23 +28,23 @@
           <button id="experiment" hidden></button><output id="result" aria-live="polite"></output>
         </div>
       </article>
-      <nav aria-label="Управление сценой">
-        <button id="back" aria-label="Предыдущая сцена">←</button><button id="motion"></button
-        ><button id="next">Дальше →</button>
+      <nav aria-label="{{controls}}">
+        <button id="back" aria-label="{{previous}}">←</button><button id="motion"></button
+        ><button id="next">{{next}}</button>
       </nav>
       <dialog id="menu" aria-labelledby="menu-title">
         <div class="menu-top">
-          <h2 id="menu-title">Сцены</h2>
-          <button id="close">Закрыть</button>
+          <h2 id="menu-title">{{scenes}}</h2>
+          <button id="close">{{close}}</button>
         </div>
-        <label class="auto"><input id="auto" type="checkbox" /> Переходить дальше автоматически</label>
+        <label class="auto"><input id="auto" type="checkbox" /> <span id="auto-label">{{auto}}</span></label>
         <details id="more" hidden>
-          <summary>Подробнее об этой сцене</summary>
+          <summary id="more-label">{{more}}</summary>
           <p id="note"></p>
         </details>
         <div id="list"></div>
       </dialog>
-      <noscript>Для анимации включи JavaScript.</noscript>
+      <noscript>{{noscript}}</noscript>
     </main>
   </body>
 </html>

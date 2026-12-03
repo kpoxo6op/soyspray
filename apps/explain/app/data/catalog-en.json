@@ -1,0 +1,19 @@
+{
+  "Светофор": "Traffic lights",
+  "Собери перекрёсток с четырьмя светофорами и цифровым отсчётом.": "Build an intersection with four traffic lights and a digital countdown.",
+  "Твой перекрёсток": "Your intersection",
+  "Сборка": "Assembly",
+  "Узнай детали и закрепи первую стойку.": "Identify the parts and secure the first upright.",
+  "Первый шов": "Your first solder joint",
+  "Впаяй R1 и R2 в одну стойку.": "Solder R1 and R2 into one upright.",
+  "Собери четыре стойки": "Build four uprights",
+  "Проверь Q1, точку индикатора и полярность двенадцати огней.": "Check Q1, the display dot and the polarity of all twelve lights.",
+  "Обратная сторона платы": "The back of the board",
+  "Установи контроллер и гнездо Micro USB.": "Fit the controller and the Micro USB socket.",
+  "Ползунок и конденсаторы": "Slide switch and capacitors",
+  "Сверь полярность C1 до пайки.": "Check C1’s polarity before soldering.",
+  "Поставь стойки": "Fit the uprights",
+  "Совмести контактные пары по обе стороны каждой прорези.": "Align the pairs of contacts on both sides of each slot.",
+  "Первое включение": "First power-up",
+  "Увидь смену сигналов и отсчёт на всех четырёх цифрах.": "Watch the lights change and the countdown run on all four digits."
+}
