@@ -1,0 +1,56 @@
+---
+- name: Verify one qualified native Vaultwarden point using the independent recovery host
+  hosts: node-1
+  become: true
+  gather_facts: false
+  vars:
+    proof_operator: /opt/soyspray-vaultwarden-blank-host
+  tasks:
+    - name: Require explicit selection of the pinned archive
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - vaultwarden_blank_backup | default('') == 'backup-lh-home-vw-first-r2'
+          - inventory_hostname == 'node-1'
+
+    - name: Create recovery operator directory
+      ansible.builtin.file:
+        path: "{{ proof_operator }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Stage only the public verifier
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ proof_operator }}/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - vaultwarden/blank-host/mirror.py
+        - vaultwarden/blank-host/app.py
+        - vaultwarden/blank-host/prove.sh
+        - vaultwarden/payload.py
+
+    - name: Stage the same application checks as the primary Vaultwarden drill
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' show HEAD:' ~ item.src) }}\n"
+        dest: "{{ proof_operator }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: apps/vaultwarden/check_restore.py, dest: check_restore.py}
+        - {src: scripts/restore_common.py, dest: restore_common.py}
+
+    - name: Recover the pinned local archive and verify the isolated app
+      ansible.builtin.command:
+        argv: [bash, "{{ proof_operator }}/prove.sh"]
+      changed_when: false
+      register: blank_proof_result
+
+    - name: Show aggregate proof evidence
+      ansible.builtin.debug:
+        var: blank_proof_result.stdout_lines

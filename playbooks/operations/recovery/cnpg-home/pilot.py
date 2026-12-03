@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+BARMAN_IMAGE = "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84"
 PLUGIN = "barman-cloud.cloudnative-pg.io"
 PG = "postgresql.cnpg.io/v1"
 BARMAN = "barmancloud.cnpg.io/v1"
@@ -28,6 +29,7 @@ LANES = {
 }
 CAP_GIB = 24
 CLASS = "cnpg-home-scratch-local-v1"
+RAM = "cnpg-home-bounded-tmpfs-v1"
 GIB = 1024**3
 KUBE = ["kubectl", "--kubeconfig=/etc/kubernetes/admin.conf", "--request-timeout=20s"]
 SOURCES = {
@@ -328,6 +330,7 @@ class Pilot:
         self.run = run
         self.labels = {"soyspray.vip/cnpg-home-source": database, "soyspray.vip/cnpg-home-run": run}
         self.server = self.replica
+        self.ram_token = None
         self.scratch_node = "node-2"
 
     def create(self, api, kind, ns, name, spec):
@@ -449,6 +452,120 @@ class Pilot:
         )
         return uid, spec, slots, latest
 
+    def ram_manifest(self):
+        token = self.ram_token
+        require(re.fullmatch("[0-9a-f]{32}", token or ""), "Explicit mount token required")
+        name = "cnpg-home-" + token
+        return {
+            "apiVersion": "v1",
+            "kind": "PersistentVolume",
+            "metadata": {"name": name, "labels": {**self.labels, "soyspray.vip/cnpg-ram": token}},
+            "spec": {
+                "capacity": {"storage": "3Gi"},
+                "accessModes": ["ReadWriteOnce"],
+                "volumeMode": "Filesystem",
+                "storageClassName": RAM,
+                "persistentVolumeReclaimPolicy": "Retain",
+                "local": {"path": f"/run/soyspray-cnpg-ram-slot/data-{token}"},
+                "claimRef": {"namespace": self.drill, "name": self.restored + "-1"},
+                "nodeAffinity": {
+                    "required": {
+                        "nodeSelectorTerms": [
+                            {
+                                "matchExpressions": [
+                                    {
+                                        "key": "kubernetes.io/hostname",
+                                        "operator": "In",
+                                        "values": ["node-1"],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                },
+            },
+        }
+
+    def ram_capacity(self):
+        from kubernetes.utils.quantity import parse_quantity
+
+        require(
+            self.scratch == 3 and self.scratch_node == "node-1",
+            "Native PITR exceeds bounded 3Gi node-1 workspace",
+        )
+        node = get("node", "default", "node-1")
+        conditions = {c["type"]: c["status"] for c in node["status"]["conditions"]}
+        require(
+            conditions.get("Ready") == "True"
+            and all(
+                conditions.get(k) == "False"
+                for k in ("PIDPressure", "DiskPressure", "MemoryPressure", "NetworkUnavailable")
+            )
+            and not node["spec"].get("unschedulable")
+            and node["metadata"]["labels"].get("kubernetes.io/hostname") == "node-1",
+            "Independent node not ready for a bounded memory restore",
+        )
+        allocated = kube("describe", "node", "node-1").partition("Allocated resources:")[2]
+        requests = re.search(r"(?m)^\s*memory\s+([0-9A-Za-z.]+)\s+\(", allocated)
+        require(
+            requests
+            and parse_quantity(node["status"]["allocatable"]["memory"])
+            - parse_quantity(requests[1])
+            >= 16 * GIB,
+            "Insufficient unrequested memory after a 4Gi restore reservation",
+        )
+        print("Bounded 3Gi tmpfs on node-1; 4Gi pod memory, 750m CPU limit", flush=True)
+
+    def ram_create(self):
+        self.ram_capacity()
+        application(
+            {
+                "apiVersion": "storage.k8s.io/v1",
+                "kind": "StorageClass",
+                "metadata": {"name": RAM, "labels": {"soyspray.vip/cnpg-home-scratch": "true"}},
+                "provisioner": "kubernetes.io/no-provisioner",
+                "reclaimPolicy": "Retain",
+                "volumeBindingMode": "WaitForFirstConsumer",
+            }
+        )
+        manifest = self.ram_manifest()
+        require(not get("pv", "default", manifest["metadata"]["name"]), "Existing RAM PV")
+        kube("create", "-f", "-", "-o", "name", body=json.dumps(manifest))
+        pv = get("pv", "default", manifest["metadata"]["name"])
+        require(contains(pv, manifest), "PV identity changed")
+        self.ram_uid = pv["metadata"]["uid"]
+
+    def ram_released(self):
+        require(
+            not get("persistentvolume", "default", self.ram_manifest()["metadata"]["name"])
+            and not get("pvc", self.drill, self.restored + "-1")
+            and not get("clusters.postgresql.cnpg.io", self.drill, self.restored)
+            and not kube("get", "pods", "-n", self.drill, "-o", "name"),
+            "Owned PV, PVC, Cluster or drill pods remain; preserve mount for investigation",
+        )
+
+    def ram_remove_pv(self):
+        from kubernetes import client, config
+
+        spec = self.ram_manifest()
+        pv = get("pv", "default", spec["metadata"]["name"])
+        require(
+            contains(pv, spec)
+            and pv["metadata"]["uid"] == self.ram_uid
+            and not get("pvc", self.drill, self.restored + "-1")
+            and not kube("get", "pods", "-n", self.drill, "-o", "name"),
+            "Bound RAM PV still in use or identity changed",
+        )
+        config.load_kube_config(config_file="/etc/kubernetes/admin.conf")
+        client.CoreV1Api().delete_persistent_volume(
+            spec["metadata"]["name"],
+            body=client.V1DeleteOptions(preconditions=client.V1Preconditions(uid=self.ram_uid)),
+        )
+        wait(
+            "owned RAM PV deletion", lambda: not get("pv", "default", spec["metadata"]["name"]), 90
+        )
+        self.ram_released()
+
     def verify_placement(self, ns, pod, node):
         workload = get("pod", ns, pod)
         claims = [
@@ -462,6 +579,21 @@ class Pilot:
         )
         pvc = get("pvc", ns, claims[0])
         handle = pvc["spec"]["volumeName"]
+        if self.ram_token:
+            manifest = self.ram_manifest()
+            pv = get("pv", "default", handle)
+            require(
+                ns == self.drill
+                and node == "node-1"
+                and pvc["spec"]["storageClassName"] == RAM
+                and handle == manifest["metadata"]["name"]
+                and contains(pv, manifest)
+                and pv["metadata"]["uid"] == self.ram_uid
+                and pv["spec"]["claimRef"]["uid"] == pvc["metadata"]["uid"]
+                and pv["status"]["phase"] == "Bound",
+                "Disposable restore did not bind the exact preassigned memory PV",
+            )
+            return
         require(
             pvc["spec"]["storageClassName"] == CLASS and handle == "pvc-" + pvc["metadata"]["uid"],
             "Unexpected disposable claim identity",
@@ -491,6 +623,8 @@ class Pilot:
         )
 
     def scratch_capacity(self):
+        if self.ram_token:
+            return self.ram_capacity()
         jobs = json.loads(
             kube("get", "recurringjobs.longhorn.io", "-n", "longhorn-system", "-o", "json")
         )["items"]
@@ -795,10 +929,154 @@ class Pilot:
         require(lo <= end <= hi, "Base end LSN does not match its WAL segment")
         return values, root, timeline, size
 
+    def check_repair_capacity(self):
+        label = f"soyspray-seagate-{self.lane}"
+        mount = f"/run/{label}/data"
+        device = subprocess.check_output(
+            ["findmnt", "-rnM", mount, "-o", "SOURCE"], text=True
+        ).strip()
+        require(device == "/dev/mapper/" + label, "Wrong encrypted WAL receiver")
+        cap = int(subprocess.check_output(["blockdev", "--getsize64", device], text=True))
+        space = os.statvfs(mount)
+        require(
+            (CAP_GIB - 1) * GIB < cap <= CAP_GIB * GIB and space.f_bavail * space.f_frsize > GIB,
+            "Insufficient verified receiver capacity for WAL repair",
+        )
+
+    def timeline_history(self, base_id, *, repair=False, inspect=False, expected=None):
+        values, root, timeline, _ = self.archive_catalog(base_id)
+        if timeline == 1:
+            require(not expected, "Timeline 1 has no history file")
+            return
+        name = f"{timeline:08X}.history"
+        require(not expected or expected == name, "Requested history is not the base timeline")
+        first_lsn = lsn_number(values["begin_xlog"])
+        read, ca = self.archive_signing("reader")
+        key = root + "wals/" + name + ".gz"
+        stored, code = signed_request(read, ca, self.endpoint, key, binary=True, limit=65536)
+        require(code in ("200", "404"), "Cannot identify local timeline history")
+        if code == "200":
+            raw = valid_history(stored, timeline, first_lsn)
+        elif not (repair or inspect):
+            raise RuntimeError(f"Missing native history {name} for local base {base_id}")
+        pod = get("pod", self.ns, self.primary)
+        native = [
+            c["image"]
+            for c in pod["spec"].get("containers", []) + pod["spec"].get("initContainers", [])
+            if c["name"] == "plugin-barman-cloud"
+        ]
+        require(native == [BARMAN_IMAGE], "Unreviewed native history encoder")
+        identity = sql(
+            self.ns,
+            self.primary,
+            "postgres",
+            "SELECT system_identifier, pg_walfile_name(pg_current_wal_flush_lsn()) FROM pg_control_system() WHERE NOT pg_is_in_recovery()",
+        ).split("|")
+        require(
+            len(identity) == 2 and identity[0] == self.system and identity[1][:8] == name[:8],
+            "History requires original active timeline and system",
+        )
+        digest = kube(
+            "exec",
+            "-n",
+            self.ns,
+            self.primary,
+            "-c",
+            "postgres",
+            "--",
+            "sh",
+            "-ec",
+            'f="$PGDATA/pg_wal/$1"; test -f "$f" && test ! -L "$f"; n=$(stat -c %s "$f"); test "$n" -gt 0 && test "$n" -le 32768; sha256sum "$f" | cut -d" " -f1',
+            "history",
+            name,
+        )
+        require(re.fullmatch("[0-9a-f]{64}", digest), "Source history check failed")
+        if code == "404":
+            encoder = """import sys
+from barman.clients.cloud_walarchive import CloudWalUploader
+name,server,key=sys.argv[1:]
+class Transport:
+    path='archive'
+    def upload_fileobj(self,fileobj,key,override_tags=None):
+        if key!=sys.argv[3]: raise ValueError('unexpected native history key')
+        out=fileobj.read(65537)
+        if len(out)>65536: raise ValueError('oversized history')
+        sys.stdout.buffer.write(out)
+CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/postgresql/data/pgdata/pg_wal/'+name)"""
+            proc = subprocess.run(
+                KUBE
+                + [
+                    "exec",
+                    "-n",
+                    self.ns,
+                    self.primary,
+                    "-c",
+                    "plugin-barman-cloud",
+                    "--",
+                    "python3",
+                    "-B",
+                    "-c",
+                    encoder,
+                    name,
+                    self.server,
+                    key.split("/", 1)[1],
+                ],
+                capture_output=True,
+                timeout=45,
+            )
+            require(proc.returncode == 0, "Native Barman history encoder failed")
+            raw = valid_history(proc.stdout, timeline, first_lsn)
+            require(
+                hashlib.sha256(raw).hexdigest() == digest
+                and get("pod", self.ns, self.primary)["metadata"]["uid"] == pod["metadata"]["uid"]
+                and get("clusters.postgresql.cnpg.io", self.ns, self.src)["status"][
+                    "currentPrimary"
+                ]
+                == self.primary,
+                "Source history or primary changed",
+            )
+            if repair:
+                self.check_repair_capacity()
+                write, writer_ca = self.archive_signing("writer")
+                require(
+                    write[0] != read[0] and writer_ca == ca, "Receiver roles must be independent"
+                )
+                _, result = signed_request(write, ca, self.endpoint, key, payload=proc.stdout)
+                require(result in ("200", "201", "412"), "Conditional local history publish failed")
+                stored, result = signed_request(
+                    read, ca, self.endpoint, key, binary=True, limit=65536
+                )
+                require(result == "200", "Independent history readback unavailable")
+                raw = valid_history(stored, timeline, first_lsn)
+        require(hashlib.sha256(raw).hexdigest() == digest, "History differs from verified primary")
+        print(
+            f"{self.server}/{base_id} timeline {timeline}: {name}, {len(raw)} source bytes, "
+            + (
+                "native encoding verified; upload pending"
+                if code == "404" and not repair
+                else "verified by independent archive reader"
+            ),
+            flush=True,
+        )
+        if repair:
+            write_state(
+                Path("/var/lib/soyspray-cnpg-home") / f"{self.server}-{base_id}-history.json",
+                {
+                    "system": self.system,
+                    "timeline": timeline,
+                    "base": base_id,
+                    "history": name,
+                    "sha256": digest,
+                    "readback_verified_at": int(time.time()),
+                },
+            )
+
     def base_coverage(
         self, base_id, *, repair=False, expected=None, inspect_repair=False, through_lsn=None
     ):
         values, root, timeline, size = self.archive_catalog(base_id)
+        if not expected and not inspect_repair:
+            self.timeline_history(base_id, repair=repair)
         first, last = values["begin_wal"], values["end_wal"]
         begin, _ = wal_bounds(first, size)
         finish, _ = wal_bounds(last, size)
@@ -862,9 +1140,7 @@ class Pilot:
             if c["name"] == "plugin-barman-cloud"
         ]
         require(
-            len(native) == 1
-            and native[0]["image"]
-            == "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84",
+            len(native) == 1 and native[0]["image"] == BARMAN_IMAGE,
             "Unreviewed native Barman image",
         )
         verify = r"""set -euo pipefail
@@ -906,19 +1182,7 @@ sha256sum "$file" | cut -d' ' -f1"""
         # The official helper produces its exact Barman gzip representation/key. Replace only
         # its network transport: no receiver credentials enter the production sidecar.
         if missing:
-            label = f"soyspray-seagate-{self.lane}"
-            mount = f"/run/{label}/data"
-            device = subprocess.check_output(
-                ["findmnt", "-rnM", mount, "-o", "SOURCE"], text=True
-            ).strip()
-            require(device == "/dev/mapper/" + label, "Wrong encrypted WAL receiver")
-            cap = int(subprocess.check_output(["blockdev", "--getsize64", device], text=True))
-            space = os.statvfs(mount)
-            require(
-                (CAP_GIB - 1) * GIB < cap <= CAP_GIB * GIB
-                and space.f_bavail * space.f_frsize > GIB,
-                "Insufficient verified receiver capacity for WAL repair",
-            )
+            self.check_repair_capacity()
             archive = """import sys
 from barman.clients.cloud_walarchive import CloudWalUploader
 wal,server,expected = sys.argv[1:]
@@ -1043,24 +1307,96 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             "No verified complete post-base record in the bounded local archive range"
         )
 
+    def recovered_sql(self, pod, target, timeline):
+        # CNPG stops/restarts PostgreSQL after its full-recovery Job. The marker
+        # written by PostgreSQL at promotion survives that restart.
+        expected = lsn_number(target)
+        fields = sql(
+            self.drill,
+            pod,
+            self.db,
+            "SELECT NOT pg_is_in_recovery(), system_identifier, "
+            f"EXISTS (SELECT FROM {self.table} LIMIT 1), coalesce(pg_last_wal_replay_lsn()::text,''), "
+            "CASE WHEN NOT pg_is_in_recovery() THEN left(pg_walfile_name(pg_current_wal_lsn()),8) ELSE '' END "
+            "FROM pg_control_system()",
+        ).split("|")
+        require(len(fields) == 5, "Invalid restored SQL evidence")
+        primary, system, rows, last, child = fields
+        print(
+            f"Restored SQL primary={primary} matching_system={system == self.system} "
+            f"application_row_exists={rows} reported_replay={last or 'NULL'} child_timeline={child}",
+            flush=True,
+        )
+        require(
+            primary == "t"
+            and system == self.system
+            and rows == "t"
+            and (not last or lsn_number(last) >= expected)
+            and re.fullmatch("[0-9A-F]{8}", child)
+            and int(child, 16) > timeline,
+            "Restored primary, system, application or replay evidence failed",
+        )
+        # Only allowlisted coordinates/reason leave SQL. Inspect the LAST noncomment
+        # ancestry record, not an older parent's otherwise-valid recovery marker.
+        pattern = (
+            r"^\s*([0-9]+)\s+([0-9A-F]+/[0-9A-F]+)\s+(after|before) LSN ([0-9A-F]+/[0-9A-F]+)\s*$"
+        )
+        report = sql(
+            self.drill,
+            pod,
+            self.db,
+            f"SELECT array_to_string(regexp_match(line,'{pattern}'),'|') FROM "
+            f"regexp_split_to_table(pg_read_file('pg_wal/{child}.history',0,32768,true),chr(10)) "
+            "WITH ORDINALITY AS h(line,n) WHERE btrim(line)<>'' AND ltrim(line) NOT LIKE '#%' ORDER BY n DESC LIMIT 1",
+        )
+        match = report.split("|")
+        require(len(match) == 4, "PostgreSQL promotion history lacks an explicit LSN stop marker")
+        parent, fork, side, stop = match
+        print(
+            f"PostgreSQL stop parent_tli={parent} fork={fork} reason={side} LSN {stop}", flush=True
+        )
+        require(
+            parent == str(timeline)
+            and side == "after"
+            and lsn_number(stop) == expected
+            and lsn_number(fork) > expected,
+            "Promoted PostgreSQL timeline did not stop after the exact verified target record",
+        )
+        return {
+            "child_timeline": int(child, 16),
+            "parent_timeline": timeline,
+            "fork_lsn": fork,
+            "stop_lsn": stop,
+            "stop_side": side,
+            "reported_replay_lsn": last or None,
+            "application_row_exists": True,
+        }
+
     def restore_proof(self, backup, lsn, timeline, standby_gib=None, completion_delay=None):
-        self.scratch_node = "node-1" if room("node-1") >= self.scratch * GIB else "node-2"
+        self.scratch_node = (
+            "node-1" if self.ram_token or room("node-1") >= self.scratch * GIB else "node-2"
+        )
         self.scratch_capacity()
         spec = self.restore_spec(backup["backupId"], lsn, timeline)
+        if self.ram_token:
+            spec["storage"] = {
+                "size": "3Gi",
+                "storageClass": RAM,
+                "pvcTemplate": {
+                    "volumeName": self.ram_manifest()["metadata"]["name"],
+                    "accessModes": ["ReadWriteOnce"],
+                    "resources": {"requests": {"storage": "3Gi"}},
+                },
+            }
+            spec["resources"] = {
+                "requests": {"cpu": "100m", "memory": "4Gi"},
+                "limits": {"cpu": "750m", "memory": "4Gi"},
+            }
         restore_started = time.monotonic()
         self.create(PG, "Cluster", self.drill, self.restored, spec)
         restored = self.ready(self.drill, self.restored)
         self.verify_placement(self.drill, restored, self.scratch_node)
-        proof = sql(
-            self.drill,
-            restored,
-            self.db,
-            f"SELECT NOT pg_is_in_recovery() AND pg_last_wal_replay_lsn() >= '{lsn}' "
-            f"AND EXISTS (SELECT FROM {self.table} LIMIT 1)",
-        )
-        require(
-            proof == "t", "Isolated recovery did not verify the WAL target and application data"
-        )
+        proof = self.recovered_sql(restored, lsn, timeline)
         restored_bytes = pgdata_bytes(self.drill, restored)
         restore_seconds = time.monotonic() - restore_started
         print(
@@ -1077,12 +1413,14 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             "base": backup["backupId"],
             "target_lsn": lsn,
             "timeline": timeline,
+            "postgres_stop": proof,
             "sealed_target_wait_seconds": completion_delay,
             "restore_seconds": restore_seconds,
             "standby_gib": standby_gib,
             "restore_bytes": restored_bytes,
             "restore_gib": max(self.scratch, scratch_size(restored_bytes)),
             "restore_node": self.scratch_node,
+            "restore_storage": RAM if self.ram_token else CLASS,
             "completed_at": int(time.time()),
         }
 
@@ -1239,6 +1577,35 @@ def denied(response, codes=("AccessDenied",)):
         return False
 
 
+def valid_history(compressed, timeline, first_lsn):
+    require(len(compressed) <= 65536, "Oversized encoded timeline history")
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as archive:
+        raw = archive.read(32769)
+    require(0 < len(raw) <= 32768, "Oversized/empty timeline history")
+    previous = 0
+    fork = -1
+    for text in raw.decode("utf-8").splitlines():
+        if not text.strip() or text.lstrip().startswith("#"):
+            continue
+        fields = text.split(None, 2)
+        require(
+            len(fields) >= 2 and re.fullmatch("[0-9]{1,10}", fields[0]),
+            "Invalid timeline ancestry row",
+        )
+        parent = int(fields[0])
+        position = lsn_number(fields[1])
+        require(
+            previous < parent < timeline
+            and fork <= position <= first_lsn
+            and (previous or parent == 1),
+            "Unordered history or fork after selected base",
+        )
+        previous = parent
+        fork = position
+    require(previous > 0, "Timeline has no verified ancestor")
+    return raw
+
+
 def validate_segment(compressed, system, timeline, start, size, sha):
     require(len(compressed) <= 17 * 1024**2, "Oversized native WAL object")
     with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as archive:
@@ -1256,7 +1623,7 @@ def validate_segment(compressed, system, timeline, start, size, sha):
     )
 
 
-def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=False):
+def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=False, limit=None):
     access, password, region = signing
     target = urlsplit(endpoint)
     require(
@@ -1266,6 +1633,9 @@ def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=F
         "Unexpected archive endpoint",
     )
     maximum = 17 * 1024**2 if binary else 131072
+    if limit is not None:
+        require(0 < limit <= maximum, "Invalid bounded response")
+        maximum = limit
     # curl 7.81 checks --max-filesize against the advertised body length even on HEAD.
     # The HEAD caller only consumes the status, so discard headers and don't limit that length.
     output = ["--output", "/dev/null"] if "--head" in options else ["--max-filesize", str(maximum)]
@@ -1465,17 +1835,40 @@ def main():
             "inspect-existing",
             "repair-first-wal",
             "inspect-first-wal",
+            "inspect-ram-release",
+            "repair-history",
+            "inspect-history",
         ],
     )
     parser.add_argument("run")
     parser.add_argument("budget", type=int)
     parser.add_argument("base", nargs="?", default="")
     parser.add_argument("wal", nargs="?", default="")
+    parser.add_argument("--ram-token")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", args.run), "Invalid run identifier")
     pilot = Pilot(args.database, args.run)
+    pilot.ram_token = args.ram_token
+    if pilot.ram_token:
+        require(
+            args.action in ("inspect-existing", "prove-existing", "inspect-ram-release"),
+            "RAM workspace restricted to isolated archive recovery",
+        )
+        pilot.ram_manifest()
+    if args.action == "inspect-ram-release":
+        pilot.ram_released()
+        return
     if args.action != "cleanup":
         before = pilot.inspect()
+        if args.action in ("repair-history", "inspect-history"):
+            require(
+                re.fullmatch(r"[0-9A-F]{8}\.history", args.wal),
+                "Explicit native history filename required",
+            )
+            pilot.timeline_history(
+                args.base, repair=args.action == "repair-history", inspect=True, expected=args.wal
+            )
+            return
         if args.action in ("repair-first-wal", "inspect-first-wal"):
             require(re.fullmatch("[0-9A-F]{24}", args.wal), "Explicit first WAL filename required")
             pilot.base_coverage(
@@ -1487,7 +1880,9 @@ def main():
             return
         if args.action in ("prove-existing", "inspect-existing"):
             existing = pilot.existing_target(args.base)
-            pilot.scratch_node = "node-1" if room("node-1") >= pilot.scratch * GIB else "node-2"
+            pilot.scratch_node = (
+                "node-1" if pilot.ram_token or room("node-1") >= pilot.scratch * GIB else "node-2"
+            )
         pilot.scratch_capacity()
     if args.action not in ("inspect", "inspect-existing"):
         import fcntl
@@ -1529,7 +1924,10 @@ def main():
                 receiver_preflight(pilot, args.budget)
             try:
                 if args.action == "prove-existing":
-                    scratch_class()
+                    if pilot.ram_token:
+                        pilot.ram_create()
+                    else:
+                        scratch_class()
                     pilot.workspace(pilot.drill, pilot.restored, False)
                     receipt = pilot.restore_proof(*existing)
                 else:
@@ -1538,6 +1936,8 @@ def main():
                 try:
                     if args.action == "prove-existing":
                         pilot.teardown(pilot.drill, pilot.restored)
+                        if getattr(pilot, "ram_uid", None):
+                            pilot.ram_remove_pv()
                     else:
                         pilot.cleanup()
                 finally:

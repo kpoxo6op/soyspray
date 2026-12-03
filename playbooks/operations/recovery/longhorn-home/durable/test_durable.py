@@ -271,3 +271,74 @@ def test_independent_daily_source_and_receiver_capacity(modules, monkeypatch):
     api.get.return_value["data"]["source-uid"] = "foreign"
     with pytest.raises(m.PilotError, match="reservation"):
         m.mqtt_reservation(api)
+
+
+def test_csi_root_mtime_only(tmp_path, modules, monkeypatch):
+    m, p = modules
+    app = tmp_path / "app"
+    app.mkdir()
+    f = app / "file"
+    f.write_bytes(b"real")
+    a = {**p.tree(tmp_path, 1024), "csi-publisher": m.CSI_PUBLISHER}
+
+    def now():
+        return {**p.tree(tmp_path, 1024), "csi-publisher": m.CSI_PUBLISHER}
+
+    def touch(path):
+        st = path.stat()
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
+
+    touch(tmp_path)
+    b = now()
+    assert a["sha256"] != b["sha256"] and a["csi-sha256"] == b["csi-sha256"]
+    assert m.comparison(a, b)["strict-match"] == "false"
+    for foreign in ({"csi-publisher": "other"}, {"csi-sha256": "0" * 64}):
+        with pytest.raises(m.PilotError):
+            m.comparison(a, {**b, **foreign})
+    for change in (
+        lambda: touch(app),
+        lambda: touch(f),
+        lambda: f.write_bytes(b"diff"),
+        lambda: f.chmod(0o600),
+        lambda: os.setxattr(f, "user.stage", b"changed"),
+        lambda: tmp_path.chmod(0o701),
+        lambda: os.link(f, app / "alias"),
+    ):
+        before = now()
+        change()
+        with pytest.raises(m.PilotError):
+            m.comparison(before, now())
+    before = now()
+    real_lstat = Path.lstat
+
+    def owner(self):
+        result = real_lstat(self)
+        if self != tmp_path:
+            return result
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            **{
+                name: getattr(result, name)
+                for name in ("st_dev", "st_mode", "st_gid", "st_mtime_ns")
+            },
+            st_uid=result.st_uid + 1,
+        )
+
+    monkeypatch.setattr(Path, "lstat", owner)
+    with pytest.raises(m.PilotError):
+        m.comparison(before, now())
+
+
+def test_recognize_exact_legacy_reader_spec(modules, monkeypatch):
+    import hashlib
+
+    m, _ = modules
+    monkeypatch.setattr(m, "LEGACY_PAYLOAD", hashlib.sha256(b"prior-script").hexdigest())
+    name, size = "fixture", 100 * m.MIB
+    pod = {"spec": m.reader_spec(name, size)}
+    assert not m.legacy_reader(pod, name, size)
+    pod["spec"]["initContainers"][0]["command"][4] = "prior-script"
+    assert m.legacy_reader(pod, name, size)
+    pod["spec"]["automountServiceAccountToken"] = True
+    assert not m.legacy_reader(pod, name, size)

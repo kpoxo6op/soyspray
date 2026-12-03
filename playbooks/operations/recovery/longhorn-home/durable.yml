@@ -6,7 +6,7 @@
   vars:
     durable_home_dir: /opt/soyspray-durable-home-proof
     durable_home_action: inspect
-    mqtt_actions: ['mqtt-qualify', 'mqtt-enable', 'mqtt-pause', 'mqtt-status', 'mqtt-cycle']
+    mqtt_actions: ['mqtt-qualify', 'mqtt-diagnose', 'mqtt-enable', 'mqtt-pause', 'mqtt-status', 'mqtt-cycle']
   tasks:
     - name: Require one source from the fixed inventory and an explicit action
       ansible.builtin.assert:
@@ -23,7 +23,7 @@
         checksum_algorithm: sha256
       delegate_to: node-1
       register: durable_boys_policy
-      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-enable', 'mqtt-cycle']
+      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-diagnose', 'mqtt-enable', 'mqtt-cycle']
     - name: Require the reviewed Boys-specific estimator on the running service host
       ansible.builtin.assert:
         that:
@@ -33,7 +33,7 @@
           - not durable_boys_policy.stat.woth
           - durable_boys_policy.stat.checksum == (lookup('ansible.builtin.file', playbook_dir ~ '/boys/capacity.py', rstrip=false) | hash('sha256'))
         fail_msg: Install the approved Boys capacity helper on node-1 before performing a shared-lane import.
-      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-enable', 'mqtt-cycle']
+      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-diagnose', 'mqtt-enable', 'mqtt-cycle']
     - name: Prepare the private native proof program directory
       ansible.builtin.file:
         path: "{{ durable_home_dir }}"
@@ -57,6 +57,8 @@
         - {src: durable/operation.py, dest: operation.py}
         - {src: durable/payload.py, dest: payload.py}
         - {src: durable/mosquitto.py, dest: mosquitto.py}
+        - {src: durable/mqtt_diagnose.py, dest: mqtt_diagnose.py}
+        - {src: durable/mqtt_fields.py, dest: mqtt_fields.py}
         - {src: durable/mosquitto-check.sh, dest: mosquitto-check.sh}
         - {src: source-snapshots/source_schedule.py, dest: source_schedule.py}
     - name: Run only the selected source and operation

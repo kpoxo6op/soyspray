@@ -2,10 +2,14 @@ import gzip
 import hashlib
 import os
 import struct
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import ram
 from pilot import (
     Pilot,
     denied,
@@ -15,6 +19,7 @@ from pilot import (
     receiver_preflight,
     sealed_target,
     signed_request,
+    valid_history,
     validate_segment,
 )
 
@@ -125,6 +130,7 @@ class PilotSafety(unittest.TestCase):
         )
         with (
             patch.object(self.pilot, "archive_catalog", return_value=catalog),
+            patch.object(self.pilot, "timeline_history"),
             patch.object(self.pilot, "archive_signing", return_value=([], "/ca")),
             patch("pilot.signed_request", side_effect=[("", "200"), ("", "404")]),
             patch("pilot.sql") as sql,
@@ -132,6 +138,18 @@ class PilotSafety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Required local WAL missing"):
                 self.pilot.base_coverage("20261203T023155", repair=True)
             sql.assert_not_called()
+
+    def test_history_binds_all_ancestors_before_base_without_echoing_reason(self):
+        text = b"1\t0/10\tfirst\n4\t0/20\tsecond\n"
+        self.assertEqual(valid_history(gzip.compress(text), 7, 32), text)
+        for invalid in (
+            b"2 0/10 bad",
+            b"1 0/10 a\n1 0/20 b",
+            b"1 0/21 ahead",
+            b"1 0/10 a\n7 0/20 bad",
+        ):
+            with self.assertRaises(RuntimeError):
+                valid_history(gzip.compress(invalid), 7, 32)
 
     def test_restore_scratch_includes_base_and_replay_but_not_primary_wal_spool(self):
         catalog = {"cluster_size": "187942144", "begin_wal": "0000001C00000076000000AB"}
@@ -148,6 +166,90 @@ class PilotSafety(unittest.TestCase):
             ),
             4,
         )
+
+    def test_memory_pv_prebinds_one_claim_on_only_node_one(self):
+        self.pilot.ram_token = "af" * 16
+        m = self.pilot.ram_manifest()
+        self.assertEqual(
+            m["spec"]["claimRef"], {"namespace": self.pilot.drill, "name": "pitr-test-1"}
+        )
+        self.assertEqual(
+            m["spec"]["local"]["path"], "/run/soyspray-cnpg-ram-slot/data-" + "af" * 16
+        )
+        self.assertEqual(
+            m["spec"]["nodeAffinity"]["required"]["nodeSelectorTerms"][0]["matchExpressions"][0][
+                "values"
+            ],
+            ["node-1"],
+        )
+        self.pilot.scratch_node = "node-1"
+        self.pilot.scratch = 4
+        with self.assertRaisesRegex(RuntimeError, "3Gi"):
+            self.pilot.ram_capacity()
+
+    def test_interrupted_or_foreign_ram_slot_cannot_be_reclaimed(self):
+        first, second = "a1" * 16, "b2" * 16
+        with (
+            tempfile.TemporaryDirectory() as home,
+            patch("ram.SLOT", Path(home) / "slot") as slot,
+            patch("ram.socket.gethostname", return_value="node-1"),
+            patch("ram.check_host"),
+        ):
+            with (
+                patch("sys.argv", ["ram", "prepare", first]),
+                patch(
+                    "ram.subprocess.run", side_effect=subprocess.CalledProcessError(1, ["mount"])
+                ),
+            ):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    ram.main()
+            self.assertEqual(list(slot.iterdir()), [])
+            with (
+                patch("sys.argv", ["ram", "prepare", second]),
+                patch("ram.subprocess.run") as mount,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "occupied"):
+                    ram.main()
+                mount.assert_not_called()
+            with (
+                patch("sys.argv", ["ram", "release", second]),
+                patch(
+                    "ram.mount_fields",
+                    return_value=["soyspray-cnpg-" + first, "tmpfs", "nodev,nosuid,noexec"],
+                ),
+                patch("ram.subprocess.run") as umount,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Foreign"):
+                    ram.main()
+                umount.assert_not_called()
+            self.assertTrue(slot.is_dir())
+
+    def test_no_swap_and_memory_guard_before_any_mount(self):
+        with (
+            patch("ram.socket.gethostname", return_value="node-1"),
+            patch(
+                "ram.Path.read_text", return_value="SwapTotal: 1 kB\nMemAvailable: 25000000 kB\n"
+            ),
+            patch("ram.command") as command,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "no-swap"):
+                ram.check_host()
+            command.assert_not_called()
+
+    def test_promoted_restart_requires_native_exact_stop_and_real_rows(self):
+        state = f"t|{self.pilot.system}|t||0000001D"
+        with patch("pilot.sql", side_effect=[state, "28|76/AC08BB40|after|76/AC08BAD0"]):
+            result = self.pilot.recovered_sql("pod", "76/AC08BAD0", 28)
+            self.assertIsNone(result["reported_replay_lsn"])
+            self.assertEqual(result["stop_lsn"], "76/AC08BAD0")
+        for first, second in [
+            (state, "27|76/AC08BB40|after|76/AC08BAD0"),
+            (state, "28|76/AC08BB40|before|76/AC08BAD0"),
+            (state, "28|76/AC08BB40|after|76/AC08BB10"),
+            (state.replace("|t||", "|f||"), ""),
+        ]:
+            with patch("pilot.sql", side_effect=[first, second]), self.assertRaises(RuntimeError):
+                self.pilot.recovered_sql("pod", "76/AC08BAD0", 28)
 
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()

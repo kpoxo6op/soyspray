@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from steady import CLASS, CLUSTER, SCHEDULE, Steady
+from steady import CLASS, CLUSTER, SCHEDULE, Steady, capacity_runway, record_rpo_sample
 
 
 class ContinuousArchiveSafety(unittest.TestCase):
@@ -62,7 +62,63 @@ class ContinuousArchiveSafety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "missing"):
                 self.worker.check_base_wal(state, {})
             self.assertEqual([x.kwargs["repair"] for x in verify.call_args_list], [True, False])
-            self.assertEqual(state["covered_bases"], {bases[0]["backupId"]: ["a", "b"]})
+            self.assertEqual(
+                state["covered_bases_with_history"], {bases[0]["backupId"]: ["a", "b"]}
+            )
+
+    def test_observation_gap_resets_rpo_window_even_after_wal_catches_up(self):
+        state = {"last_ready": 1000, "rpo_observed_since": 900}
+        self.assertEqual(record_rpo_sample(state, 1301, 0, True), 301)
+        self.assertEqual(state["last_unobserved_interval"], [1000, 1301])
+        self.assertEqual(state["rpo_observed_since"], 1301)
+        state["last_ready"] = 1301
+        record_rpo_sample(state, 1361, 301, True)
+        self.assertNotIn("rpo_observed_since", state)
+        record_rpo_sample(state, 1362, 0, False)
+        self.assertNotIn("rpo_observed_since", state)
+
+    def test_capacity_needs_seven_complete_days_and_restarts_after_observation_gap(self):
+        state = {}
+        start = 1700000000
+        usage = capacity_runway(state, start, 2100, 1000, 30, "2023-11-14T22:13:20Z")
+        for day in range(1, 8):
+            now = start + 86400 * day
+            usage["last_sample"] = now - 60
+            usage = capacity_runway(state, now, 2100 - day * 100, 1000, 30, "2023-11-14T22:13:20Z")
+            if day < 7:
+                self.assertIsNone(usage["forecast_days"])
+        self.assertEqual(usage["forecast_days"], 4)
+        self.assertTrue(usage["warn"])
+        self.assertEqual(usage["worst_measured_bytes_per_day"], 100)
+        usage = capacity_runway(state, now + 300, 1400, 1000, 30, "2023-11-14T22:13:20Z")
+        self.assertEqual(len(usage["days"]), 7)
+        self.assertEqual(usage["complete_recent_days"], 0)
+        self.assertIsNone(usage["forecast_days"])
+        self.assertFalse(usage["warn"])
+
+    def test_size_inventory_rejects_partial_or_cross_prefix_results(self):
+        base = "20261203T040912"
+        prefix = "archive/home-authentik-continuous/base/" + base + "/"
+        xml = (
+            "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>"
+            + prefix
+            + "backup.info</Key><Size>12</Size></Contents>"
+            "<Contents><Key>"
+            + prefix
+            + "data.tar.gz</Key><Size>40</Size></Contents></ListBucketResult>"
+        )
+        with patch.object(self.worker, "archive_signing", return_value=([], "/ca")):
+            with patch("steady.signed_request", return_value=(xml, "200")):
+                self.assertEqual(self.worker.base_object_bytes(base), {"bytes": 52, "objects": 2})
+            for other in [
+                xml.replace("false", "true"),
+                xml.replace(prefix + "data.tar.gz", "other/data.tar.gz"),
+            ]:
+                with (
+                    patch("steady.signed_request", return_value=(other, "200")),
+                    self.assertRaises(RuntimeError),
+                ):
+                    self.worker.base_object_bytes(base)
 
     def test_foreign_standby_cannot_be_hibernated(self):
         wrong = {

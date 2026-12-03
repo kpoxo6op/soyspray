@@ -206,7 +206,7 @@ def evidence(op):
     require(
         fs
         and fs["backup-uid"] == archive["uid"]
-        and fs["sha256"] == tree["sha256"]
+        and op.compare(tree, fs)["source-sha256"] == tree["sha256"]
         and proof
         and matches(
             {
@@ -287,7 +287,8 @@ def qualify(api):
             ),
         )
         require(
-            op.digest("broker", handle)["sha256"] == tree["sha256"], "Reloaded filesystem differs"
+            op.compare(tree, op.digest("broker", handle))["source-sha256"] == tree["sha256"],
+            "Reloaded filesystem differs",
         )
         broker_check(op, handle, archive, rec, tree, role="broker")
         op.release("broker", handle, url=archive["url"])
@@ -454,7 +455,9 @@ def status(api):
             and receipt["data"].get("backup-uid")
             == b["metadata"]["uid"]
             == fs["data"].get("backup-uid")
-            and receipt["data"].get("tree") == tags["soyspray-sha256"] == fs["data"].get("sha256")
+            and receipt["data"].get("tree")
+            == tags["soyspray-sha256"]
+            == fs["data"].get("source-sha256", fs["data"].get("sha256"))
         ):
             snapshots.append(
                 (
@@ -480,7 +483,9 @@ def status(api):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["qualify", "enable", "pause", "cycle", "status"])
+    parser.add_argument(
+        "action", choices=["qualify", "diagnose", "enable", "pause", "cycle", "status"]
+    )
     parser.add_argument("--deployed-boys-sha256", default="")
     args = parser.parse_args()
     require(socket.gethostname().split(".")[0] == "node-0", "Use node-0 operator")
@@ -499,7 +504,11 @@ def main():
             print(json.dumps(cycle(api, base)))
         else:
             check_installed_boys_policy(args.deployed_boys_sha256)
-            if args.action == "enable":
+            if args.action == "diagnose":
+                from mqtt_diagnose import diagnose
+
+                print(json.dumps(diagnose(base)))
+            elif args.action == "enable":
                 enrollment(api, base)
             else:
                 print(json.dumps(qualify(api)))
