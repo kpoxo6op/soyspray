@@ -74,24 +74,41 @@ def test_rejects_http_error_payload_conflicts_and_partial_page():
             pilot.docs(payload)
 
 
-def test_changed_source_update_seq_aborts_before_publication():
+@pytest.mark.parametrize(
+    "changed", [{"update_seq": "y"}, {"purge_seq": "p2"}, {"doc_del_count": 2}, {"doc_count": 2}]
+)
+def test_changed_source_aborts_before_publication(changed):
     import json
 
-    replies = iter(
-        [
-            {"update_seq": "x"},
-            {
-                "total_rows": 1,
-                "offset": 0,
-                "update_seq": "x",
-                "rows": [{"id": "a", "doc": {"_id": "a", "_rev": "1-a"}}],
-            },
-            {"update_seq": "y"},
-        ]
-    )
-
+    start = {"update_seq": "x", "purge_seq": "p", "doc_count": 1, "doc_del_count": 0}
+    replies = iter([start, {"total_rows": 1}, {**start, **changed}])
     with pytest.raises(pilot.PilotError, match="changed during the export"):
         pilot.stable_export(lambda path: json.dumps(next(replies)).encode())
+
+
+def test_opaque_query_token_differs_and_listing_must_cover_live_count():
+    import json
+
+    info = {"update_seq": "db-opaque", "purge_seq": "p", "doc_count": 1, "doc_del_count": 0}
+    listing = {
+        "update_seq": "query-opaque",
+        "offset": 0,
+        "total_rows": 1,
+        "rows": [{"id": "a", "doc": {"_id": "a", "_rev": "1-a"}}],
+    }
+
+    def get(path):
+        if path:
+            assert "update=true" in path
+        return json.dumps(listing if path else info).encode()
+
+    assert json.loads(pilot.stable_export(get)) == listing
+    listing["total_rows"] = 0
+    with pytest.raises(pilot.PilotError, match="document count changed"):
+        pilot.stable_export(get)
+    del info["update_seq"]
+    with pytest.raises(pilot.PilotError, match="Incomplete CouchDB"):
+        pilot.stable_export(get)
 
 
 def test_one_archived_revision_imports_and_serves_exact_attachment(monkeypatch):

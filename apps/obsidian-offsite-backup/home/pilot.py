@@ -164,13 +164,27 @@ def kube(*args, data=None, timeout=30):
 
 
 def stable_export(get):
-    start = json.loads(get(""))["update_seq"]
-    data = get("/_all_docs?include_docs=true&attachments=true&conflicts=true&update_seq=true")
+    # CouchDB exposes opaque, endpoint-specific clustered sequence tokens.
+    # Compare database metadata with the same endpoint on both sides of a
+    # fresh primary-index read. Its row count must cover every live document.
+    def state():
+        info = json.loads(get(""))
+        need(
+            info.get("update_seq") is not None
+            and info.get("purge_seq") is not None
+            and type(info.get("doc_count")) is int
+            and info["doc_count"] >= 0
+            and type(info.get("doc_del_count")) is int
+            and info["doc_del_count"] >= 0,
+            "Incomplete CouchDB source metadata.",
+        )
+        return {key: info[key] for key in ("update_seq", "purge_seq", "doc_count", "doc_del_count")}
+
+    start = state()
+    data = get("/_all_docs?include_docs=true&attachments=true&conflicts=true&update=true")
     listing = json.loads(data)
-    need(
-        listing.get("update_seq") == start == json.loads(get(""))["update_seq"],
-        "CouchDB changed during the export.",
-    )
+    need(start == state(), "CouchDB changed during the export.")
+    need(listing.get("total_rows") == start["doc_count"], "CouchDB document count changed.")
     return data
 
 
