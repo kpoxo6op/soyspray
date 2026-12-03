@@ -11,7 +11,7 @@ export function chapterHref(guide, c) {
 }
 
 function guideBlock(g, bridge) {
-  const total = g.chapters.reduce((t, c) => t + c.length, 0);
+  const total = g.chapters.reduce((t, c) => t + (c.length || 0), 0);
   const n = g.chapters.length;
   const meter = bridge
     ? `<ui-meter value="0" min="0" max="${n}" data-meter="${g.slug}"><ui-meter-label>${esc(g.title)} done</ui-meter-label><ui-meter-value></ui-meter-value><ui-meter-track><ui-meter-indicator></ui-meter-indicator></ui-meter-track></ui-meter>`
@@ -20,7 +20,7 @@ function guideBlock(g, bridge) {
   return `<article class="guide" data-guide="${g.slug}">
   <h2>${esc(g.title)}</h2>
   <p>${esc(g.summary)}</p>
-  <p class="meta">${n} chapters · ${minutes(total)} of 3D</p>
+  <p class="meta">${n} chapters · ${g.pacing === 'manual' ? 'Self-paced' : minutes(total) + ' of 3D'}</p>
   ${meter}
   ${bridge ? `<ui-button>${open}</ui-button>` : open}
 </article>`;
@@ -28,7 +28,7 @@ function guideBlock(g, bridge) {
 
 function chapterRow(g, c, bridge) {
   const href = chapterHref(g, c);
-  const body = `<a href="${href}"><span class="t">${esc(c.title)}</span><span class="d">${clock(c.length)}</span></a>${c.goal ? `<p class="goal">${esc(c.goal)}</p>` : ''}`;
+  const body = `<a href="${href}"><span class="t">${esc(c.title)}</span>${c.length == null ? '' : '<span class="d">' + clock(c.length) + '</span>'}</a>${c.goal ? `<p class="goal">${esc(c.goal)}</p>` : ''}`;
   const words = `${g.title} ${c.section} ${c.title} ${c.goal || ''} ${c.id}`.toLowerCase();
   if (bridge) {
     return `<li data-guide="${g.slug}" data-id="${c.id}" data-words="${esc(words)}"><soy-chapter href="${href}" aria-label="${esc(c.title)}">${body}<soy-chapter-done><button type="button" aria-pressed="false">Done</button></soy-chapter-done></soy-chapter></li>`;
@@ -82,7 +82,7 @@ export function renderPage(guides, { bridge, css, js }) {
 <main id="app" class="${bridge ? 'bridge' : 'plain'}">
 <header class="top">
   <h1>Soyspray explainers</h1>
-  <p class="lede">3D guides for things built and run at home. Open a guide, or find a chapter and start the guide there. Ticks stay in this browser.</p>
+  <p class="lede">Guides to things built and run at home. Open a guide, or find a chapter and start the guide there. Ticks stay in this browser.</p>
 </header>
 <section class="guides" aria-label="Guides">
 ${guides.map((g) => guideBlock(g, bridge)).join('\n')}

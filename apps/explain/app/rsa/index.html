@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f3eb">
+<meta name="robots" content="noindex">
+<title>Один байт через HTTPS · RSA · Explain</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <header><a href="/">← Все гайды</a><span>RSA в HTTPS</span></header>
+  <section id="frame" tabindex="-1" aria-labelledby="title">
+    <div class="position"><span id="section"></span><span id="count"></span></div>
+    <h1 id="title"></h1>
+    <figure id="figure">
+      <div class="route">
+        <div class="endpoint"><strong>Браузер</strong><div class="monitor"><b id="left"></b></div></div>
+        <div class="connection"><span id="wire"></span></div>
+        <div class="endpoint"><strong>Сервер</strong><div class="rack"><b id="right"></b><i></i><i></i></div></div>
+      </div>
+      <figcaption><span id="label"></span><div id="readout"></div><div id="note"></div></figcaption>
+    </figure>
+    <p id="text"></p>
+    <div id="experiment" hidden><output id="result" aria-live="polite"></output><button id="try"></button></div>
+    <details hidden><summary></summary><p id="detail"></p></details>
+  </section>
+  <nav aria-label="Управление показом">
+    <button id="back" aria-label="Предыдущий шаг">←</button>
+    <button id="next"></button>
+    <button id="play" aria-pressed="false">▷ Автопоказ</button>
+  </nav>
+  <div id="announcer" class="sr" role="status"></div>
+  <noscript>Чтобы пройти интерактивный гид, включи JavaScript.</noscript>
+</main>
+</body>
+</html>
