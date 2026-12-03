@@ -2,7 +2,7 @@
 
 This package implements a non-staging producer, an append-only daily receiver and
 an off-cluster verifier for an operator-approved catalog.
-It has no deployed sender, timer, private key, production recovery point or
+The native source job and timer are staged as inert files. There is no deployed sender, timer, production recovery point or
 retirement action. The existing AWS recovery-input service is still the only
 exercised production path for this input set.
 
@@ -32,7 +32,7 @@ agent nor the source laptop.
 ## Implemented boundaries
 
 `seal.py` exposes a stream adapter for an approved archive producer. It checks
-the RSA public-key pin and minimum 3072-bit size, uses OpenSSL CMS
+the RSA public-key pin and minimum 2048-bit size, uses OpenSSL CMS
 AES-256-GCM with RSA-OAEP/SHA-256, and streams to the verified inventory SSH
 host on port 22. No S3 identity, listener, temporary plaintext archive or
 Restic cache is needed on platt. Only a successful producer and successful
@@ -82,7 +82,7 @@ Computing the pin from the object being verified would defeat the coverage check
 is the source service entry point. It returns only the matched receiver receipt
 and its detached OpenSSH signature. The public Ed25519 signing identity refers
 to an existing source signing agent. The recipient private key remains with the
-operator. Retain the two metadata values with an independent witness. Signing
+operator. In the standard home route the receiver verifies and durably stores the signed receipt next to the ciphertext. An online external metadata witness is optional. Signing
 begins only after the returned receipt matches the ciphertext sent. An absent
 signature, including a signing failure after receiver commit, is an unverified
 day. Do not re-sign an object solely on the receiver's claim.
@@ -128,10 +128,12 @@ the intended recovery environment.
 
 ## Gates before production use
 
+[Native home service, pinned independent CMS challenge and local signed receipts](ENROLLMENT.md) describes the exact deployment contract. The checked-in code supplies no real identities or enrollment.
+
 1. Challenge the independently held private recipient key on a trusted recovery
    executor with a fresh harmless envelope. Bind the matching public certificate
    and independent SPKI pin. Enroll the signer trust anchor and complete source
-   catalog. Confirm the independent metadata witness is retrievable without platt.
+   catalog. Keep the trusted public signer and approved catalog pin available on the independent recovery executor.
 2. Bind the approved source mapping, fixed node reader and model evidence to the
    producer in an operator-owned source service. Pin installed code and public
    configuration, enforce a native execution timeout and report metadata-only

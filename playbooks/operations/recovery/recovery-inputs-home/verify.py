@@ -9,7 +9,9 @@ import resource
 import socket
 import subprocess
 import sys
+import tempfile
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 
 from archive import LIMIT, verify_archive
@@ -85,25 +87,43 @@ def main():
         raise ValueError("Use an independent operator recovery host")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ("receipt", "allowed-signers", "signature", "recipient-cert", "recipient-key"):
+    source_form = parser.add_mutually_exclusive_group(required=True)
+    source_form.add_argument("--receipt", type=Path)
+    source_form.add_argument("--signed-receipt", type=Path)
+    parser.add_argument("--signature", type=Path)
+    for option in ("allowed-signers", "recipient-cert", "recipient-key"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--recipient-spki-sha256", required=True)
     parser.add_argument("--expected-catalog-sha256", required=True)
     args = parser.parse_args()
-    with args.receipt.open("rb") as source:
-        raw = source.read(2049)
-    if len(raw) > 2048:
-        raise ValueError("Oversized receipt")
-    result = verify(
-        sys.stdin.buffer.read(LIMIT + 1),
-        json.loads(raw),
-        args.allowed_signers,
-        args.signature,
-        args.recipient_cert,
-        args.recipient_key,
-        args.recipient_spki_sha256,
-        args.expected_catalog_sha256,
-    )
+    if bool(args.receipt) != bool(args.signature):
+        parser.error("--receipt requires --signature; --signed-receipt contains its own signature")
+    with ExitStack() as stack:
+        with (args.signed_receipt or args.receipt).open("rb") as source:
+            raw = source.read(8193)
+        if len(raw) > 8192:
+            raise ValueError("Oversized receipt")
+        data = json.loads(raw)
+        signature = args.signature
+        if args.signed_receipt:
+            if set(data) != {"receipt", "signature"} or len(data["signature"]) > 4096:
+                raise ValueError("Invalid signed receipt")
+            # Only a public SSH signature is materialized on this independent verifier.
+            sig = stack.enter_context(tempfile.NamedTemporaryFile())
+            sig.write(data["signature"].encode("ascii"))
+            sig.flush()
+            signature = sig.name
+            data = data["receipt"]
+        result = verify(
+            sys.stdin.buffer.read(LIMIT + 1),
+            data,
+            args.allowed_signers,
+            signature,
+            args.recipient_cert,
+            args.recipient_key,
+            args.recipient_spki_sha256,
+            args.expected_catalog_sha256,
+        )
     print(json.dumps(result))
 
 

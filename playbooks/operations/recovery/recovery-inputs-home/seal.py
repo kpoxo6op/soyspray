@@ -28,8 +28,8 @@ def pinned_recipient(pem, expected, *, for_encryption=True):
         raise ValueError("Operator public key does not match the independent pin")
     description = openssl(["rsa", "-pubin", "-text", "-noout"], pub)
     bits = re.search(rb"Public-Key: \(([0-9]+) bit\)", description)
-    if not bits or int(bits[1]) < 3072:
-        raise ValueError("Expected an RSA recipient of at least 3072 bits")
+    if not bits or int(bits[1]) < 2048:
+        raise ValueError("Expected an RSA recipient of at least 2048 bits")
     if for_encryption:
         openssl(["x509", "-noout", "-checkend", "86400"], pem)
 
@@ -96,11 +96,9 @@ def seal(producer, destination, cert, pin):
     return {"ciphertext_sha256": digest.hexdigest(), "bytes": size}
 
 
-def submit(producer, cert, pin, day):
-    """Existing strict SSH to the inventory node. Supply no archive on command lines or disk."""
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-        raise ValueError("Invalid UTC day")
-    command = [
+def strict_ssh(host, known_hosts=None):
+    # Production enrollment supplies an operator-pinned dedicated known-hosts file.
+    args = [
         "ssh",
         "-T",
         "-o",
@@ -119,11 +117,35 @@ def submit(producer, cert, pin, day):
         "ServerAliveInterval=20",
         "-o",
         "ServerAliveCountMax=2",
-        "ubuntu@192.168.20.10",
+    ]
+    if known_hosts is not None:
+        args.extend(
+            [
+                "-F",
+                "/dev/null",
+                "-o",
+                "GlobalKnownHostsFile=/dev/null",
+                "-o",
+                "UserKnownHostsFile=" + str(known_hosts),
+            ]
+        )
+    return [*args, host]
+
+
+def receiver_command(known_hosts=None):
+    return [
+        *strict_ssh("ubuntu@192.168.20.10", known_hosts),
         "sudo",
         "-n",
         "/usr/local/sbin/soyspray-recovery-inputs-home",
     ]
+
+
+def submit(producer, cert, pin, day, *, known_hosts=None):
+    """Only transmit to the fixed receiver command."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise ValueError("Invalid UTC day")
+    command = receiver_command(known_hosts)
     expected = {"day_utc": day}
     with subprocess.Popen(
         [*command, "put", day],

@@ -1,0 +1,20 @@
+[Unit]
+Description=Publish one independently enrolled, signed recovery-input backup
+ConditionHost=platt
+ConditionPathExists=/etc/soyspray-recovery-inputs-home/response.json
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/bin:/bin
+ExecStart=/usr/bin/python3 -E -s -B /opt/soyspray-recovery-inputs-home/source_job.py
+TimeoutStartSec=15min
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+PrivateDevices=true
+LimitCORE=0
+MemoryMax=192M
+MemorySwapMax=0
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

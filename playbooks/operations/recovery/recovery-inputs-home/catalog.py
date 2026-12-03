@@ -56,7 +56,7 @@ def build(local_inputs, node_input, active_model, models):
 
 
 @contextmanager
-def node_config(node, name):
+def node_config(node, name, *, known_hosts=None):
     """Stream one of the twelve existing node files, with the inventory IP and path fixed."""
     import subprocess
 
@@ -93,6 +93,15 @@ def node_config(node, name):
         "--",
         path,
     ]
+    if known_hosts is not None:
+        args[5:5] = [
+            "-F",
+            "/dev/null",
+            "-o",
+            "GlobalKnownHostsFile=/dev/null",
+            "-o",
+            "UserKnownHostsFile=" + str(known_hosts),
+        ]
     with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
         try:
             with proc.stdout as stream:
