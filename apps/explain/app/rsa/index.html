@@ -22,7 +22,21 @@
         <div class="connection"><span id="wire"></span></div>
         <div class="endpoint"><strong>Сервер</strong><div class="rack"><b id="right"></b><i></i><i></i></div></div>
       </div>
-      <figcaption><span id="label"></span><div id="readout"></div><div id="note"></div></figcaption>
+      <figcaption>
+        <span id="label"></span><div id="readout"></div>
+        <dl id="sheet" hidden></dl>
+        <div id="chain" hidden>
+          <p class="origin">Прислал сервер</p>
+          <ol class="chain-list">
+            <li><b>explain.soyspray.vip</b><span>Проверяем ключом YR1</span></li>
+            <li><b>YR1</b><span>Проверяем ключом Root YR</span></li>
+            <li><b>Root YR</b><span>Проверяем ключом X1</span></li>
+          </ol>
+          <p class="origin">Хранилище доверия клиента</p>
+          <div class="anchor"><b>ISRG Root X1</b><span id="anchor-state"></span></div>
+        </div>
+        <div id="note"></div>
+      </figcaption>
     </figure>
     <p id="text"></p>
     <div id="experiment" hidden><output id="result" aria-live="polite"></output><button id="try"></button></div>

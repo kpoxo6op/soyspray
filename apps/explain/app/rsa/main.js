@@ -7,11 +7,13 @@ let index = 0;
 let playing = false;
 let timer;
 let altered = false;
+let trustsRoot = true;
 let request;
 let liveResult = '';
 
 function rejected() {
-  return frames[index].view === 'verify' && altered;
+  const view = frames[index].view;
+  return (view === 'verify' && altered) || (view === 'trust' && !trustsRoot);
 }
 
 function setPlaying(value) {
@@ -35,10 +37,37 @@ function verification() {
     ? '4 ≠ 5 · Подпись отклонена. Буква A осталась в браузере.'
     : '4 = 4 · Подпись верна';
   byId('note').textContent = 'Остаток подписи: 4. Число браузера: ' + local + '.';
-  byId('next').disabled = altered;
-  byId('play').disabled = altered;
-  byId('next').textContent = altered ? 'Соединение прервано' : frames[index].next;
   byId('try').textContent = altered ? 'Вернуть исходные данные' : 'Изменить данные разговора';
+}
+
+function trustCheck() {
+  byId('chain').classList.toggle('untrusted', !trustsRoot);
+  byId('anchor-state').textContent = trustsRoot ? 'Доверенный корень' : 'Доверие убрано';
+  byId('result').textContent = trustsRoot
+    ? 'Цепочка принята. Теперь нужен ответ владельца ключа.'
+    : 'Нет доверенного пути. Браузер остановился до отправки A.';
+  byId('try').textContent = trustsRoot ? 'Убрать доверие к X1 в модели' : 'Вернуть доверие к X1';
+}
+
+function updateCheck() {
+  if (frames[index].view === 'trust') trustCheck();
+  else verification();
+  byId('next').disabled = rejected();
+  byId('play').disabled = rejected();
+  byId('next').textContent = rejected() ? 'Соединение прервано' : frames[index].next;
+}
+
+function renderSheet(rows) {
+  const sheet = byId('sheet');
+  sheet.replaceChildren();
+  sheet.hidden = !rows;
+  for (const [label, value] of rows || []) {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = value;
+    sheet.append(term, description);
+  }
 }
 
 async function fetchByte() {
@@ -75,6 +104,8 @@ function render() {
   byId('play').disabled = false;
   byId('note').textContent = f.note || '';
   byId('readout').textContent = f.formula || '';
+  renderSheet(f.sheet);
+  byId('chain').hidden = f.view !== 'trust';
   if (f.view === 'bits') {
     const bits = document.createElement('span');
     bits.className = 'bits';
@@ -94,9 +125,9 @@ function render() {
     details.querySelector('summary').textContent = f.detail[0];
     byId('detail').textContent = f.detail[1];
   }
-  byId('experiment').hidden = !['verify', 'live'].includes(f.view);
+  byId('experiment').hidden = !['verify', 'trust', 'live'].includes(f.view);
   byId('try').disabled = false;
-  if (f.view === 'verify') verification();
+  if (['verify', 'trust'].includes(f.view)) updateCheck();
   if (f.view === 'live') {
     byId('try').textContent = 'Запросить A у сервера';
     byId('result').textContent = liveResult;
@@ -120,13 +151,18 @@ function togglePlay() {
 byId('play').onclick = togglePlay;
 byId('try').onclick = () => {
   setPlaying(false);
-  if (frames[index].view === 'verify') {
-    altered = !altered;
-    verification();
-  } else fetchByte();
+  const view = frames[index].view;
+  if (view === 'live') return fetchByte();
+  if (view === 'trust') trustsRoot = !trustsRoot;
+  else altered = !altered;
+  updateCheck();
 };
 details.addEventListener('toggle', () => { if (details.open) setPlaying(false); });
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  render();
+  // A reader may have reached Next below a long certificate or an open explanation.
+  window.scrollTo(0, 0);
+});
 window.addEventListener('keydown', event => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

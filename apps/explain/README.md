@@ -35,6 +35,13 @@ Autoplay holds each frame for 30 seconds. The small-number signature comparison
 is a teaching model. The final button fetches the one-byte file `/rsa/A` from
 this origin and checks its actual body. The record diagrams are illustrative.
 
+The certificate chapters start at `/rsa/#root-ca`. They follow issuance, the
+chain delivered by the server, and verification against a local trust anchor.
+The captured site chain is dated. Removing trust in the interactive example
+only affects that model. The workplace chapters cover a managed root,
+TLS inspection and mutual TLS. See [PKIX path validation](https://www.rfc-editor.org/rfc/rfc5280#section-6)
+and [Let's Encrypt's certificate chains](https://letsencrypt.org/certificates/).
+
 The catalog reads the frame list from `app/rsa/story.js`. Use the Explain
 build and release checks below. The protocol references are
 [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-2) and
