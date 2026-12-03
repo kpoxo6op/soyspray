@@ -22,6 +22,8 @@ from pilot import (
     contains,
     get,
     kube,
+    lsn_number,
+    metadata_tail,
     pgdata_bytes,
     receiver_preflight,
     require,
@@ -29,6 +31,8 @@ from pilot import (
     scratch_class,
     scratch_size,
     sql,
+    wal_bounds,
+    wal_records,
     write_state,
 )
 
@@ -325,9 +329,13 @@ class Steady(Pilot):
         ).split("|")
         if pg[:3] != ["t", "always", ""] or pg[4] != "t":
             self.stop(state, "Standby streaming or archiving contract changed")
-        frontier = sql(
-            self.ns, self.primary, "postgres", "SELECT pg_walfile_name(pg_current_wal_flush_lsn())"
-        )
+        flush, frontier, segsize = sql(
+            self.ns,
+            self.primary,
+            "postgres",
+            "SELECT lsn, pg_walfile_name(lsn), "
+            "pg_size_bytes(current_setting('wal_segment_size')) FROM pg_current_wal_flush_lsn() lsn",
+        ).split("|")
         require(re.fullmatch("[0-9A-F]{24}", frontier), "Unexpected source WAL name")
         archived = pg[3]
         if state.get("timeline", frontier[:8]) != frontier[:8] or (
@@ -336,10 +344,37 @@ class Steady(Pilot):
             self.stop(state, "Timeline changed; validate a fresh isolated restore")
         state["timeline"] = frontier[:8]
         pending = state["pending"]
-        if not pending or pending[-1][0] != frontier:
-            pending.append([frontier, now])
+        evidence = "unverified-tail"
         if re.fullmatch("[0-9A-F]{24}", archived):
             pending = [sample for sample in pending if sample[0] > archived]
+            if frontier <= archived:
+                evidence = "archived"
+            else:
+                _, boundary = wal_bounds(archived, int(segsize))
+                flushed = lsn_number(flush)
+                fingerprint = [archived, flush, state["timeline"]]
+                if state.get("idle_tail") == fingerprint:
+                    evidence = "verified-metadata-only"
+                elif 0 < flushed - boundary <= 65536:
+                    # A bounded, complete decode distinguishes a harmless idle
+                    # checkpoint from unarchived application/system changes.
+                    # Unavailable WAL or an unrecognized layout remains unverified.
+                    try:
+                        rows = wal_records(
+                            self.ns, self.primary, int(frontier[:8], 16), boundary, flushed
+                        )
+                    except (RuntimeError, ValueError, subprocess.SubprocessError):
+                        rows = []
+                    if metadata_tail(rows, boundary, flushed):
+                        state["idle_tail"] = fingerprint
+                        evidence = "verified-metadata-only"
+        if evidence == "unverified-tail":
+            if not pending or pending[-1][0] != frontier:
+                pending.append([frontier, now])
+        elif evidence == "verified-metadata-only":
+            pending = [sample for sample in pending if sample[0] != frontier]
+        state["tail_classification"] = evidence
+        state["source_flush_lsn"] = flush
         lag = now - pending[0][1] if pending else 0
         if lag >= 300:
             state["last_rpo_breach"] = now
@@ -387,7 +422,7 @@ class Steady(Pilot):
                 "Latest home base is more than 25 hours old",
             )
         print(
-            f"{self.db} free_bytes={free} observed_unarchived_s={lag} catalog={json.dumps(window)}"
+            f"{self.db} free_bytes={free} observed_unarchived_s={lag} tail={evidence} catalog={json.dumps(window)}"
         )
 
     def drill_archive(self):

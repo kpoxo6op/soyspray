@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pilot import Pilot, denied, local_region, receiver_preflight
+from pilot import Pilot, denied, local_region, metadata_tail, receiver_preflight, sealed_target
 
 
 class PilotSafety(unittest.TestCase):
@@ -19,6 +19,31 @@ class PilotSafety(unittest.TestCase):
                 self.assertEqual(local_region(xml), name != "ap-southeast-2")
         self.assertFalse(local_region("<Error><LocationConstraint/></Error>"))
         self.assertFalse(local_region("<CreateBucketConfiguration/>"))
+
+    def test_idle_tail_requires_every_decoded_byte_and_only_known_maintenance(self):
+        boundary = 0x1000000
+        observed = [(boundary + 40, 50, "metadata")]
+        self.assertTrue(metadata_tail(observed, boundary, boundary + 96))
+        self.assertFalse(metadata_tail(observed, boundary, boundary + 104))
+        self.assertFalse(metadata_tail([(boundary + 48, 50, "metadata")], boundary, boundary + 104))
+        self.assertFalse(metadata_tail([(boundary + 40, 50, "other")], boundary, boundary + 96))
+        self.assertFalse(metadata_tail([], boundary, boundary + 40))
+
+    def test_post_base_record_must_be_complete_in_sealed_timeline(self):
+        with patch(
+            "pilot.wal_records",
+            return_value=[(96, 48, "metadata"), (152, 114, "metadata"), (272, 24, "other")],
+        ):
+            self.assertEqual(
+                sealed_target("ns", "pod", "0/60", "000000070000000000000000", 7, 2**24), "0/98"
+            )
+            self.assertIsNone(
+                sealed_target("ns", "pod", "0/60", "000000080000000000000000", 7, 2**24)
+            )
+        with patch("pilot.wal_records", return_value=[(96, 48, "metadata")]):
+            self.assertIsNone(
+                sealed_target("ns", "pod", "0/60", "000000070000000000000000", 7, 2**24)
+            )
 
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()
