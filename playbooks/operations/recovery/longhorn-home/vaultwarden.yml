@@ -11,7 +11,7 @@
     - name: Require a deliberate recovery action and a bounded run name
       ansible.builtin.assert:
         that:
-          - vaultwarden_home_action in ['inspect', 'prove', 'restore', 'cleanup']
+          - vaultwarden_home_action in ['inspect', 'prove', 'resume', 'restore', 'cleanup']
           - vaultwarden_home_run is match('^[a-z][a-z0-9]{0,11}$')
           - not ansible_check_mode
 
@@ -33,6 +33,7 @@
       loop:
         - {src: vaultwarden/operation.py, dest: operation.py}
         - {src: vaultwarden/payload.py, dest: payload.py}
+        - {src: vaultwarden/retry.py, dest: retry.py}
         - {src: pilot.py, dest: pilot.py}
         - {src: boys/operation.py, dest: boys_operation.py}
         - {src: boys/capacity.py, dest: capacity.py}

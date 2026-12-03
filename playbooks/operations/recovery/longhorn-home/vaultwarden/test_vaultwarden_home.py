@@ -26,6 +26,7 @@ def app(monkeypatch):
         ("pilot", HERE.parent / "pilot.py"),
         ("capacity", HERE.parent / "boys/capacity.py"),
         ("boys_operation", HERE.parent / "boys/operation.py"),
+        ("retry", HERE / "retry.py"),
     ):
         monkeypatch.setitem(sys.modules, name, None)
         load(name, path)
@@ -128,3 +129,127 @@ def test_reentry_keeps_exact_namespace_identity(app):
     api.current = "replacement"
     with pytest.raises(app.PilotError):
         op.isolate()
+
+
+def test_retry_classifies_proven_zero_placeholder_and_rejects_finalized_or_other_archive(app):
+    clone = "pvc-11332244-1122-3344-5566-123456789012"
+    name = "backup-lh-home-vw-first"
+    row = {k: "0" for k in ("Size", "NewlyUploadedDataSize", "ReUploadedDataSize")}
+    volume = {clone: {"Name": "", "Size": "0", "Backups": {name: row}}}
+    app.retry.catalog_empty_entry(volume, clone, name)
+    for k, val in (
+        ("URL", "local"),
+        ("Size", "1"),
+        ("Messages", {"warning": "unknown"}),
+        ("Labels", {"proof": "unexpected"}),
+    ):
+        with pytest.raises(app.PilotError):
+            app.retry.catalog_empty_entry(
+                {clone: {**volume[clone], "Backups": {name: {**row, k: val}}}}, clone, name
+            )
+    volume[clone]["Backups"]["other"] = row
+    with pytest.raises(app.PilotError):
+        app.retry.catalog_empty_entry(volume, clone, name)
+
+
+def test_previous_unknown_replica_must_be_gone_and_only_bounded_second_attempt_selected(app):
+    clone = "pvc-11332244-1122-3344-5566-123456789012"
+    name = "backup-lh-home-vw-first"
+    labels = {"owned": "yes"}
+    b = {
+        "spec": {"snapshotName": name},
+        "metadata": {
+            "creationTimestamp": "2024-01-01T00:00:00Z",
+            "labels": {**labels, "backup-target": "seagate-home", "backup-volume": clone},
+        },
+        "status": {
+            "progress": 0,
+            "state": "Error",
+            "error": "failed to get backup status on unknown replica tcp://10.1.2.3:1234",
+        },
+    }
+    app.retry.failed_attempt(b, labels, name, clone, ("v", "e", "r", "10.1.2.3:1235"))
+    for addr in ("10.1.2.3:1234",):
+        with pytest.raises(app.PilotError):
+            app.retry.failed_attempt(b, labels, name, clone, ("v", "e", "r", addr))
+    b["status"]["state"] = "InProgress"
+    with pytest.raises(app.PilotError):
+        app.retry.failed_attempt(b, labels, name, clone, ("v", "e", "r", "10.1.2.3:1235"))
+
+
+@pytest.mark.parametrize("has_snapshot", [False, True])
+def test_resume_uses_only_retained_clone_and_a_new_archive_name(app, monkeypatch, has_snapshot):
+    from unittest.mock import Mock
+
+    api = Mock(spec=app.Api)
+    op = app.Vault(api, "first")
+    clone = "pvc-11332244-1122-3344-5566-123456789012"
+    rec = {"point": "frozen-point"}
+    digest = {"tree": "a" * 64, "files": "2", "bytes": "123"}
+    records = {"source-point": rec, "captured-tree": {"clone": clone, **digest}}
+    ns = {"metadata": {"uid": "namespace", "labels": dict(op.labels)}}
+    expected_labels = {**op.labels, app.UID_TAG: "namespace"}
+    obj = {
+        "Namespace": ns,
+        "Backup": {"metadata": {"uid": "original"}},
+        "PersistentVolumeClaim": {"metadata": {"labels": expected_labels}},
+        "Volume": {
+            "spec": {
+                "dataSource": "snap://" + app.SOURCE + "/frozen-point",
+                "cloneMode": "full-copy",
+            },
+            "status": {
+                "cloneStatus": {
+                    "snapshot": "frozen-point",
+                    "sourceVolume": app.SOURCE,
+                    "state": "completed",
+                }
+            },
+        },
+        "Snapshot": {
+            "metadata": {"labels": expected_labels},
+            "spec": {"volume": clone},
+            "status": {"readyToUse": True},
+        }
+        if has_snapshot
+        else None,
+    }
+    api.get.side_effect = lambda kind, *_: obj[kind]
+    api.request.return_value = {
+        "items": [
+            {
+                "metadata": {"name": op.ns + "-clone-check", "labels": expected_labels},
+                "spec": {
+                    "volumes": [
+                        {"persistentVolumeClaim": {"claimName": op.ns + "-clone", "readOnly": True}}
+                    ]
+                },
+            }
+        ]
+    }
+
+    def record(k, v=None):
+        if v is not None:
+            records[k] = v
+        return records.get(k)
+
+    for name in ("target", "budget", "valid_record"):
+        monkeypatch.setattr(app, name, Mock())
+    for name in ("settle", "stable_identity"):
+        monkeypatch.setattr(app.retry, name, Mock(return_value=("v", "e", "r", "new")))
+    for name in ("failed_attempt", "verify_partial"):
+        monkeypatch.setattr(app.retry, name, Mock())
+    for name in ("select_archive", "isolate"):
+        monkeypatch.setattr(op, name, Mock())
+    monkeypatch.setattr(op, "volume", Mock(return_value=clone))
+    monkeypatch.setattr(op, "tree", Mock(return_value=digest))
+    monkeypatch.setattr(op, "record", record)
+    submit = Mock(return_value=True)
+    monkeypatch.setattr(op, "submit", submit)
+    assert op.resume()
+    submit.assert_called_once_with(clone, rec, digest)
+    assert op.point == op.first + "-r2"
+    assert op.snapshot == (op.first if has_snapshot else op.point)
+    assert records["second-attempt"]["first-uid"] == "original"
+    assert records["second-attempt"]["clone"] == clone
+    api.remove.assert_not_called()

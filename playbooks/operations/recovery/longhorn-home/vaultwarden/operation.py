@@ -12,6 +12,7 @@ from pathlib import Path
 
 # The operator play installs these reviewed shared helpers beside this file.
 import capacity
+import retry
 from boys_operation import Boys, age, list_resources, scratch_capacity
 from pilot import (
     IMAGE,
@@ -211,6 +212,31 @@ class Vault(Pilot):
         require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", run), "Invalid run name")
         super().__init__(api, "vw-" + run)
         self.labels["soyspray.vip/real-source"] = "vaultwarden"
+        self.first = self.point
+        self.snapshot = self.point
+
+    def select_archive(self):
+        key = self.record("second-attempt")
+        if key:
+            require(
+                key.get("first") == self.first
+                and key.get("name") == self.first + "-r2"
+                and key.get("snapshot") in (self.first, self.first + "-r2"),
+                "Invalid stored second attempt",
+            )
+            self.point, self.snapshot = key["name"], key["snapshot"]
+        else:
+            # An imported incomplete first archive can coexist with a completed second.
+            primary = self.api.get("Backup", self.first, LH)
+            if primary and primary.get("status", {}).get("state") == "Completed":
+                return
+            b = self.api.get("Backup", self.first + "-r2", LH)
+            if b and b.get("status", {}).get("state") == "Completed":
+                snap = b["status"].get("snapshotName")
+                require(
+                    snap in (self.first, self.first + "-r2"), "Unrecognized imported second archive"
+                )
+                self.point, self.snapshot = self.first + "-r2", snap
 
     def isolate(self):
         prior = self.labels.pop(UID_TAG, None)
@@ -312,18 +338,26 @@ class Vault(Pilot):
         wait(self.api, "Volume", clone, LH, cloned)
         tree = self.tree("clone", clone)
         self.record("captured-tree", {**tree, "clone": clone})
+        return self.submit(clone, rec, tree)
+
+    def submit(self, clone, rec, tree):
+        before = retry.settle(self.api, clone)
         snap = self.object(
-            "Snapshot", self.point, LH, spec={"volume": clone, "createSnapshot": True}
+            "Snapshot", self.snapshot, LH, spec={"volume": clone, "createSnapshot": True}
         )
         wait(
             self.api,
             "Snapshot",
-            self.point,
+            self.snapshot,
             LH,
             lambda o: (
                 o["metadata"]["uid"] == snap["metadata"]["uid"]
                 and o.get("status", {}).get("readyToUse")
             ),
+        )
+        require(
+            retry.stable_identity(self.api, clone) == before,
+            "Clone replica changed during snapshot",
         )
         self.api.ensure(
             "Backup",
@@ -331,12 +365,109 @@ class Vault(Pilot):
             LH,
             {**self.labels, "backup-target": TARGET, "backup-volume": clone},
             spec={
-                "snapshotName": self.point,
+                "snapshotName": self.snapshot,
                 "backupMode": "incremental",
                 "labels": {"soyspray-" + k: v for k, v in {**rec, **tree, "clone": clone}.items()},
             },
         )
         return self.restore()
+
+    def resume(self):
+        target(self.api)
+        ns = self.api.get("Namespace", self.ns)
+        require(ns, "Existing Vaultwarden proof namespace required")
+        self.pin(ns)
+        self.isolate()
+        rec = self.record("source-point")
+        tree = self.record("captured-tree")
+        require(rec and tree, "Original capture receipts missing")
+        valid_record(rec)
+        name = self.ns + "-clone"
+        pvc = self.api.get("PersistentVolumeClaim", name, self.ns)
+        require(
+            pvc
+            and matches(self.labels, pvc["metadata"].get("labels", {}))
+            and not pvc["metadata"].get("deletionTimestamp"),
+            "Missing owned retained clone",
+        )
+        clone = self.volume(pvc, name, "")
+        require(clone == tree["clone"] and clone != SOURCE, "Retained clone identity differs")
+        v = self.api.get("Volume", clone, LH)
+        require(
+            matches(
+                {
+                    "spec": {
+                        "dataSource": "snap://" + SOURCE + "/" + rec["point"],
+                        "cloneMode": "full-copy",
+                    },
+                    "status": {
+                        "cloneStatus": {
+                            "snapshot": rec["point"],
+                            "sourceVolume": SOURCE,
+                            "state": "completed",
+                        }
+                    },
+                },
+                v,
+            ),
+            "Retained clone lineage differs",
+        )
+        self.select_archive()
+        if self.point != self.first and self.api.get("Backup", self.point, LH):
+            return self.restore()
+        first = self.api.get("Backup", self.first, LH)
+        require(first, "Missing original failed attempt")
+        stable = retry.settle(self.api, clone)
+        retry.failed_attempt(first, self.labels, self.first, clone, stable)
+        # Only this read-only worker may be mounting the kept full-copy clone.
+        mounts = [
+            p
+            for p in self.api.request("GET", path("Pod", self.ns))["items"]
+            if any(
+                v.get("persistentVolumeClaim", {}).get("claimName") == name
+                for v in p["spec"].get("volumes", [])
+            )
+        ]
+        require(
+            len(mounts) == 1
+            and mounts[0]["metadata"]["name"] == name + "-check"
+            and matches(self.labels, mounts[0]["metadata"].get("labels", {}))
+            and all(
+                v["persistentVolumeClaim"].get("readOnly")
+                for v in mounts[0]["spec"]["volumes"]
+                if v.get("persistentVolumeClaim", {}).get("claimName") == name
+            ),
+            "Unexpected writer or attachment on retained clone",
+        )
+        observed = self.tree("clone", clone)
+        require(
+            all(tree.get(k) == v for k, v in observed.items()), "Retained clone contents changed"
+        )
+        retry.verify_partial(clone, self.first)
+        budget(self.api)
+        second = self.first + "-r2"
+        retained = self.api.get("Snapshot", self.first, LH)
+        if retained:
+            require(
+                matches(self.labels, retained["metadata"].get("labels", {}))
+                and retained["spec"]["volume"] == clone
+                and retained.get("status", {}).get("readyToUse")
+                and not retained["status"].get("markRemoved")
+                and not retained["metadata"].get("deletionTimestamp"),
+                "An ambiguous former native snapshot still exists",
+            )
+        selection = {
+            "first": self.first,
+            "first-uid": first["metadata"]["uid"],
+            "clone": clone,
+            "name": second,
+            "snapshot": self.first if retained else second,
+            "tree": observed["tree"],
+        }
+        self.record("second-attempt", selection)
+        self.point, self.snapshot = second, selection["snapshot"]
+        require(retry.stable_identity(self.api, clone) == stable, "Clone replica changed again")
+        return self.submit(clone, rec, observed)
 
     def archive(self, rec, expected, *, require_owner=True):
         clone = expected["clone"]
@@ -353,7 +484,7 @@ class Vault(Pilot):
                     b["metadata"].get("labels", {}),
                 )
             )
-            and b["status"].get("snapshotName") == self.point
+            and b["status"].get("snapshotName") == self.snapshot
             and matches(
                 {"soyspray-" + k: v for k, v in {**rec, **expected}.items()},
                 b["status"].get("labels", {}),
@@ -365,6 +496,7 @@ class Vault(Pilot):
     def restore(self):
         target(self.api)
         self.isolate()
+        self.select_archive()
         rec = self.record("source-point")
         expected = self.record("captured-tree")
         if not (rec and expected):
@@ -397,7 +529,8 @@ class Vault(Pilot):
             self.record("captured-tree", expected)
         valid_record(rec)
         backup = self.archive(rec, expected, require_owner=False)
-        self.api.remove("Pod", self.ns + "-clone-check", self.ns, self.labels)
+        if self.point == self.first:
+            self.api.remove("Pod", self.ns + "-clone-check", self.ns, self.labels)
         name = self.ns + "-restore"
         if not self.api.get("PersistentVolumeClaim", name, self.ns):
             scratch_capacity(self.api, required=GIB)
@@ -489,6 +622,7 @@ class Vault(Pilot):
         namespace = self.api.get("Namespace", self.ns)
         require(namespace, "Unknown proof namespace")
         self.pin(namespace)
+        self.select_archive()
         rec = self.record("source-point")
         tree = self.record("captured-tree")
         require(rec and tree, "No completed capture")
@@ -653,7 +787,7 @@ else: raise SystemExit(1)
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("inspect", "prove", "restore", "cleanup"))
+    parser.add_argument("action", choices=("inspect", "prove", "resume", "restore", "cleanup"))
     parser.add_argument("run")
     args = parser.parse_args()
     require(socket.gethostname().split(".")[0] == "node-0", "Run through the node-0 operation")
@@ -667,7 +801,8 @@ def main():
         if args.action == "cleanup":
             op.cleanup_owned()
         else:
-            print(json.dumps(op.capture() if args.action == "prove" else op.restore()))
+            operations = {"prove": op.capture, "restore": op.restore, "resume": op.resume}
+            print(json.dumps(operations[args.action]()))
 
 
 if __name__ == "__main__":
