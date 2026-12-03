@@ -68,14 +68,39 @@ ansible-playbook -i inventory/soycluster/hosts.yml --check playbooks/operations/
 ansible-playbook -i inventory/soycluster/hosts.yml playbooks/operations/recovery/home-feed/install.yml
 ```
 
-Every five minutes the timer checks clock synchronization, registers the first
-observed scheduled success, and measures the most recent hour. At the first
-due tick it checks the original 168-hour UTC window. Temporary query failures
-retry at most hourly. A conclusive result survives reboots and later Prometheus
-retention expiry. If the original interval expires without evidence, the gate
-records an inconclusive result. It preserves the original baseline on failure
-or CronJob generation change. A fresh current window and a passing original
-week are both required for the published readiness flag.
+Every five minutes the timer checks clock synchronization and measures the most
+recent hour. Each observation attempt starts at a separately registered scheduled
+success. Its due check measures that same 168-hour interval. The existing limits
+still require every UTC minute boundary, raw scrape gaps of at most 90 seconds
+and a conservative recovery-age bound strictly below one hour. A healthy latest
+hour and a passing fixed week are both required for `week_ready`.
+
+An interior scrape gap, invalid scrape, or measured age violation can close a
+window early. The collector requires the same defect in a second successful
+read of the exact interval at least ten minutes later. A temporary query or
+network failure leaves the original registration in place. A corrected later
+sample clears the original suspicion. After an offline interval the collector
+can check one additional historical hour per tick to recover missed evidence.
+A full-week query and historical confirmation do not run together on one tick.
+An interval that exceeds the 15-day retention limit closes as inconclusive.
+
+After closure the published health remains failed until a full recent hour has
+recovered and a fresh scheduled Job passes registration. If the CronJob identity
+or generation changed, registration instead requires a verified Job scheduled
+after that change was detected. The new attempt starts at its observed UTC
+minute with zero time credited from its predecessor. Readiness remains false
+for at least seven more days. Capacity, clock and heartbeat checks still apply.
+Native Job receipts alone cannot replace missing scrapes under this gate.
+
+A closed attempt is retained root-only in `closed-window-N.json`, with its
+registration, baseline, verdict and both historical measurements when applicable.
+The collector never overwrites that receipt. The original `week.json` stays
+available; later full-week results use `week-N.json`. The state file records the
+active registration, pending confirmation and retry deadline across restarts.
+The published report includes the active attempt number and due time, and
+signals `retry_pending` while a closed attempt waits for a valid replacement.
+The first successful window remains usable within its CronJob generation while
+current health is good.
 
 Node-0 keeps `state.json` and `week.json` root-only under
 `/var/lib/soyspray-home-feed` and atomically publishes aggregate

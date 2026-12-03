@@ -187,12 +187,15 @@ def summarize(frames, start, end, first_slot=0):
         raise ValueError("expected an ordered UTC minute grid")
     valid_times, latest_points, seen_slots = [], [], set()
     invalid = 0
+    defect = None
     for (timestamp, _, _), frame in sorted(frames.items()):
         if not start - MAX_SCRAPE_GAP <= timestamp <= end:
             continue
         points = observation(frame, timestamp, first_slot)
         if points is None:
             invalid += timestamp >= start
+            if timestamp >= start and defect is None:
+                defect = {"kind": "invalid-scrape", "at": timestamp}
             continue
         seen_slots.update(points)
         current = max(points.values(), default=0)
@@ -211,13 +214,21 @@ def summarize(frames, start, end, first_slot=0):
         point = latest_points[idx]
         # Just before first observing a newer success the older point still
         # bounds freshness. Never credit completion before it was witnessed.
-        worst = max(worst, when - (previous or point), when - point)
+        bound = max(when - (previous or point), when - point)
+        if bound >= 3600 and defect is None:
+            defect = {"kind": "age-bound", "at": when, "seconds": math.ceil(bound)}
+        worst = max(worst, bound)
         previous = point
     gaps = sum(
         b - a > MAX_SCRAPE_GAP
         for a, b in zip(valid_times, valid_times[1:], strict=False)
         if b >= start
     )
+    for a, b in zip(valid_times, valid_times[1:], strict=False):
+        if start <= a < b <= end and b - a > MAX_SCRAPE_GAP:
+            # Interior gaps bounded by real samples can be re-queried later.
+            defect = {"kind": "scrape-gap", "from": a, "at": b}
+            break
     expected = set(range(start + ((7 * 60 - start) % 1800), end + 1, 1800))
     return {
         "scope": "scheduled paired Immich home writer",
@@ -233,16 +244,20 @@ def summarize(frames, start, end, first_slot=0):
         "max_recovery_age_upper_bound_seconds": math.ceil(worst) if previous else None,
         "strict_under_one_hour": bool(previous) and math.ceil(worst) < 3600,
         "coverage_complete": not (invalid or gaps or missing),
+        "observed_defect": defect,
     }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["register", "inspect", "verify", "recent"])
+    parser.add_argument("mode", choices=["register", "inspect", "verify", "recent", "confirm"])
     parser.add_argument("--registration", metavar="UTC,UID,GENERATION,SLOT")
+    parser.add_argument("--bounds", nargs=2, type=int, metavar=("START_EPOCH", "END_EPOCH"))
     args = parser.parse_args()
     now = int(time.time()) // STEP * STEP
     try:
+        if (args.mode == "confirm") != bool(args.bounds):
+            raise ValueError("confirm requires the exact prior observation interval")
         initial = identity(kube("cronjob", "immich", CRON))
         uid, gen = initial
         if args.mode == "register":
@@ -262,10 +277,16 @@ def main():
                 or start % STEP
                 or not start - 3600 <= first_slot <= start
                 or first_slot % 1800 != 420
-                or (uid, gen) != (recorded_uid, int(recorded_gen))
             ):
-                raise ValueError("invalid baseline or changed CronJob UID/generation")
-            if args.mode == "recent":
+                raise ValueError("invalid baseline")
+            if (uid, gen) != (recorded_uid, int(recorded_gen)):
+                raise ValueError("CronJob UID/generation changed")
+            if args.mode == "confirm":
+                a, b = args.bounds
+                if not (start <= a <= b <= min(now, start + WEEK)) or a % STEP or b % STEP:
+                    raise ValueError("invalid historical confirmation interval")
+                start, end = a, b
+            elif args.mode == "recent":
                 start, end = max(start, now - 3600), now
             else:
                 end = min(now, start + WEEK)
@@ -319,7 +340,7 @@ def main():
             0
             if status in ("registered", "passed-seven-days")
             or status == "interim"
-            and args.mode in ("inspect", "recent")
+            and args.mode in ("inspect", "recent", "confirm")
             else 1
         )
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
