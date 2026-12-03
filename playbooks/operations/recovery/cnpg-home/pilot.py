@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
+BARMAN_IMAGE = "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84"
 PLUGIN = "barman-cloud.cloudnative-pg.io"
 PG = "postgresql.cnpg.io/v1"
 BARMAN = "barmancloud.cnpg.io/v1"
@@ -928,10 +929,154 @@ class Pilot:
         require(lo <= end <= hi, "Base end LSN does not match its WAL segment")
         return values, root, timeline, size
 
+    def check_repair_capacity(self):
+        label = f"soyspray-seagate-{self.lane}"
+        mount = f"/run/{label}/data"
+        device = subprocess.check_output(
+            ["findmnt", "-rnM", mount, "-o", "SOURCE"], text=True
+        ).strip()
+        require(device == "/dev/mapper/" + label, "Wrong encrypted WAL receiver")
+        cap = int(subprocess.check_output(["blockdev", "--getsize64", device], text=True))
+        space = os.statvfs(mount)
+        require(
+            (CAP_GIB - 1) * GIB < cap <= CAP_GIB * GIB and space.f_bavail * space.f_frsize > GIB,
+            "Insufficient verified receiver capacity for WAL repair",
+        )
+
+    def timeline_history(self, base_id, *, repair=False, inspect=False, expected=None):
+        values, root, timeline, _ = self.archive_catalog(base_id)
+        if timeline == 1:
+            require(not expected, "Timeline 1 has no history file")
+            return
+        name = f"{timeline:08X}.history"
+        require(not expected or expected == name, "Requested history is not the base timeline")
+        first_lsn = lsn_number(values["begin_xlog"])
+        read, ca = self.archive_signing("reader")
+        key = root + "wals/" + name + ".gz"
+        stored, code = signed_request(read, ca, self.endpoint, key, binary=True, limit=65536)
+        require(code in ("200", "404"), "Cannot identify local timeline history")
+        if code == "200":
+            raw = valid_history(stored, timeline, first_lsn)
+        elif not (repair or inspect):
+            raise RuntimeError(f"Missing native history {name} for local base {base_id}")
+        pod = get("pod", self.ns, self.primary)
+        native = [
+            c["image"]
+            for c in pod["spec"].get("containers", []) + pod["spec"].get("initContainers", [])
+            if c["name"] == "plugin-barman-cloud"
+        ]
+        require(native == [BARMAN_IMAGE], "Unreviewed native history encoder")
+        identity = sql(
+            self.ns,
+            self.primary,
+            "postgres",
+            "SELECT system_identifier, pg_walfile_name(pg_current_wal_flush_lsn()) FROM pg_control_system() WHERE NOT pg_is_in_recovery()",
+        ).split("|")
+        require(
+            len(identity) == 2 and identity[0] == self.system and identity[1][:8] == name[:8],
+            "History requires original active timeline and system",
+        )
+        digest = kube(
+            "exec",
+            "-n",
+            self.ns,
+            self.primary,
+            "-c",
+            "postgres",
+            "--",
+            "sh",
+            "-ec",
+            'f="$PGDATA/pg_wal/$1"; test -f "$f" && test ! -L "$f"; n=$(stat -c %s "$f"); test "$n" -gt 0 && test "$n" -le 32768; sha256sum "$f" | cut -d" " -f1',
+            "history",
+            name,
+        )
+        require(re.fullmatch("[0-9a-f]{64}", digest), "Source history check failed")
+        if code == "404":
+            encoder = """import sys
+from barman.clients.cloud_walarchive import CloudWalUploader
+name,server,key=sys.argv[1:]
+class Transport:
+    path='archive'
+    def upload_fileobj(self,fileobj,key,override_tags=None):
+        if key!=sys.argv[3]: raise ValueError('unexpected native history key')
+        out=fileobj.read(65537)
+        if len(out)>65536: raise ValueError('oversized history')
+        sys.stdout.buffer.write(out)
+CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/postgresql/data/pgdata/pg_wal/'+name)"""
+            proc = subprocess.run(
+                KUBE
+                + [
+                    "exec",
+                    "-n",
+                    self.ns,
+                    self.primary,
+                    "-c",
+                    "plugin-barman-cloud",
+                    "--",
+                    "python3",
+                    "-B",
+                    "-c",
+                    encoder,
+                    name,
+                    self.server,
+                    key.split("/", 1)[1],
+                ],
+                capture_output=True,
+                timeout=45,
+            )
+            require(proc.returncode == 0, "Native Barman history encoder failed")
+            raw = valid_history(proc.stdout, timeline, first_lsn)
+            require(
+                hashlib.sha256(raw).hexdigest() == digest
+                and get("pod", self.ns, self.primary)["metadata"]["uid"] == pod["metadata"]["uid"]
+                and get("clusters.postgresql.cnpg.io", self.ns, self.src)["status"][
+                    "currentPrimary"
+                ]
+                == self.primary,
+                "Source history or primary changed",
+            )
+            if repair:
+                self.check_repair_capacity()
+                write, writer_ca = self.archive_signing("writer")
+                require(
+                    write[0] != read[0] and writer_ca == ca, "Receiver roles must be independent"
+                )
+                _, result = signed_request(write, ca, self.endpoint, key, payload=proc.stdout)
+                require(result in ("200", "201", "412"), "Conditional local history publish failed")
+                stored, result = signed_request(
+                    read, ca, self.endpoint, key, binary=True, limit=65536
+                )
+                require(result == "200", "Independent history readback unavailable")
+                raw = valid_history(stored, timeline, first_lsn)
+        require(hashlib.sha256(raw).hexdigest() == digest, "History differs from verified primary")
+        print(
+            f"{self.server}/{base_id} timeline {timeline}: {name}, {len(raw)} source bytes, "
+            + (
+                "native encoding verified; upload pending"
+                if code == "404" and not repair
+                else "verified by independent archive reader"
+            ),
+            flush=True,
+        )
+        if repair:
+            write_state(
+                Path("/var/lib/soyspray-cnpg-home") / f"{self.server}-{base_id}-history.json",
+                {
+                    "system": self.system,
+                    "timeline": timeline,
+                    "base": base_id,
+                    "history": name,
+                    "sha256": digest,
+                    "readback_verified_at": int(time.time()),
+                },
+            )
+
     def base_coverage(
         self, base_id, *, repair=False, expected=None, inspect_repair=False, through_lsn=None
     ):
         values, root, timeline, size = self.archive_catalog(base_id)
+        if not expected and not inspect_repair:
+            self.timeline_history(base_id, repair=repair)
         first, last = values["begin_wal"], values["end_wal"]
         begin, _ = wal_bounds(first, size)
         finish, _ = wal_bounds(last, size)
@@ -995,9 +1140,7 @@ class Pilot:
             if c["name"] == "plugin-barman-cloud"
         ]
         require(
-            len(native) == 1
-            and native[0]["image"]
-            == "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84",
+            len(native) == 1 and native[0]["image"] == BARMAN_IMAGE,
             "Unreviewed native Barman image",
         )
         verify = r"""set -euo pipefail
@@ -1039,19 +1182,7 @@ sha256sum "$file" | cut -d' ' -f1"""
         # The official helper produces its exact Barman gzip representation/key. Replace only
         # its network transport: no receiver credentials enter the production sidecar.
         if missing:
-            label = f"soyspray-seagate-{self.lane}"
-            mount = f"/run/{label}/data"
-            device = subprocess.check_output(
-                ["findmnt", "-rnM", mount, "-o", "SOURCE"], text=True
-            ).strip()
-            require(device == "/dev/mapper/" + label, "Wrong encrypted WAL receiver")
-            cap = int(subprocess.check_output(["blockdev", "--getsize64", device], text=True))
-            space = os.statvfs(mount)
-            require(
-                (CAP_GIB - 1) * GIB < cap <= CAP_GIB * GIB
-                and space.f_bavail * space.f_frsize > GIB,
-                "Insufficient verified receiver capacity for WAL repair",
-            )
+            self.check_repair_capacity()
             archive = """import sys
 from barman.clients.cloud_walarchive import CloudWalUploader
 wal,server,expected = sys.argv[1:]
@@ -1389,6 +1520,35 @@ def denied(response, codes=("AccessDenied",)):
         return False
 
 
+def valid_history(compressed, timeline, first_lsn):
+    require(len(compressed) <= 65536, "Oversized encoded timeline history")
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as archive:
+        raw = archive.read(32769)
+    require(0 < len(raw) <= 32768, "Oversized/empty timeline history")
+    previous = 0
+    fork = -1
+    for text in raw.decode("utf-8").splitlines():
+        if not text.strip() or text.lstrip().startswith("#"):
+            continue
+        fields = text.split(None, 2)
+        require(
+            len(fields) >= 2 and re.fullmatch("[0-9]{1,10}", fields[0]),
+            "Invalid timeline ancestry row",
+        )
+        parent = int(fields[0])
+        position = lsn_number(fields[1])
+        require(
+            previous < parent < timeline
+            and fork <= position <= first_lsn
+            and (previous or parent == 1),
+            "Unordered history or fork after selected base",
+        )
+        previous = parent
+        fork = position
+    require(previous > 0, "Timeline has no verified ancestor")
+    return raw
+
+
 def validate_segment(compressed, system, timeline, start, size, sha):
     require(len(compressed) <= 17 * 1024**2, "Oversized native WAL object")
     with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as archive:
@@ -1406,7 +1566,7 @@ def validate_segment(compressed, system, timeline, start, size, sha):
     )
 
 
-def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=False):
+def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=False, limit=None):
     access, password, region = signing
     target = urlsplit(endpoint)
     require(
@@ -1416,6 +1576,9 @@ def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=F
         "Unexpected archive endpoint",
     )
     maximum = 17 * 1024**2 if binary else 131072
+    if limit is not None:
+        require(0 < limit <= maximum, "Invalid bounded response")
+        maximum = limit
     # curl 7.81 checks --max-filesize against the advertised body length even on HEAD.
     # The HEAD caller only consumes the status, so discard headers and don't limit that length.
     output = ["--output", "/dev/null"] if "--head" in options else ["--max-filesize", str(maximum)]
@@ -1616,6 +1779,8 @@ def main():
             "repair-first-wal",
             "inspect-first-wal",
             "inspect-ram-release",
+            "repair-history",
+            "inspect-history",
         ],
     )
     parser.add_argument("run")
@@ -1638,6 +1803,15 @@ def main():
         return
     if args.action != "cleanup":
         before = pilot.inspect()
+        if args.action in ("repair-history", "inspect-history"):
+            require(
+                re.fullmatch(r"[0-9A-F]{8}\.history", args.wal),
+                "Explicit native history filename required",
+            )
+            pilot.timeline_history(
+                args.base, repair=args.action == "repair-history", inspect=True, expected=args.wal
+            )
+            return
         if args.action in ("repair-first-wal", "inspect-first-wal"):
             require(re.fullmatch("[0-9A-F]{24}", args.wal), "Explicit first WAL filename required")
             pilot.base_coverage(

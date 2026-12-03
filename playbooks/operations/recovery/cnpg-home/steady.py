@@ -460,7 +460,7 @@ class Steady(Pilot):
             completed or not window.get("lastSuccessfulBackupTime"),
             "Local catalog advertises a base without an owned completed Backup",
         )
-        covered = state.setdefault("covered_bases", {})
+        covered = state.setdefault("covered_bases_with_history", {})
         for index, base in enumerate(completed):
             base_id = base["backupId"]
             require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Malformed home base ID")

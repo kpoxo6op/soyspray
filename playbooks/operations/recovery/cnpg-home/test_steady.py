@@ -62,7 +62,9 @@ class ContinuousArchiveSafety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "missing"):
                 self.worker.check_base_wal(state, {})
             self.assertEqual([x.kwargs["repair"] for x in verify.call_args_list], [True, False])
-            self.assertEqual(state["covered_bases"], {bases[0]["backupId"]: ["a", "b"]})
+            self.assertEqual(
+                state["covered_bases_with_history"], {bases[0]["backupId"]: ["a", "b"]}
+            )
 
     def test_foreign_standby_cannot_be_hibernated(self):
         wrong = {
