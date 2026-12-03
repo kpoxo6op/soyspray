@@ -1,190 +1,277 @@
 import './style.css';
-import { frames } from './story.js';
+import { frames, notes } from './story.js';
+import { draw } from './scenes.js';
+import { records } from './records.js';
 
-const byId = id => document.getElementById(id);
-const details = document.querySelector('details');
-let index = 0;
-let playing = false;
-let timer;
-let altered = false;
-let trustsRoot = true;
-let request;
-let liveResult = '';
-
-function rejected() {
-  const view = frames[index].view;
-  return (view === 'verify' && altered) || (view === 'trust' && !trustsRoot);
+const $ = (id) => document.getElementById(id);
+const board = $('board'),
+  menu = $('menu');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const state = { trusted: true, original: true, intact: true };
+const duration = 7600;
+let cues = [],
+  index = 0,
+  time = 0,
+  last = 0,
+  raf = 0,
+  timer = 0,
+  scene,
+  running = false,
+  request;
+function frame() {
+  return frames[index];
 }
-
-function setPlaying(value) {
+function blocked() {
+  return (
+    (frame().id === 'trust-chain' && !state.trusted) ||
+    (frame().id === 'verify' && !state.original) ||
+    (frame().id === 'integrity' && !state.intact)
+  );
+}
+function clearTimer() {
   clearTimeout(timer);
-  playing = value && !rejected();
-  byId('play').textContent = playing ? 'Ⅱ Пауза' : '▷ Автопоказ';
-  byId('play').setAttribute('aria-pressed', String(playing));
-  if (playing) {
-    // Leave time for the entire caption and an unhurried second look at the diagram.
-    timer = setTimeout(() => go(index + 1), 30000);
+  timer = 0;
+}
+function schedule() {
+  clearTimer();
+  if (
+    $('auto').checked &&
+    !blocked() &&
+    index < frames.length - 1 &&
+    !menu.open &&
+    !document.hidden &&
+    time === duration
+  )
+    timer = setTimeout(() => go(index + 1), 12000);
+}
+function sample() {
+  scene.at(time / duration);
+  const f = frame();
+  const caption = scene.caption(time / duration) || (time < duration * 0.48 ? f.start : f.end);
+  if ($('caption').textContent !== caption) $('caption').textContent = caption;
+  const transportLabel =
+    time === duration
+      ? '↻ Повтор'
+      : reduced.matches
+        ? 'Следующая фаза'
+        : running
+          ? 'Ⅱ Пауза'
+          : '▷ Продолжить';
+  if ($('motion').textContent !== transportLabel) $('motion').textContent = transportLabel;
+}
+function pause() {
+  running = false;
+  cancelAnimationFrame(raf);
+  clearTimer();
+  if (scene) sample();
+}
+function tick(now) {
+  if (!running) return;
+  const part = cues.find((c) => time / duration < c.end) || cues.at(-1);
+  time = Math.min(duration, time + Math.min(100, now - last) * part.rate);
+  last = now;
+  if (time === duration) running = false;
+  sample();
+  if (running) raf = requestAnimationFrame(tick);
+  else schedule();
+}
+function play() {
+  if (running) return;
+  clearTimer();
+  if (reduced.matches) {
+    const stops = [...new Set([0.35, 0.68, 1, ...cues.map((c) => Math.min(1, c.at + 0.02))])].sort(
+      (a, b) => a - b
+    );
+    time = time === duration ? 0 : (stops.find((t) => t > time / duration + 0.025) ?? 1) * duration;
+    sample();
+    schedule();
+    return;
   }
+  if (time === duration) time = 0;
+  running = true;
+  last = performance.now();
+  sample();
+  raf = requestAnimationFrame(tick);
 }
-
-function go(destination) {
-  location.hash = frames[destination].id;
+function go(i) {
+  pause();
+  location.hash = frames[(i + frames.length) % frames.length].id;
 }
-
-function verification() {
-  const local = altered ? 5 : 4;
-  byId('result').textContent = altered
-    ? '4 ≠ 5 · Подпись отклонена. Буква A осталась в браузере.'
-    : '4 = 4 · Подпись верна';
-  byId('note').textContent = 'Остаток подписи: 4. Число браузера: ' + local + '.';
-  byId('try').textContent = altered ? 'Вернуть исходные данные' : 'Изменить данные разговора';
+function paint() {
+  const f = frame();
+  scene = draw(board, f, state);
+  const custom = scene.cues();
+  const speech = custom.length
+    ? [...(custom[0].at === 0 ? [] : [{ at: 0, text: f.start }]), ...custom]
+    : [
+        { at: 0, text: f.start },
+        { at: 0.48, text: f.end }
+      ];
+  cues = speech.map((cue, i) => {
+    const end = speech[i + 1]?.at ?? 1;
+    const span = (end - cue.at) * duration;
+    const reading = 700 + cue.text.split(/\s+/).length * 315;
+    return { at: cue.at, end, rate: Math.min(1, span / reading) };
+  });
+  sample();
+  $('back').disabled = index === 0;
+  $('next').disabled = blocked();
+  $('next').textContent = blocked()
+    ? 'Остановлено'
+    : index === frames.length - 1
+      ? 'К началу ↺'
+      : 'Дальше →';
+  const action = {
+    'trust-chain': state.trusted ? 'Убрать доверие к X1' : 'Вернуть доверие к X1',
+    verify: state.original ? 'Изменить подписанные данные' : 'Вернуть исходные данные',
+    integrity: state.intact ? 'Изменить байт в пути' : 'Вернуть целую запись',
+    reply: 'Запросить A у сервера'
+  }[f.id];
+  $('experiment').hidden = !action;
+  $('experiment').textContent = action || '';
 }
-
-function trustCheck() {
-  byId('chain').classList.toggle('untrusted', !trustsRoot);
-  byId('anchor-state').textContent = trustsRoot ? 'Доверенный корень' : 'Доверие убрано';
-  byId('result').textContent = trustsRoot
-    ? 'Цепочка принята. Теперь нужен ответ владельца ключа.'
-    : 'Нет доверенного пути. Браузер остановился до отправки A.';
-  byId('try').textContent = trustsRoot ? 'Убрать доверие к X1 в модели' : 'Вернуть доверие к X1';
-}
-
-function updateCheck() {
-  if (frames[index].view === 'trust') trustCheck();
-  else verification();
-  byId('next').disabled = rejected();
-  byId('play').disabled = rejected();
-  byId('next').textContent = rejected() ? 'Соединение прервано' : frames[index].next;
-}
-
-function renderSheet(rows) {
-  const sheet = byId('sheet');
-  sheet.replaceChildren();
-  sheet.hidden = !rows;
-  for (const [label, value] of rows || []) {
-    const term = document.createElement('dt');
-    const description = document.createElement('dd');
-    term.textContent = label;
-    description.textContent = value;
-    sheet.append(term, description);
-  }
-}
-
-async function fetchByte() {
-  request?.abort();
-  const active = new AbortController();
-  request = active;
-  byId('try').disabled = true;
-  byId('result').textContent = 'Запрашиваем файл A…';
-  try {
-    const response = await fetch('./A', { cache: 'no-store', signal: active.signal });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.length !== 1 || bytes[0] !== 65) throw new Error('ответ отличается от A');
-    liveResult = 'Сервер вернул 1 байт · 0x41 · A';
-  } catch (error) {
-    if (active.signal.aborted) return;
-    liveResult = 'Не удалось получить A. Попробуй ещё раз.';
-  }
-  if (request === active) {
-    byId('result').textContent = liveResult;
-    byId('try').disabled = false;
-  }
-}
-
-function render() {
-  index = Math.max(0, frames.findIndex(frame => '#' + frame.id === location.hash));
-  const f = frames[index];
+function enter() {
+  pause();
   request?.abort();
   request = undefined;
-  for (const id of ['section', 'title', 'left', 'wire', 'right', 'label', 'text', 'next']) byId(id).textContent = f[id];
-  byId('count').textContent = 'Шаг ' + (index + 1) + ' из ' + frames.length;
-  byId('back').disabled = index === 0;
-  byId('next').disabled = false;
-  byId('play').disabled = false;
-  byId('note').textContent = f.note || '';
-  byId('readout').textContent = f.formula || '';
-  renderSheet(f.sheet);
-  byId('chain').hidden = f.view !== 'trust';
-  if (f.view === 'bits') {
-    const bits = document.createElement('span');
-    bits.className = 'bits';
-    bits.setAttribute('aria-label', '01000001');
-    for (const digit of '01000001') {
-      const cell = document.createElement('i');
-      cell.textContent = digit;
-      if (digit === '1') cell.className = 'one';
-      bits.append(cell);
-    }
-    byId('readout').append(bits);
-    byId('note').textContent = 'Латинская A · число 65';
-  }
-  details.open = false;
-  details.hidden = !f.detail;
-  if (f.detail) {
-    details.querySelector('summary').textContent = f.detail[0];
-    byId('detail').textContent = f.detail[1];
-  }
-  byId('experiment').hidden = !['verify', 'trust', 'live'].includes(f.view);
-  byId('try').disabled = false;
-  if (['verify', 'trust'].includes(f.view)) updateCheck();
-  if (f.view === 'live') {
-    byId('try').textContent = 'Запросить A у сервера';
-    byId('result').textContent = liveResult;
-  }
-  byId('announcer').textContent = byId('count').textContent + '. ' + f.title;
-  setPlaying(playing && index < frames.length - 1);
-}
-
-function advance(amount) {
-  setPlaying(false);
-  if (amount > 0 && rejected()) return;
-  if (index + amount >= frames.length) go(0);
-  else if (index + amount >= 0) go(index + amount);
-}
-byId('back').onclick = () => advance(-1);
-byId('next').onclick = () => advance(1);
-function togglePlay() {
-  if (index === frames.length - 1) go(0);
-  setPlaying(!playing);
-}
-byId('play').onclick = togglePlay;
-byId('try').onclick = () => {
-  setPlaying(false);
-  const view = frames[index].view;
-  if (view === 'live') return fetchByte();
-  if (view === 'trust') trustsRoot = !trustsRoot;
-  else altered = !altered;
-  updateCheck();
-};
-details.addEventListener('toggle', () => { if (details.open) setPlaying(false); });
-window.addEventListener('hashchange', () => {
-  render();
-  // A reader may have reached Next below a long certificate or an open explanation.
+  index = Math.max(
+    0,
+    frames.findIndex((f) => '#' + f.id === location.hash)
+  );
+  const f = frame();
+  $('title').textContent = f.title;
+  $('section').textContent = f.section;
+  $('contents').textContent = 'Сцены · ' + (index + 1) + ' / ' + frames.length;
+  $('more').open = false;
+  $('more').hidden = !notes[f.id];
+  $('note').textContent = notes[f.id] || '';
+  $('result').textContent = '';
+  $('experiment').disabled = false;
+  time = reduced.matches ? duration : 0;
+  paint();
+  if (!reduced.matches && !document.hidden) play();
+  else schedule();
   window.scrollTo(0, 0);
+}
+async function liveByte() {
+  const active = new AbortController();
+  request = active;
+  $('experiment').disabled = true;
+  try {
+    const r = await fetch('./A', { cache: 'no-store', signal: active.signal });
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (!r.ok || b.length !== 1 || b[0] !== 65) throw new Error();
+    $('result').textContent = 'Сервер вернул A · 1 байт · 0x41';
+  } catch {
+    if (!active.signal.aborted) $('result').textContent = 'Ответ не получен. Попробуй ещё раз.';
+  } finally {
+    if (request === active) $('experiment').disabled = false;
+  }
+}
+$('experiment').onclick = () => {
+  pause();
+  const id = frame().id;
+  if (id === 'reply') return liveByte();
+  if (id === 'trust-chain') state.trusted = !state.trusted;
+  if (id === 'verify') state.original = !state.original;
+  if (id === 'integrity') state.intact = !state.intact;
+  time = reduced.matches ? duration : 0;
+  paint();
+  if (!reduced.matches) play();
+};
+$('motion').onclick = () => (running ? pause() : play());
+$('back').onclick = () => go(index - 1);
+$('next').onclick = () => go(index + 1);
+let resumeAfterMenu = false,
+  menuFrame;
+$('contents').onclick = () => {
+  resumeAfterMenu = running;
+  menuFrame = frame();
+  pause();
+  menu.showModal();
+  for (const link of $('list').querySelectorAll('a')) {
+    if (link.hash === '#' + frame().id) link.setAttribute('aria-current', 'step');
+    else link.removeAttribute('aria-current');
+  }
+};
+$('close').onclick = () => menu.close();
+menu.addEventListener('close', () => {
+  if (menuFrame === frame() && resumeAfterMenu && !reduced.matches && time < duration && !document.hidden)
+    play();
+  else schedule();
 });
-window.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    event.preventDefault();
-    if (event.repeat) return;
-    setPlaying(false);
-    const actions = [...document.querySelectorAll('#try, summary, nav button')]
-      .filter(control => !control.disabled && control.getClientRects().length);
-    const stops = [byId('frame'), ...actions];
-    const current = Math.max(0, stops.indexOf(document.activeElement));
-    const direction = event.key === 'ArrowDown' ? 1 : -1;
-    stops[(current + direction + stops.length) % stops.length].focus();
-  } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-    event.preventDefault();
-    if (!event.repeat) {
-      byId('frame').focus({ preventScroll: true });
-      advance(event.key === 'ArrowRight' ? 1 : -1);
-    }
-  } else if ([' ', 'Enter'].includes(event.key) && !event.target.closest('button, a, summary')) {
-    event.preventDefault();
-    if (!event.repeat) togglePlay();
+$('auto').onchange = () => {
+  if ($('auto').checked) resumeAfterMenu = true;
+  schedule();
+};
+$('auto').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!e.repeat) $('auto').click();
   }
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) setPlaying(false); });
-render();
+let section = '';
+for (const f of frames) {
+  if (section !== f.section) {
+    section = f.section;
+    const h = document.createElement('h3');
+    h.textContent = section;
+    $('list').append(h);
+  }
+  const a = document.createElement('a');
+  a.href = '#' + f.id;
+  a.textContent = f.title;
+  a.onclick = () => menu.close();
+  $('list').append(a);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    pause();
+    const actions = menu.open
+      ? [...menu.querySelectorAll('button,input,summary,a')]
+      : ['experiment', 'motion', 'next', 'contents', 'back'].map($);
+    const nodes = actions.filter((n) => !n.disabled && n.getClientRects().length);
+    const i = nodes.indexOf(document.activeElement),
+      d = e.key === 'ArrowDown' ? 1 : -1;
+    nodes[(i + d + nodes.length) % nodes.length].focus();
+    return;
+  }
+  if (menu.open) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if ((e.key === 'ArrowRight' && blocked()) || (e.key === 'ArrowLeft' && index === 0)) return;
+    $('frame').focus({ preventScroll: true });
+    go(index + (e.key === 'ArrowRight' ? 1 : -1));
+  } else if ([' ', 'Enter'].includes(e.key) && !e.target.closest('button,a,input')) {
+    e.preventDefault();
+    if (!e.repeat) $('motion').click();
+  }
+});
+window.addEventListener('hashchange', enter);
+let small;
+new ResizeObserver(() => {
+  const next = board.clientWidth < 570;
+  if (scene && small !== next) paint();
+  small = next;
+}).observe(board);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+});
+reduced.addEventListener('change', () => {
+  pause();
+  time = duration;
+  sample();
+});
+enter();
+
+records()
+  .then((value) => {
+    state.records = value;
+    if (['request', 'reply', 'integrity'].includes(frame().id)) paint();
+  })
+  .catch(() => {
+    // Without Web Crypto the drawings still illustrate the protocol.
+  });
