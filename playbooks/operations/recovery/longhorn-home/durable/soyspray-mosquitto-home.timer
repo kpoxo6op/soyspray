@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new local Mosquitto source, including after host recovery
+
+[Timer]
+OnCalendar=*-*-* *:12:00 UTC
+Persistent=true
+AccuracySec=15s
+Unit=soyspray-mosquitto-home.service
+
+[Install]
+WantedBy=timers.target

@@ -6,13 +6,15 @@
   vars:
     durable_home_dir: /opt/soyspray-durable-home-proof
     durable_home_action: inspect
+    mqtt_actions: ['mqtt-qualify', 'mqtt-enable', 'mqtt-pause', 'mqtt-status', 'mqtt-cycle']
   tasks:
     - name: Require one source from the fixed inventory and an explicit action
       ansible.builtin.assert:
         that:
           - inventory_hostname == 'node-0'
-          - durable_home_action in ['inspect','prove','release-scratch']
+          - durable_home_action in ['inspect','prove','release-scratch'] + mqtt_actions
           - durable_home_claim | default('') in (lookup('ansible.builtin.file', playbook_dir ~ '/durable/claims.json') | from_json)
+          - durable_home_action not in mqtt_actions or durable_home_claim == 'mosquitto-data'
           - not ansible_check_mode
     - name: Read the checksum of the native Boys timer's actual helper on node-1
       ansible.builtin.stat:
@@ -21,7 +23,7 @@
         checksum_algorithm: sha256
       delegate_to: node-1
       register: durable_boys_policy
-      when: durable_home_action == 'prove'
+      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-enable', 'mqtt-cycle']
     - name: Require the reviewed Boys-specific estimator on the running service host
       ansible.builtin.assert:
         that:
@@ -31,7 +33,7 @@
           - not durable_boys_policy.stat.woth
           - durable_boys_policy.stat.checksum == (lookup('ansible.builtin.file', playbook_dir ~ '/boys/capacity.py', rstrip=false) | hash('sha256'))
         fail_msg: Install the approved Boys capacity helper on node-1 before performing a shared-lane import.
-      when: durable_home_action == 'prove'
+      when: durable_home_action in ['prove', 'mqtt-qualify', 'mqtt-enable', 'mqtt-cycle']
     - name: Prepare the private native proof program directory
       ansible.builtin.file:
         path: "{{ durable_home_dir }}"
@@ -54,6 +56,9 @@
         - {src: durable/claims.json, dest: claims.json}
         - {src: durable/operation.py, dest: operation.py}
         - {src: durable/payload.py, dest: payload.py}
+        - {src: durable/mosquitto.py, dest: mosquitto.py}
+        - {src: durable/mosquitto-check.sh, dest: mosquitto-check.sh}
+        - {src: source-snapshots/source_schedule.py, dest: source_schedule.py}
     - name: Run only the selected source and operation
       ansible.builtin.command:
         argv:
@@ -64,8 +69,42 @@
           - "{{ durable_home_claim }}"
           - --deployed-boys-sha256
           - "{{ durable_boys_policy.stat.checksum | default('') }}"
+      when: durable_home_action not in mqtt_actions
       register: durable_report
       changed_when: "'CHANGED ' in durable_report.stdout"
     - name: Show aggregate evidence
       ansible.builtin.debug:
         var: durable_report.stdout_lines
+      when: durable_home_action not in mqtt_actions
+    - name: Run the isolated broker proof or the explicitly requested daily operation
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -B
+          - "{{ durable_home_dir }}/mosquitto.py"
+          - "{{ durable_home_action | replace('mqtt-', '') }}"
+          - --deployed-boys-sha256
+          - "{{ durable_boys_policy.stat.checksum | default('') }}"
+      register: mqtt_report
+      changed_when: durable_home_action != 'mqtt-status'
+      when: durable_home_action in mqtt_actions
+    - name: Report aggregate broker verification
+      ansible.builtin.debug:
+        var: mqtt_report.stdout_lines
+      when: durable_home_action in mqtt_actions
+    - name: Install the daily Mosquitto recovery timer after application proof
+      ansible.builtin.copy:
+        src: "durable/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [soyspray-mosquitto-home.service, soyspray-mosquitto-home.timer]
+      when: durable_home_action == 'mqtt-enable'
+    - name: Enable or pause the qualified Mosquitto stream on node-0
+      ansible.builtin.systemd_service:
+        name: soyspray-mosquitto-home.timer
+        enabled: "{{ durable_home_action == 'mqtt-enable' }}"
+        state: "{{ 'started' if durable_home_action == 'mqtt-enable' else 'stopped' }}"
+        daemon_reload: true
+      when: durable_home_action in ['mqtt-enable', 'mqtt-pause']
