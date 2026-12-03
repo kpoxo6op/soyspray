@@ -98,8 +98,13 @@ else:
         return json.loads((self.work / "reports" / "report.json").read_text())
 
     def test_home_pilot_never_invokes_retention_or_lists_filenames_in_stdout(self):
+        import contextlib
         import hashlib
+        import importlib.util
+        import io
         import ssl
+        import sys
+        from unittest.mock import patch
 
         self.install_fake_success_restic()
         fake = self.root / "restic"
@@ -114,28 +119,31 @@ else:
             NODE_HOME_CA_SHA256=hashlib.sha256(der).hexdigest(),
             PATH=str(self.root) + os.pathsep + os.environ["PATH"],
         )
-        result = subprocess.run(
-            [
-                "python3",
-                "-c",
-                # CI deliberately mounts the temporary fixture directory noexec.
-                # Route only the synthetic Restic executable through this interpreter.
-                (
-                    "import os, shutil, subprocess, sys; from unittest.mock import patch; "
-                    "from backup import run; real_run = subprocess.run; "
-                    "wrapped = lambda args, **kw: real_run("
-                    "[sys.executable, shutil.which('restic', path=os.environ['PATH']), *args[1:]] "
-                    "if args[0] == 'restic' else args, **kw); "
-                    "patch('subprocess.run', wrapped).start(); sys.exit(run(home_pilot=True))"
-                ),
-            ],
-            cwd=SCRIPT.parent,
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=True,
+        spec = importlib.util.spec_from_file_location("backup", SCRIPT)
+        backup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backup)
+
+        def synthetic_restic(args, env):
+            # Temporary files in the immutable CI image may reside on a noexec mount.
+            return subprocess.run(
+                [sys.executable, str(fake), *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, environment),
+            patch.object(backup, "_run_restic", synthetic_restic),
+            contextlib.redirect_stdout(output),
+        ):
+            status = backup.run(home_pilot=True)
+        self.assertEqual(status, 0, self.report().get("error"))
+        self.assertEqual(
+            json.loads(output.getvalue()), {"status": "passed", "snapshot_id": "a" * 64}
         )
-        self.assertEqual(json.loads(result.stdout), {"status": "passed", "snapshot_id": "a" * 64})
 
     def test_concurrent_writer_creates_integrity_checked_shadow(self) -> None:
         repository = self.root / "repository"
