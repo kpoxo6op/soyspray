@@ -4,7 +4,9 @@ The playbook accepts one of twelve existing claim names. It pins the Longhorn vo
 
 ## Live admission sample
 
-At 2026-12-03 02:33 UTC all twelve volumes had three healthy replicas and daily Ready points from 2026-12-02 15:45–15:48 UTC. The maximum eligible space on nodes 0, 1 and 2 was respectively 6,059,001,856, 4,716,824,576 and 4,985,260,032 bytes. A fresh read-only run of the program’s inspect entry point accepted nine claims individually. Three exceeded the largest eligible disk. The 16 GiB Longhorn receiver then reported 16,590,856,192 available of 16,780,226,560 filesystem bytes.
+At 2026-12-03 02:33 UTC all twelve volumes had three healthy replicas and daily Ready points from 2026-12-02 15:45–15:48 UTC. The maximum eligible space on nodes 0, 1 and 2 was respectively 6,059,001,856, 4,716,824,576 and 4,985,260,032 bytes. A read-only run of the program’s inspect entry point accepted nine claims individually against the then-current scratch and free-space gates. Three exceeded the largest eligible disk at that time. The 16 GiB Longhorn receiver then reported 16,590,856,192 available of 16,780,226,560 filesystem bytes.
+
+At 02:44 UTC the corrected estimator read two native Boys points, including one incremental sample of 45,572 transferred bytes. Its remaining forecast was 3,217,031,168 bytes, including the 2 MiB minimum per point. Maximum eligible scratch had risen to 10,353,969,152 bytes (9.64 GiB). The same nine claims passed the read-only source, scratch and receiver checks. Redis then fit scratch but exceeded the remaining receiver allowance. Both 10 GiB claims remained too large for scratch. The node-1 deployed helper checksum was still different from the corrected source. The publication gate therefore remained closed pending deployment.
 
 | Claim | Maximum simultaneous Longhorn scratch | Admission | Application recovery still to demonstrate |
 | --- | ---: | --- | --- |
@@ -17,9 +19,9 @@ At 2026-12-03 02:33 UTC all twelve volumes had three healthy replicas and daily 
 | booklore-mariadb | 1 GiB | Fits | Start compatible isolated MariaDB, check database consistency and application access |
 | jellyfin-config-v2 | 1 GiB | Fits | Start isolated Jellyfin and validate database and separately stored library paths |
 | booklore-data | 5 GiB | Fits | Check a sample library item against the independently timed database and config |
-| redis-data-redis-master-0 | 8 GiB | Blocked | Check RDB/AOF integrity and boot an isolated Redis instance |
-| dispatcharr-data | 10 GiB | Blocked | Start with source configuration and confirm database and channel relationships |
-| lazylibrarian-books | 10 GiB | Blocked | Validate catalog-to-book references with its separate configuration/DB |
+| redis-data-redis-master-0 | 8 GiB | Receiver blocked at 02:44 | Check RDB/AOF integrity and boot an isolated Redis instance |
+| dispatcharr-data | 10 GiB | Scratch blocked | Start with source configuration and confirm database and channel relationships |
+| lazylibrarian-books | 10 GiB | Scratch blocked | Validate catalog-to-book references with its separate configuration/DB |
 
 Each proof consumes one full single-replica scratch volume at a time. It writes a separate persistent native backup to the bounded Seagate Longhorn receiver. Fit is assessed again for every source. The measured headroom cannot be totalled across nodes or reserved against concurrent unrelated Kubernetes activity. Planning all twelve accounts for 36.879 GiB of logical source capacity, before metadata or retained points. Actual written bytes need live measurement. Admission for nine individual volumes does not promise space for nine retained backups. The procedure leaves existing AWS schedules and retention in force.
 
@@ -34,6 +36,8 @@ soyspray-venv/bin/ansible-playbook -i inventory/soycluster/hosts.yml \
 ```
 
 The play installs the reviewed code in its own private directory on node-0. The Python `inspect` action only reads metadata and Prometheus space figures. `prove` runs one explicit acquisition after its preflight. The fixed proof name for each allowlisted UID permits only one retained point per claim. Retrying a completed proof verifies its immutable receipt and current local Backup identity. It does not qualify a new point or a daily cadence.
+
+Before an import, the playbook reads the actual Boys helper checksum on node-1 and compares it with the reviewed source. The node-0 operator then requires the same checksum and the Boys-specific growth-policy marker. The earlier whole-lane growth estimate could misinterpret a single large unrelated import as a recurring Boys cost for the remaining rehearsal. Deploy the corrected Boys estimator to its existing node-1 service before the first shared-lane proof. The estimator tracks observed uploads for Boys' own completed points while total free bytes constrain every writer. No additional listener or separate receiver is needed for this coordination.
 
 The writer takes a node-0 lock and rejects scratch StorageClasses for another durable source. It checks that one eligible, Ready Longhorn filesystem disk satisfies both the scheduling and physical-free limits. The receiver gate keeps the existing 20% reserve, Boys growth forecast, 256 MiB Boys buffer and 1 GiB Vaultwarden allowance, plus the candidate volume size and 10% + 64 MiB overhead. The outer Seagate check comes from the shared Boys capacity policy. Check capacity again before the native backup and before provisioning the restore. A native scheduler or receiver failure stops the proof.
 

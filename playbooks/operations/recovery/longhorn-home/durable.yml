@@ -14,6 +14,24 @@
           - durable_home_action in ['inspect','prove','release-scratch']
           - durable_home_claim | default('') in (lookup('ansible.builtin.file', playbook_dir ~ '/durable/claims.json') | from_json)
           - not ansible_check_mode
+    - name: Read the checksum of the native Boys timer's actual helper on node-1
+      ansible.builtin.stat:
+        path: /opt/soyspray-boys-home-proof/capacity.py
+        follow: false
+        checksum_algorithm: sha256
+      delegate_to: node-1
+      register: durable_boys_policy
+      when: durable_home_action == 'prove'
+    - name: Require the reviewed Boys-specific estimator on the running service host
+      ansible.builtin.assert:
+        that:
+          - durable_boys_policy.stat.isreg | default(false)
+          - durable_boys_policy.stat.uid == 0
+          - not durable_boys_policy.stat.wgrp
+          - not durable_boys_policy.stat.woth
+          - durable_boys_policy.stat.checksum == (lookup('ansible.builtin.file', playbook_dir ~ '/boys/capacity.py', rstrip=false) | hash('sha256'))
+        fail_msg: Install the approved Boys capacity helper on node-1 before performing a shared-lane import.
+      when: durable_home_action == 'prove'
     - name: Prepare the private native proof program directory
       ansible.builtin.file:
         path: "{{ durable_home_dir }}"
@@ -37,7 +55,14 @@
         - {src: durable/payload.py, dest: payload.py}
     - name: Run only the selected source and operation
       ansible.builtin.command:
-        argv: [python3, -B, "{{ durable_home_dir }}/operation.py", "{{ durable_home_action }}", "{{ durable_home_claim }}"]
+        argv:
+          - python3
+          - -B
+          - "{{ durable_home_dir }}/operation.py"
+          - "{{ durable_home_action }}"
+          - "{{ durable_home_claim }}"
+          - --deployed-boys-sha256
+          - "{{ durable_boys_policy.stat.checksum | default('') }}"
       register: durable_report
       changed_when: "'CHANGED ' in durable_report.stdout"
     - name: Show aggregate evidence

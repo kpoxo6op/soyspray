@@ -187,3 +187,20 @@ def test_reader_only_scratch_no_token_no_network_policy_grants(modules):
         c["securityContext"]["readOnlyRootFilesystem"] and c["volumeMounts"][0]["readOnly"]
         for c in spec["containers"] + spec["initContainers"]
     )
+
+
+def test_proof_requires_matching_fixed_external_boys_helper(modules, monkeypatch, tmp_path):
+    import hashlib
+
+    m, _ = modules
+    src = tmp_path / "capacity.py"
+    src.write_bytes(b"synthetic corrected helper")
+    pin = hashlib.sha256(src.read_bytes()).hexdigest()
+    monkeypatch.setattr(m.capacity, "__file__", str(src))
+    monkeypatch.setattr(m.capacity, "POINT_GROWTH_SCOPE", "whole-lane", raising=False)
+    with pytest.raises(m.PilotError, match="Boys-only"):
+        m.check_installed_boys_policy(pin)
+    monkeypatch.setattr(m.capacity, "POINT_GROWTH_SCOPE", "boys-native-v1")
+    with pytest.raises(m.PilotError, match="node-1"):
+        m.check_installed_boys_policy("0" * 64)
+    m.check_installed_boys_policy(pin)

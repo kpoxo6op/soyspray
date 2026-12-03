@@ -2,6 +2,7 @@
 
 import argparse
 import fcntl
+import hashlib
 import json
 import re
 import socket
@@ -625,10 +626,23 @@ class Durable(Pilot):
                 self.release(role, handle, origin=origin, url=url)
 
 
+def check_installed_boys_policy(deployed_digest):
+    require(
+        getattr(capacity, "POINT_GROWTH_SCOPE", None) == "boys-native-v1",
+        "Install the Boys-only growth policy before shared-lane imports",
+    )
+    expected = hashlib.sha256(Path(capacity.__file__).read_bytes()).hexdigest()
+    require(
+        deployed_digest == expected,
+        "The active node-1 Boys operator must use the same approved capacity helper",
+    )
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("inspect", "prove", "release-scratch"))
     p.add_argument("claim", choices=sorted(CLAIMS))
+    p.add_argument("--deployed-boys-sha256", default="")
     args = p.parse_args()
     require(socket.gethostname().split(".")[0] == "node-0", "Use approved node-0 entry point")
     api = Api()
@@ -638,6 +652,8 @@ def main():
         space(api, CLAIMS[args.claim], write=True)
         print(json.dumps(record))
         return
+    if args.action == "prove":
+        check_installed_boys_policy(args.deployed_boys_sha256)
     op = Durable(api, args.claim)
     with Path("/run/lock/soyspray-durable-small-home.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
