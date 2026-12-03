@@ -39,6 +39,7 @@
         - {src: boys/payload.py, dest: payload.py}
         - {src: boys/archive.py, dest: archive.py}
         - {src: boys/steady.py, dest: steady.py}
+        - {src: boys/window.py, dest: window.py}
         - {src: boys/capacity.py, dest: capacity.py}
     - name: Install the maintained application verifier from the selected Git revision
       ansible.builtin.copy:
