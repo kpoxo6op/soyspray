@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ETC = Path("/etc/soyspray-seagate")
@@ -474,7 +475,7 @@ def finish_staging(staging):
     staging.rename(IMAGE)
 
 
-def storage(initialize=False):
+def storage(initialize=False, *, service_account="soyspray-receiver"):
     select_media()
     marker = derive(seed(), "owner").hex().encode()
     if OWNED.exists():
@@ -537,7 +538,7 @@ def storage(initialize=False):
         need(not DATA.is_symlink() and not any(DATA.iterdir()), "Shadowed data directory")
         run("mount", "-o", "nodev,nosuid,noexec", DM, DATA)
     need(DATA.stat().st_dev == DM.stat().st_rdev, "Data mount mismatch")
-    account = pwd.getpwnam("soyspray-receiver")
+    account = pwd.getpwnam(service_account)
     store = DATA / "store"
     store.mkdir(mode=0o700, exist_ok=True)
     fd = os.open(store, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -551,33 +552,71 @@ def storage(initialize=False):
     match_or_write(ETC / "image-ready", expected_uuid().encode())
 
 
-def check_client(private=False):
+def verify_s3_response(raw, expected):
+    body, status = raw.rsplit(b"\n", 1)
+    # A rejected signature also returns 403. It must never count as an IAM denial.
+    code = None
+    if status != b"200":
+        try:
+            code = ET.fromstring(body).findtext("Code")
+        except ET.ParseError:
+            pass
+    allowed = {
+        "AccessDenied",
+        "SignatureDoesNotMatch",
+        "InvalidAccessKeyId",
+        "NoSuchBucket",
+        "NoSuchKey",
+    }
+    display = code if code in allowed else "other"
+    need(
+        status == expected.encode() and (expected != "403" or code == "AccessDenied"),
+        f"S3 expected {expected}, received {status.decode(errors='replace')} ({display})",
+    )
+
+
+def check_client(private=False, only_get=False):
     writer = json.loads(CLIENT.read_text())
     reader_key = client_config(seed(), writer["ca_cert"], readonly=True)
-    bucket = f"https://{IP}:9443/{BUCKET}"
-    inside = bucket + "?list-type=2&prefix=immich%2F"
+    # curl 7.81 signs only the hostname in SigV4. Use the default HTTPS authority for the probe,
+    # then connect the socket to the real 9443 port. TLS still validates the endpoint IP.
+    bucket = f"https://{IP}/{BUCKET}"
+    inside = bucket + "?list-type=2&max-keys=1&prefix=immich%2F"
     checks = [
         (writer, "GET", inside, "200"),
         (reader_key, "GET", inside, "200"),
-        (writer, "GET", bucket + "?list-type=2&prefix=outside%2F", "403"),
-        (writer, "GET", bucket + "?list-type=2", "403"),
+        (writer, "GET", bucket + "?list-type=2&max-keys=1&prefix=outside%2F", "403"),
+        (writer, "GET", bucket + "?list-type=2&max-keys=1", "403"),
         (writer, "GET", bucket + "/outside-bounds", "403"),
-        (reader_key, "PUT", bucket + "/immich/.pilot-boundary-" + secrets.token_hex(12), "403"),
         (None, "GET", inside, "403"),
     ]
-    connect = ["--connect-to", f"{IP}:9443:127.0.0.1:9443"] if private else []
+    if not only_get:
+        checks.append(
+            (reader_key, "PUT", bucket + "/immich/.pilot-boundary-" + secrets.token_hex(12), "403")
+        )
+    connect = f"{IP}:443:{'127.0.0.1' if private else IP}:9443"
     for auth, method, url, expected in checks:
         signing, config = [], b""
         if auth:
-            signing = ["--aws-sigv4", "aws:amz:us-east-1:s3", "--config", "-"]
+            signing = [
+                "--aws-sigv4",
+                "aws:amz:us-east-1:s3",
+                "--config",
+                "-",
+                "-H",
+                "x-amz-content-sha256:" + hashlib.sha256(b"").hexdigest(),
+            ]
             config = f'user = "{auth["access_key"]}:{auth["secret_key"]}"\n'.encode()
-        received = run(
+        response = run(
             "curl",
-            *connect,
+            "--connect-to",
+            connect,
             "--silent",
             "--show-error",
             "--max-time",
             "8",
+            "--max-filesize",
+            "65536",
             "--noproxy",
             "*",
             "--cacert",
@@ -585,14 +624,12 @@ def check_client(private=False):
             *signing,
             "-X",
             method,
-            "-o",
-            "/dev/null",
             "-w",
-            "%{http_code}",
+            "\n%{http_code}",
             url,
             input=config,
-        ).decode()
-        need(received == expected, f"{method} {url}: expected {expected}, received {received}")
+        )
+        verify_s3_response(response, expected)
 
 
 def await_private():

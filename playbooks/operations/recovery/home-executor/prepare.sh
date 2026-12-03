@@ -27,6 +27,14 @@ if ! command -v make >/dev/null; then
     dpkg-deb --extract ./make_4.3-4.1build1_amd64.deb make-package
     install -m 0700 make-package/usr/bin/make bin/make
 fi
+if ! test -x bin/restic; then
+    archive=restic_0.18.1_linux_amd64.bz2
+    curl --fail --silent --show-error --retry 2 -o "$archive" "https://github.com/restic/restic/releases/download/v0.18.1/$archive"
+    echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  $archive" | sha256sum --check --status
+    bzip2 -dc "$archive" > bin/restic.new
+    chmod 0700 bin/restic.new
+    mv bin/restic.new bin/restic
+fi
 uv python install 3.13.9
 if ! test -x runtime/bin/python; then
     uv venv --python 3.13.9 runtime

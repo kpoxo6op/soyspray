@@ -247,12 +247,35 @@
     - name: Initialize only the bounded pilot file after off-node verification
       ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py initialize
       changed_when: false
+    - name: Detect a stale running pilot unit or projected credentials without exposing their contents
+      ansible.builtin.shell: |
+        set -eu
+        unit=soyspray-seagate-s3.service
+        if ! systemctl is-active --quiet "$unit"; then exit 0; fi
+        if [ "$(systemctl show -p NeedDaemonReload --value "$unit")" = yes ]; then exit 10; fi
+        pid=$(systemctl show -p MainPID --value "$unit")
+        test "$pid" -gt 1
+        for source in s3.json tls/server.pem tls/server.key; do
+          projected="/proc/$pid/root/run/credentials/$unit/${source##*/}"
+          test -f "$projected"
+          cmp -s "/etc/soyspray-seagate/$source" "$projected" || exit 10
+        done
+      args: {executable: /bin/bash}
+      register: seagate_backend_status
+      changed_when: false
+      failed_when: seagate_backend_status.rc not in [0, 10]
+    - name: Close pilot ingress while reconciling a changed backend
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [soyspray-seagate-proxy.socket, soyspray-seagate-proxy.service]
+      when: seagate_backend_status.rc == 10
     - name: Start internal backend without exposing its control plane
       ansible.builtin.systemd_service:
         name: soyspray-seagate-s3.service
         daemon_reload: true
         enabled: true
-        state: started
+        state: "{{ 'restarted' if seagate_backend_status.rc == 10 else 'started' }}"
     - name: Prove TLS and scoped credentials inside private network before exposure
       ansible.builtin.shell: |
         set -eu

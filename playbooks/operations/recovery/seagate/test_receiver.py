@@ -103,6 +103,13 @@ class PilotTest(unittest.TestCase):
                 receiver.finish_staging(Path(".building"))
             inspect.assert_not_called()
 
+    def test_signature_failure_is_not_permission_evidence(self):
+        receiver.verify_s3_response(b"<ListBucketResult/>\n200", "200")
+        receiver.verify_s3_response(b"<Error><Code>AccessDenied</Code></Error>\n403", "403")
+        for raw in [b"<Error><Code>SignatureDoesNotMatch</Code></Error>\n403", b"\n403", b"\n200"]:
+            with self.assertRaises(RuntimeError):
+                receiver.verify_s3_response(raw, "403")
+
     def test_changed_device_or_transport_rejected_before_writing(self):
         with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
             identity = Path(tmp) / "id"

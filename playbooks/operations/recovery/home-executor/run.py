@@ -8,6 +8,7 @@ import secrets
 import socket
 import ssl
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,7 +34,9 @@ def local_private_file(path):
 def main(revision, snapshot):
     if socket.gethostname().split(".")[0] != "node-1" or os.geteuid() != 0:
         raise ValueError("Use the dedicated node-1 executor.")
-    if not re.fullmatch("[a-f0-9]{40}", revision) or not re.fullmatch("[a-f0-9]{64}", snapshot):
+    if not re.fullmatch("[a-f0-9]{40}", revision) or (
+        snapshot != "latest" and not re.fullmatch("[a-f0-9]{64}", snapshot)
+    ):
         raise ValueError("Expected a delivered Git revision and the full candidate snapshot ID.")
     os.umask(0o077)
     checkout = BASE / "releases" / revision
@@ -75,6 +78,46 @@ def main(revision, snapshot):
             raise ValueError("The dedicated executor inventory differs.")
     else:
         exclusive_file(inventory, contents)
+    if snapshot == "latest":
+        ca_file = Path("/etc/soyspray-seagate-escrow/ca.pem")
+        if local_private_file(ca_file).decode() != certificate:
+            raise ValueError("Reader certificate differs from the escrowed CA.")
+        reader_environment = {
+            **os.environ,
+            **vault_data["immich_home_restic_credentials"],
+            "RESTIC_CACERT": str(ca_file),
+            "AWS_EC2_METADATA_DISABLED": "true",
+        }
+        result = subprocess.run(
+            [
+                str(BASE / "bin/restic"),
+                "--no-lock",
+                "--no-cache",
+                "snapshots",
+                "--json",
+                "--latest",
+                "1",
+                "--host",
+                "immich",
+                "--tag",
+                "restore-candidate",
+            ],
+            env=reader_environment,
+            capture_output=True,
+            check=False,
+            timeout=90,
+        )
+        if result.returncode:
+            raise ValueError("Unable to read the home snapshot catalog with the isolated reader.")
+        candidates = json.loads(result.stdout)
+        if (
+            len(candidates) != 1
+            or candidates[0].get("hostname") != "immich"
+            or "restore-candidate" not in candidates[0].get("tags", [])
+            or not re.fullmatch("[a-f0-9]{64}", candidates[0].get("id", ""))
+        ):
+            raise ValueError("Expected one completed paired home candidate.")
+        snapshot = candidates[0]["id"]
     os.chdir(checkout)
     os.environ.update(
         HOME=str(home),
