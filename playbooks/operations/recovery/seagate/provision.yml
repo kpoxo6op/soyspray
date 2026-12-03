@@ -232,6 +232,18 @@
         - soyspray-seagate-verify.service
         - soyspray-seagate-proxy.service
         - soyspray-seagate-proxy.socket
+    - name: Verify installed units on the target systemd before touching the pilot image
+      ansible.builtin.command:
+        argv:
+          - systemd-analyze
+          - --man=no
+          - verify
+          - /etc/systemd/system/soyspray-seagate-storage.service
+          - /etc/systemd/system/soyspray-seagate-s3.service
+          - /etc/systemd/system/soyspray-seagate-verify.service
+          - /etc/systemd/system/soyspray-seagate-proxy.socket
+          - /etc/systemd/system/soyspray-seagate-proxy.service
+      changed_when: false
     - name: Initialize only the bounded pilot file after off-node verification
       ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py initialize
       changed_when: false

@@ -327,10 +327,42 @@ def expected_uuid():
     return str(uuid.UUID(bytes=derive(seed(), "luks-uuid")[:16], version=4))
 
 
+def number(device):
+    return f"{os.major(device)}:{os.minor(device)}"
+
+
 def device_matches(image):
-    underlying = run("lsblk", "-ndo", "PKNAME", DM).decode().strip()
-    attached = {line.split(":", 1)[0] for line in run("losetup", "-j", image).decode().splitlines()}
-    need("/dev/" + underlying in attached, "Device mapper points at another file")
+    mapper = DM.stat()
+    need(stat.S_ISBLK(mapper.st_mode), "Mapper is not a block device")
+    sysdev = Path("/sys/dev/block") / number(mapper.st_rdev)
+    crypto_id = "CRYPT-LUKS2-" + expected_uuid().replace("-", "") + "-" + MAP
+    need((sysdev / "dm/uuid").read_text().strip() == crypto_id, "Different crypt target")
+    slaves = list((sysdev / "slaves").iterdir())
+    need(len(slaves) == 1, "Ambiguous kernel backing chain")
+    entries = json.loads(
+        run(
+            "losetup",
+            "--list",
+            "--json",
+            "--output",
+            "NAME,BACK-INO,BACK-MAJ:MIN,OFFSET,SIZELIMIT",
+            "--associated",
+            image,
+        )
+    )
+    devices = entries["loopdevices"]
+    need(len(devices) == 1, "Expected exactly one loop device for the pilot image")
+    loop = devices[0]
+    file = image.stat()
+    expected_dev = (slaves[0] / "dev").read_text().strip()
+    need(
+        number(Path(loop["name"]).stat().st_rdev) == expected_dev
+        and str(loop["back-maj:min"]).strip() == number(file.st_dev)
+        and int(loop["back-ino"]) == file.st_ino
+        and int(loop["offset"]) == 0
+        and int(loop["sizelimit"]) == 0,
+        "Kernel mapping does not refer to the exact complete pilot file",
+    )
 
 
 def open_volume(image):
@@ -351,6 +383,95 @@ def open_volume(image):
             input=derive(seed(), "disk-key"),
         )
     device_matches(image)
+
+
+def check_image_file(path):
+    info = path.lstat()
+    need(
+        stat.S_ISREG(info.st_mode)
+        and info.st_uid == 0
+        and stat.S_IMODE(info.st_mode) == 0o600
+        and info.st_nlink == 1
+        and info.st_size == SIZE
+        and info.st_dev == Path(".").stat().st_dev,
+        "Unexpected pilot image type, permissions, filesystem, link count or size",
+    )
+
+
+def expected_ext4_uuid():
+    return str(uuid.UUID(bytes=derive(seed(), "ext4-uuid")[:16], version=4))
+
+
+def staged_fs_action(signatures, blkid_rc, identified, fs_uuid):
+    if not signatures and blkid_rc == 2 and not identified:
+        return "create"
+    if (
+        len(signatures) == 1
+        and blkid_rc == 0
+        and signatures[0] == {"type": "ext4", "label": "soyspray-pilot", "uuid": fs_uuid}
+        and identified.get("TYPE") == "ext4"
+        and identified.get("UUID") == fs_uuid
+        and identified.get("LABEL") == "soyspray-pilot"
+        and "PTTYPE" not in identified
+    ):
+        return "reuse"
+    raise RuntimeError("Unrecognized or ambiguous staged filesystem; preserving the image")
+
+
+def inspect_staged_fs():
+    signatures = json.loads(run("wipefs", "--no-act", "--json", "--output", "TYPE,LABEL,UUID", DM))[
+        "signatures"
+    ]
+    probe = subprocess.run(
+        ["blkid", "-p", "-o", "export", str(DM)], stdout=subprocess.PIPE, check=False
+    )
+    fields = dict(line.split("=", 1) for line in probe.stdout.decode().splitlines())
+    return staged_fs_action(signatures, probe.returncode, fields, expected_ext4_uuid())
+
+
+def finish_staging(staging):
+    check_image_file(staging)
+    # A retained .building never takes the LUKS-format path. Authenticate the retained header,
+    # including when a previous attempt left the correct mapper already open.
+    need(
+        run("cryptsetup", "luksUUID", staging).decode().strip() == expected_uuid(),
+        "Different staged LUKS UUID",
+    )
+    run(
+        "cryptsetup",
+        "open",
+        "--type",
+        "luks",
+        "--test-passphrase",
+        "--key-file",
+        "-",
+        staging,
+        input=derive(seed(), "disk-key"),
+    )
+    open_volume(staging)
+    need(
+        run("dmsetup", "info", "-c", "--noheadings", "-o", "open", MAP).strip() == b"0",
+        "Pilot mapper has an active opener or mount",
+    )
+    if inspect_staged_fs() == "create":
+        run(
+            "mkfs.ext4",
+            "-q",
+            "-E",
+            "nodiscard",
+            "-m",
+            "1",
+            "-U",
+            expected_ext4_uuid(),
+            "-L",
+            "soyspray-pilot",
+            DM,
+        )
+        need(inspect_staged_fs() == "reuse", "New pilot filesystem identity verification failed")
+    run("cryptsetup", "close", MAP)
+    # Rename publishes the same prepared inode, without replacing or deleting its contents.
+    need(not os.path.lexists(IMAGE), "Final pilot image already exists")
+    staging.rename(IMAGE)
 
 
 def storage(initialize=False):
@@ -377,49 +498,33 @@ def storage(initialize=False):
             initialize and not (ETC / "image-ready").exists(),
             "Pilot image missing; recovery required",
         )
-        need(not DM.exists(), "Conflicting mapper; inspect interrupted pilot")
-        need(
-            not Path(".building").exists(), "Interrupted image creation; inspect before proceeding"
-        )
-        usage = os.statvfs(".")
-        reserve = (usage.f_blocks * usage.f_frsize * RESERVE_PERCENT + 99) // 100
-        need(
-            usage.f_bavail * usage.f_frsize >= SIZE + reserve,
-            "Insufficient 20% free reserve on Seagate",
-        )
         staging = Path(".building")
-        with staging.open("xb") as new:
-            os.posix_fallocate(new.fileno(), 0, SIZE)
-            os.fsync(new.fileno())
-        run(
-            "cryptsetup",
-            "luksFormat",
-            "--type",
-            "luks2",
-            "--batch-mode",
-            "--uuid",
-            expected_uuid(),
-            "--key-file",
-            "-",
-            staging,
-            input=derive(seed(), "disk-key"),
-        )
-        open_volume(staging)
-        try:
-            run("mkfs.ext4", "-q", "-E", "nodiscard", "-m", "1", "-L", "soyspray-pilot", DM)
-        finally:
-            run("cryptsetup", "close", MAP)
-        os.link(staging, IMAGE)
-        staging.unlink()
-    s = IMAGE.lstat()
-    need(
-        stat.S_ISREG(s.st_mode)
-        and s.st_uid == 0
-        and not (s.st_mode & 0o077)
-        and s.st_nlink == 1
-        and s.st_size == SIZE,
-        "Unexpected image type, owner, links or size",
-    )
+        if not os.path.lexists(staging):
+            need(not DM.exists(), "Conflicting mapper; inspect before allocating")
+            usage = os.statvfs(".")
+            reserve = (usage.f_blocks * usage.f_frsize * RESERVE_PERCENT + 99) // 100
+            need(
+                usage.f_bavail * usage.f_frsize >= SIZE + reserve,
+                "Insufficient 20% free reserve on Seagate",
+            )
+            with staging.open("xb") as new:
+                os.posix_fallocate(new.fileno(), 0, SIZE)
+                os.fsync(new.fileno())
+            run(
+                "cryptsetup",
+                "luksFormat",
+                "--type",
+                "luks2",
+                "--batch-mode",
+                "--uuid",
+                expected_uuid(),
+                "--key-file",
+                "-",
+                staging,
+                input=derive(seed(), "disk-key"),
+            )
+        finish_staging(staging)
+    check_image_file(IMAGE)
     open_volume(IMAGE)
     DATA.parent.mkdir(mode=0o755, exist_ok=True)
     need(
