@@ -480,7 +480,9 @@ def status(api):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["qualify", "enable", "pause", "cycle", "status"])
+    parser.add_argument(
+        "action", choices=["qualify", "diagnose", "enable", "pause", "cycle", "status"]
+    )
     parser.add_argument("--deployed-boys-sha256", default="")
     args = parser.parse_args()
     require(socket.gethostname().split(".")[0] == "node-0", "Use node-0 operator")
@@ -499,7 +501,11 @@ def main():
             print(json.dumps(cycle(api, base)))
         else:
             check_installed_boys_policy(args.deployed_boys_sha256)
-            if args.action == "enable":
+            if args.action == "diagnose":
+                from mqtt_diagnose import diagnose
+
+                print(json.dumps(diagnose(base)))
+            elif args.action == "enable":
                 enrollment(api, base)
             else:
                 print(json.dumps(qualify(api)))
