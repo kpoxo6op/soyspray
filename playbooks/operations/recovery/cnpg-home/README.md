@@ -40,6 +40,25 @@ Before a production change, perform an isolated restore after a real timeline ch
 
 [CNPG 1.27 replica, backup and TLS behavior](https://cloudnative-pg.io/docs/1.27/replica_cluster/). [Replica archive mode in the installed controller](https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.27.0/pkg/postgres/configuration.go#L723-L733). [Barman Cloud v0.15.0 selects its archive from the Cluster](https://github.com/cloudnative-pg/plugin-barman-cloud/blob/v0.15.0/internal/cnpgi/instance/backup.go). [CNPG recovery targets](https://cloudnative-pg.io/docs/1.27/recovery/).
 
+## Missing first WAL on a streaming standby
+
+A streaming clone can complete a native base before archiving the first WAL segment required to restore it. The pilot checks every local gzip key from the catalog's begin WAL through the selected post-base target, for up to 64 contiguous 16 MiB segments on the same timeline. It can bootstrap exactly one missing first segment. Any interior gap blocks the drill. A completed isolated PostgreSQL replay and application check are still required to earn a recovery receipt.
+
+After checking whether an interrupted job already completed, inspect the matching retained base from the checkout. Use the normal inventory, SSH user and privilege flags above.
+
+```bash
+ansible-playbook -i inventory/soycluster/hosts.yml --user ubuntu --become \
+  playbooks/operations/recovery/cnpg-home/pilot.yml --check \
+  -e cnpg_database=authentik -e cnpg_run=decauthb -e cnpg_action=repair-first-wal \
+  -e cnpg_base=20261203T023155 -e cnpg_wal=0000001C00000076000000AB
+```
+
+For Immich the matching values are `immich`, `decimma`, `20261203T021620` and `000000070000001A0000001B`. Check mode reads the live source, object metadata and the bounded native encoding. The source stays online. The original read-only restore job may still exist. A real repair uses the same arguments without `--check`. The controller only receives aggregate diagnostics.
+
+The source must still have the exact closed segment on the same primary timeline. PostgreSQL validates every record from the first long header through the terminal SWITCH, and the program checks the binary header and whole-file SHA-256 against the native Barman gzip. The writer uses a single local TLS PUT with `If-None-Match: *`. A separate reader decompresses the stored object and validates that hash before recording the result under `/var/lib/soyspray-cnpg-home` on node-0. An already-present object must pass the same readback. WAL stays in the database pod and node-0 memory. The code requires the reviewed Barman sidecar image, 16 MiB geometry, a dedicated capped encrypted lane and free space. Recycled WAL, other segment layouts and changed timelines require a fresh pilot/archive or separate investigation.
+
+After repair, check whether the earlier owned restore succeeded and whether its driver wrote a proof receipt. For a new drill on the same archive, use `cnpg_action=prove-existing` with the same database, run and base. First verify prior runner termination, collect its outcome and clean up only owned scratch resources if present. The drill namespace must be empty. The continuous worker admits a catalog only after checking the required first-to-last segment range for each new, source-owned completed base. Its inaugural base alone can bootstrap a missing first segment. A failed verification leaves a local service failure for the next guard tick to recheck. Historical drills recheck the selected base at restore time.
+
 ## Finish a restore from an existing pilot base
 
 If a named local base completed but its scratch restore was interrupted, use the same source and original run ID with `-e cnpg_action=prove-existing -e cnpg_base=<YYYYMMDDTHHMMSS>`. Start with `--check`. That entrypoint uses the dedicated immutable local read identity, verifies the named base's Barman status, source PostgreSQL system identifier, timeline and end LSN, checks the local archived WAL object, and selects a complete post-base record. It reports the proposed target without starting a cluster. The selector looks in at most three adjacent gzip-compressed WAL segments starting with the base end. It requires matching recent source WAL still accessible for bounded decoding. A missing segment, a recycled WAL file or an invalid catalog fails the check.

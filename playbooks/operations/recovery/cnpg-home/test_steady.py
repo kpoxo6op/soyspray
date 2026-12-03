@@ -46,6 +46,24 @@ class ContinuousArchiveSafety(unittest.TestCase):
         for call in patch_api.call_args_list:
             self.assertEqual(json.loads(call.args[-1])[0]["path"], "/metadata/resourceVersion")
 
+    def test_only_inaugural_base_can_bootstrap_and_failure_is_not_recorded(self):
+        bases = [
+            {"backupId": "20261203T000000", "beginWal": "a", "endWal": "b"},
+            {"backupId": "20261204T000000", "beginWal": "b", "endWal": "c"},
+        ]
+        state = {}
+        with (
+            patch.object(self.worker, "completed_bases", return_value=bases),
+            patch.object(
+                self.worker, "base_coverage", side_effect=[("a", "b"), RuntimeError("missing")]
+            ) as verify,
+            patch("steady.write_state"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "missing"):
+                self.worker.check_base_wal(state, {})
+            self.assertEqual([x.kwargs["repair"] for x in verify.call_args_list], [True, False])
+            self.assertEqual(state["covered_bases"], {bases[0]["backupId"]: ["a", "b"]})
+
     def test_foreign_standby_cannot_be_hibernated(self):
         wrong = {
             "metadata": {"labels": self.worker.labels, "uid": "foreign"},

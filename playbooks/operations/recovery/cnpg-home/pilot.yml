@@ -5,15 +5,16 @@
   become: true
   vars:
     selected_action: "{{ cnpg_action | default('inspect') }}"
-    check_action: "{{ 'inspect-existing' if selected_action == 'prove-existing' else 'inspect' }}"
+    check_action: "{{ {'prove-existing':'inspect-existing', 'repair-first-wal':'inspect-first-wal'}.get(selected_action, 'inspect') }}"
   tasks:
     - name: Validate the source and explicit operation
       ansible.builtin.assert:
         that:
           - cnpg_database | default('') in ['authentik', 'immich']
-          - cnpg_action | default('inspect') in ['inspect', 'prove', 'prove-existing', 'cleanup']
+          - cnpg_action | default('inspect') in ['inspect', 'prove', 'prove-existing', 'repair-first-wal', 'cleanup']
           - cnpg_run | default('pilot') is match('^[a-z][a-z0-9]{0,11}$')
-          - cnpg_action | default('inspect') != 'prove-existing' or cnpg_base | default('') is match('^[0-9]{8}T[0-9]{6}$')
+          - cnpg_action | default('inspect') not in ['prove-existing', 'repair-first-wal'] or cnpg_base | default('') is match('^[0-9]{8}T[0-9]{6}$')
+          - cnpg_action | default('inspect') != 'repair-first-wal' or cnpg_wal | default('') is match('^[0-9A-F]{24}$')
           - inventory_hostname == 'node-0'
     - name: Inspect source or run a bounded native recovery proof on the node
       ansible.builtin.script:
@@ -22,7 +23,8 @@
           {{ check_action if ansible_check_mode else selected_action }}
           {{ cnpg_run | default('pilot') }}
           {{ cnpg_verified_budget_gib | default(24) | int }}
-          {{ cnpg_base if cnpg_action | default('inspect') == 'prove-existing' else '' }}
+          {{ cnpg_base if cnpg_action | default('inspect') in ['prove-existing', 'repair-first-wal'] else '' }}
+          {{ cnpg_wal if cnpg_action | default('inspect') == 'repair-first-wal' else '' }}
         executable: /usr/bin/python3
       register: proof
       check_mode: false

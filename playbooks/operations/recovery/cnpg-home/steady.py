@@ -406,6 +406,11 @@ class Steady(Pilot):
             )
         catalog = store.get("status", {})
         window = catalog.get("serverRecoveryWindow", {}).get(self.server, {})
+        state.pop("catalog", None)
+        write_state(self.path, state)
+        # The plugin reports DONE when the first segment can still be missing.
+        # Publish a catalog only after checking the native first/last WAL range.
+        self.check_base_wal(state, window)
         state["catalog"] = window
         write_state(self.path, state)
         require(lag < 300, f"{self.db}: observed source WAL remained unarchived {lag}s")
@@ -424,6 +429,52 @@ class Steady(Pilot):
         print(
             f"{self.db} free_bytes={free} observed_unarchived_s={lag} tail={evidence} catalog={json.dumps(window)}"
         )
+
+    def completed_bases(self, state):
+        backups = json.loads(
+            kube(
+                "get",
+                "backups.postgresql.cnpg.io",
+                "-n",
+                self.ns,
+                "-l",
+                f"cnpg.io/scheduled-backup={self.daily}",
+                "-o",
+                "json",
+            )
+        )["items"]
+        return sorted(
+            (
+                b["status"]
+                for b in backups
+                if b.get("status", {}).get("phase") == "completed"
+                and b.get("spec", {}).get("cluster", {}).get("name") == self.replica
+                and b["status"].get("pluginMetadata", {}).get("clusterUID") == state["cluster_uid"]
+            ),
+            key=lambda b: b["stoppedAt"],
+        )
+
+    def check_base_wal(self, state, window):
+        completed = self.completed_bases(state)
+        require(
+            completed or not window.get("lastSuccessfulBackupTime"),
+            "Local catalog advertises a base without an owned completed Backup",
+        )
+        covered = state.setdefault("covered_bases", {})
+        for index, base in enumerate(completed):
+            base_id = base["backupId"]
+            require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Malformed home base ID")
+            if base_id in covered:
+                continue
+            inaugural = index == 0 and not covered
+            first, last = self.base_coverage(base_id, repair=inaugural)
+            require(
+                (first, last) == (base["beginWal"], base["endWal"]),
+                "Home manifest/Backup WAL range mismatch",
+            )
+            covered[base_id] = [first, last]
+            write_state(self.path, state)
+        return covered
 
     def drill_archive(self):
         from datetime import datetime, timezone
@@ -454,27 +505,7 @@ class Steady(Pilot):
             )
         obj = get(CLUSTER, self.ns, self.replica)
         require(obj["metadata"]["uid"] == state["cluster_uid"], "Local archive source changed")
-        backups = json.loads(
-            kube(
-                "get",
-                "backups.postgresql.cnpg.io",
-                "-n",
-                self.ns,
-                "-l",
-                f"cnpg.io/scheduled-backup={self.daily}",
-                "-o",
-                "json",
-            )
-        )["items"]
-        completed = sorted(
-            (
-                b["status"]
-                for b in backups
-                if b.get("status", {}).get("phase") == "completed"
-                and b["status"].get("pluginMetadata", {}).get("clusterUID") == state["cluster_uid"]
-            ),
-            key=lambda b: b["stoppedAt"],
-        )
+        completed = self.completed_bases(state)
         require(
             len(completed) >= 2, "Two completed home bases are required for an historical drill"
         )
@@ -490,6 +521,7 @@ class Steady(Pilot):
         ]
         index = eligible[-1] if eligible else 1
         base, later = completed[index - 1], completed[index]
+        self.base_coverage(base["backupId"])
         target = later["beginLSN"]
         require(
             re.fullmatch("[0-9A-F]+/[0-9A-F]+", target)

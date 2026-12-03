@@ -1,8 +1,21 @@
+import gzip
+import hashlib
+import os
+import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pilot import Pilot, denied, local_region, metadata_tail, receiver_preflight, sealed_target
+from pilot import (
+    Pilot,
+    denied,
+    local_region,
+    metadata_tail,
+    receiver_preflight,
+    sealed_target,
+    signed_request,
+    validate_segment,
+)
 
 
 class PilotSafety(unittest.TestCase):
@@ -44,6 +57,62 @@ class PilotSafety(unittest.TestCase):
             self.assertIsNone(
                 sealed_target("ns", "pod", "0/60", "000000070000000000000000", 7, 2**24)
             )
+
+    def test_conditional_put_keeps_wal_in_ram_and_credentials_off_command_line(self):
+        def run(args, *, input, capture_output, pass_fds, timeout):
+            self.assertIn("If-None-Match: *", args)
+            self.assertNotIn("scoped-password", " ".join(args))
+            self.assertIn(b"scoped-password", input)
+            self.assertEqual(os.read(pass_fds[0], 6), b"sample")
+            return SimpleNamespace(returncode=0, stdout=b"\n412")
+
+        with patch("pilot.subprocess.run", side_effect=run):
+            self.assertEqual(
+                signed_request(
+                    ("user", "scoped-password", "us-east-1"),
+                    "/ca",
+                    self.pilot.endpoint,
+                    "bucket/path",
+                    payload=b"sample",
+                ),
+                ("", "412"),
+            )
+
+    def test_wal_validation_matches_postgres_origin_and_all_raw_bytes(self):
+        size = 16 * 1024**2
+        header = struct.pack("<HHIQI4xQII", 0xD118, 2, 7, size, 0, 1234, size, 8192)
+        raw = header + bytes(size - len(header))
+        compressed = gzip.compress(raw)
+        sha = hashlib.sha256(raw).hexdigest()
+        validate_segment(compressed, "1234", 7, size, size, sha)
+        with self.assertRaisesRegex(RuntimeError, "header"):
+            validate_segment(compressed, "1235", 7, size, size, sha)
+        with self.assertRaisesRegex(RuntimeError, "hash"):
+            validate_segment(compressed, "1234", 7, size, size, "0" * 64)
+
+    def test_missing_interior_wal_prevents_automatic_repair(self):
+        first, last = "000000070000000000000000", "000000070000000000000001"
+        catalog = (
+            {
+                "begin_wal": first,
+                "end_wal": last,
+                "begin_xlog": "0/28",
+                "xlog_segment_size": "16777216",
+                "end_xlog": "0/1000028",
+            },
+            "bucket/run/",
+            7,
+            2**24,
+        )
+        with (
+            patch.object(self.pilot, "archive_catalog", return_value=catalog),
+            patch.object(self.pilot, "archive_signing", return_value=([], "/ca")),
+            patch("pilot.signed_request", side_effect=[("", "200"), ("", "404")]),
+            patch("pilot.sql") as sql,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Required local WAL missing"):
+                self.pilot.base_coverage("20261203T023155", repair=True)
+            sql.assert_not_called()
 
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()

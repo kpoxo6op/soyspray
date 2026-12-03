@@ -2,13 +2,16 @@
 
 import argparse
 import base64
+import gzip
 import hashlib
+import io
 import json
 import math
 import os
 import re
 import secrets
 import stat
+import struct
 import subprocess
 import time
 from datetime import datetime, timedelta, timezone
@@ -714,25 +717,17 @@ class Pilot:
 
         lsn = wait("actual post-base WAL record in a completed local segment", target, 1800)
         completion_delay = time.monotonic() - started
+        self.base_coverage(backup["backupId"], repair=True, through_lsn=lsn)
         standby_gib = self.scratch
         clone_bytes = pgdata_bytes(self.ns, pod)
         self.scratch = scratch_size(clone_bytes)
         self.teardown(self.ns, self.replica)
         return self.restore_proof(backup, lsn, timeline, standby_gib, completion_delay)
 
-    def existing_target(self, base_id):
-        require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Explicit complete Barman base ID required")
-        namespace = get("namespace", self.drill, self.drill)
-        require(
-            namespace["metadata"].get("labels", {}).get("soyspray.vip/cnpg-home-lane") == self.db,
-            "Restore namespace is not owned by this source",
-        )
-        for resource in ("pods", "services", "networkpolicies", "rolebindings"):
-            require(
-                not kube("get", resource, "-n", self.drill, "-o", "name"),
-                "Clean drill namespace required",
-            )
-        reader, trust = [get("secret", self.drill, n) for n in ("cnpg-home-reader", "cnpg-home-ca")]
+    def archive_signing(self, role):
+        require(role in ("reader", "writer"), "Unknown archive role")
+        ns = self.drill if role == "reader" else self.ns
+        reader, trust = [get("secret", ns, n) for n in (f"cnpg-home-{role}", "cnpg-home-ca")]
         for obj in (reader, trust):
             require(
                 obj.get("immutable")
@@ -753,6 +748,11 @@ class Pilot:
             ca.read_bytes() == base64.b64decode(trust["data"]["ca.crt"], validate=True),
             "Local CA mismatch",
         )
+        return signing, str(ca)
+
+    def archive_catalog(self, base_id):
+        require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Explicit Barman base ID required")
+        signing, ca = self.archive_signing("reader")
         root = f"{self.bucket}/archive/{self.server}/"
         info, code = signed_request(
             signing, str(ca), self.endpoint, root + f"base/{base_id}/backup.info"
@@ -780,6 +780,228 @@ class Pilot:
         )
         lo, hi = wal_bounds(segment, size)
         require(lo <= end <= hi, "Base end LSN does not match its WAL segment")
+        return values, root, timeline, size
+
+    def base_coverage(
+        self, base_id, *, repair=False, expected=None, inspect_repair=False, through_lsn=None
+    ):
+        values, root, timeline, size = self.archive_catalog(base_id)
+        first, last = values["begin_wal"], values["end_wal"]
+        begin, _ = wal_bounds(first, size)
+        finish, _ = wal_bounds(last, size)
+        require(
+            first[:8] == last[:8]
+            and begin <= finish <= begin + 63 * size
+            and size == int(values["xlog_segment_size"]) == 16 * 1024**2
+            and begin <= lsn_number(values["begin_xlog"]) < begin + size,
+            "Unexpected base WAL range",
+        )
+        if through_lsn is not None:
+            target = lsn_number(through_lsn)
+            require(
+                lsn_number(values["end_xlog"]) < target < begin + 64 * size,
+                "Post-base WAL target outside bounded coverage check",
+            )
+            finish = max(finish, target // size * size)
+        signing, ca = self.archive_signing("reader")
+        missing = []
+        for pos in range(begin, finish + 1, size):
+            wal = f"{timeline:08X}{pos >> 32:08X}{(pos & 0xFFFFFFFF) // size:08X}"
+            _, status = signed_request(
+                signing, ca, self.endpoint, root + f"wals/{wal[:16]}/{wal}.gz", "--head"
+            )
+            require(status in ("200", "404"), "Cannot inspect required base WAL")
+            if status == "404":
+                missing.append(wal)
+        if expected:
+            require(expected == first, "Requested WAL is not the exact base start segment")
+        if not missing and not (expected and (repair or inspect_repair)):
+            return first, last
+        require(
+            (repair or inspect_repair) and missing in ([first], []),
+            f"Required local WAL missing for base {base_id}: {','.join(missing)}",
+        )
+        # This repair handles a single closed segment starting at the long page header;
+        # records crossing into another segment or a different timeline require separate review.
+        require(
+            lsn_number(values["begin_xlog"]) == begin + 40, "Unsupported first-segment boundary"
+        )
+        source, current, source_size = sql(
+            self.ns,
+            self.primary,
+            "postgres",
+            "SELECT system_identifier, pg_walfile_name(pg_current_wal_flush_lsn()), "
+            "pg_size_bytes(current_setting('wal_segment_size')) FROM pg_control_system() "
+            "WHERE NOT pg_is_in_recovery()",
+        ).split("|")
+        require(
+            source == self.system
+            and current[:8] == first[:8]
+            and current > first
+            and int(source_size) == size,
+            "Original primary no longer has the expected live timeline and closed segment",
+        )
+        pod = get("pod", self.ns, self.primary)
+        uid = pod["metadata"]["uid"]
+        native = [
+            c
+            for c in pod["spec"].get("initContainers", []) + pod["spec"].get("containers", [])
+            if c["name"] == "plugin-barman-cloud"
+        ]
+        require(
+            len(native) == 1
+            and native[0]["image"]
+            == "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84",
+            "Unreviewed native Barman image",
+        )
+        verify = r"""set -euo pipefail
+file="$PGDATA/pg_wal/$1"
+test -f "$file" && test ! -L "$file" && test "$(stat -c %s "$file")" = 16777216
+"$(pg_config --bindir)/pg_waldump" -p "$PGDATA/pg_wal" -t "$2" -s "$3" -e "$4" |
+awk '/^rmgr:/ {n++; d=$0;sub(/^.*desc: /,"",d);split(d,op," ");s=$0;sub(/^.*lsn: /,"",s);sub(/,.*/,"",s);if(n==1) a=s;last=op[1]} END {if(n<1 || last!="SWITCH") exit 1; print n,a}'
+sha256sum "$file" | cut -d' ' -f1"""
+        report = kube(
+            "exec",
+            "-n",
+            self.ns,
+            self.primary,
+            "-c",
+            "postgres",
+            "--",
+            "bash",
+            "-c",
+            verify,
+            "verify",
+            first,
+            str(timeline),
+            lsn_text(begin + 40),
+            lsn_text(begin + size),
+        ).split()
+        require(
+            len(report) == 3
+            and report[0].isdigit()
+            and lsn_number(report[1]) == begin + 40
+            and re.fullmatch("[a-f0-9]{64}", report[2]),
+            "Full source WAL CRC validation failed",
+        )
+        print(
+            f"Base {base_id} first WAL {first}, state {'missing' if missing else 'present'}, "
+            f"{size} bytes, {report[0]} CRC-validated records through SWITCH",
+            flush=True,
+        )
+        key = root + f"wals/{first[:16]}/{first}.gz"
+        # The official helper produces its exact Barman gzip representation/key. Replace only
+        # its network transport: no receiver credentials enter the production sidecar.
+        if missing:
+            label = f"soyspray-seagate-{self.lane}"
+            mount = f"/run/{label}/data"
+            device = subprocess.check_output(
+                ["findmnt", "-rnM", mount, "-o", "SOURCE"], text=True
+            ).strip()
+            require(device == "/dev/mapper/" + label, "Wrong encrypted WAL receiver")
+            cap = int(subprocess.check_output(["blockdev", "--getsize64", device], text=True))
+            space = os.statvfs(mount)
+            require(
+                (CAP_GIB - 1) * GIB < cap <= CAP_GIB * GIB
+                and space.f_bavail * space.f_frsize > GIB,
+                "Insufficient verified receiver capacity for WAL repair",
+            )
+            archive = """import sys
+from barman.clients.cloud_walarchive import CloudWalUploader
+wal,server,expected = sys.argv[1:]
+class Transport:
+    path = 'archive'
+    def upload_fileobj(self,fileobj,key,override_tags=None):
+        if key != expected: raise RuntimeError('native key mismatch')
+        data=fileobj.read(17*1024**2+1)
+        if len(data)>17*1024**2: raise RuntimeError('native gzip exceeds bound')
+        sys.stdout.buffer.write(data)
+CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/postgresql/data/pgdata/pg_wal/'+wal)"""
+            payload = subprocess.run(
+                KUBE
+                + [
+                    "exec",
+                    "-n",
+                    self.ns,
+                    self.primary,
+                    "-c",
+                    "plugin-barman-cloud",
+                    "--",
+                    "python3",
+                    "-B",
+                    "-c",
+                    archive,
+                    first,
+                    self.server,
+                    key.split("/", 1)[1],
+                ],
+                capture_output=True,
+                timeout=90,
+            )
+            require(payload.returncode == 0, "Native Barman bounded WAL encoder failed")
+            validate_segment(payload.stdout, self.system, timeline, begin, size, report[2])
+            require(
+                get("pod", self.ns, self.primary)["metadata"]["uid"] == uid
+                and get("clusters.postgresql.cnpg.io", self.ns, self.src)["status"][
+                    "currentPrimary"
+                ]
+                == self.primary,
+                "Primary changed during bounded read; no upload",
+            )
+            if not repair:
+                print(
+                    "Verified native Barman encoding and source identity; conditional upload pending",
+                    flush=True,
+                )
+                return first, last
+            writer, writer_ca = self.archive_signing("writer")
+            require(
+                writer[0] != signing[0] and writer_ca == ca, "Receiver identity separation failed"
+            )
+            _, status = signed_request(writer, ca, self.endpoint, key, payload=payload.stdout)
+            require(status in ("200", "201", "412"), "Conditional archive publish failed")
+        stored, status = signed_request(signing, ca, self.endpoint, key, binary=True)
+        require(status == "200", "Independent round-trip reader cannot retrieve WAL")
+        validate_segment(stored, self.system, timeline, begin, size, report[2])
+        if not repair:
+            return first, last
+        write_state(
+            Path("/var/lib/soyspray-cnpg-home") / f"{self.server}-{base_id}-wal.json",
+            {
+                "system": self.system,
+                "server": self.server,
+                "base": base_id,
+                "timeline": timeline,
+                "first": first,
+                "last": last,
+                "sha256": report[2],
+                "source_records": int(report[0]),
+                "readback_verified_at": int(time.time()),
+            },
+        )
+        print(
+            f"Verified immutable first WAL for {self.server}/{base_id} via independent reader",
+            flush=True,
+        )
+        return first, last
+
+    def existing_target(self, base_id):
+        require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Explicit complete Barman base ID required")
+        namespace = get("namespace", self.drill, self.drill)
+        require(
+            namespace["metadata"].get("labels", {}).get("soyspray.vip/cnpg-home-lane") == self.db,
+            "Restore namespace is not owned by this source",
+        )
+        for resource in ("pods", "services", "networkpolicies", "rolebindings"):
+            require(
+                not kube("get", resource, "-n", self.drill, "-o", "name"),
+                "Clean drill namespace required",
+            )
+        signing, ca = self.archive_signing("reader")
+        values, root, timeline, size = self.archive_catalog(base_id)
+        self.base_coverage(base_id)
+        segment, endpoint = values["end_wal"], values["end_xlog"]
+        lo, _ = wal_bounds(segment, size)
         for offset in range(3):
             start = lo + offset * size
             wal = f"{timeline:08X}{start >> 32:08X}{(start & 0xFFFFFFFF) // size:08X}"
@@ -997,48 +1219,87 @@ def denied(response, codes=("AccessDenied",)):
         return False
 
 
-def signed_request(signing, ca, endpoint, path, *options):
+def validate_segment(compressed, system, timeline, start, size, sha):
+    require(len(compressed) <= 17 * 1024**2, "Oversized native WAL object")
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as archive:
+        raw = archive.read(size + 1)
+    require(
+        len(raw) == size and hashlib.sha256(raw).hexdigest() == sha,
+        "Source/receiver WAL hash mismatch",
+    )
+    _, flags, tli, address, _, systemid, segsize, block = struct.unpack_from("<HHIQI4xQII", raw)
+    require(
+        flags & 2
+        and not flags & 1
+        and (tli, address, systemid, segsize, block) == (timeline, start, int(system), size, 8192),
+        "WAL long header is not the pinned system/segment",
+    )
+
+
+def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=False):
     access, password, region = signing
-    # curl 7.81 needs canonical port 443 for SigV4, then routes to the
-    # real receiver. SDKs still use the advertised endpoint unmodified.
     target = urlsplit(endpoint)
     require(
         target.scheme == "https"
         and target.hostname == "192.168.20.10"
         and target.port in (9443, 9445, 9446),
-        "Unexpected receiver endpoint",
+        "Unexpected archive endpoint",
     )
-    res = subprocess.run(
-        [
-            "curl",
-            "--silent",
-            "--max-time",
-            "10",
-            "--noproxy",
-            "*",
-            "--cacert",
-            ca,
-            "--connect-to",
-            f"{target.hostname}:443:{target.hostname}:{target.port}",
-            "--header",
-            "x-amz-content-sha256: " + hashlib.sha256(b"").hexdigest(),
-            "--max-filesize",
-            "131072",
-            "--aws-sigv4",
-            f"aws:amz:{region}:s3",
-            "--config",
-            "-",
-            "-w",
-            "\n%{http_code}",
-            *options,
-            f"https://{target.hostname}/{path}",
-        ],
-        input=f'user = "{access}:{password}"\n',
-        capture_output=True,
-        text=True,
-    )
-    require(res.returncode == 0, "Receiver TLS/S3 request failed")
-    return res.stdout.rsplit("\n", 1)
+    maximum = 17 * 1024**2 if binary else 131072
+    args = [
+        "curl",
+        "--silent",
+        "--max-time",
+        "30",
+        "--noproxy",
+        "*",
+        "--cacert",
+        ca,
+        "--connect-to",
+        f"{target.hostname}:443:{target.hostname}:{target.port}",
+        "--header",
+        "x-amz-content-sha256: " + hashlib.sha256(payload or b"").hexdigest(),
+        "--max-filesize",
+        str(maximum),
+        "--aws-sigv4",
+        f"aws:amz:{region}:s3",
+        "--config",
+        "-",
+        "-w",
+        "\n%{http_code}",
+        *options,
+    ]
+    fd = None
+    try:
+        if payload is not None:
+            require(len(payload) <= 17 * 1024**2, "Native segment exceeds bounded RAM transfer")
+            fd = os.memfd_create("cnpg-home-wal")
+            with os.fdopen(os.dup(fd), "wb") as ram:
+                ram.write(payload)
+            os.lseek(fd, 0, os.SEEK_SET)
+            args += [
+                "--request",
+                "PUT",
+                "--header",
+                "If-None-Match: *",
+                "--data-binary",
+                f"@/proc/self/fd/{fd}",
+            ]
+        res = subprocess.run(
+            [*args, f"https://{target.hostname}/{path}"],
+            input=f'user = "{access}:{password}"\n'.encode(),
+            capture_output=True,
+            pass_fds=() if fd is None else (fd,),
+            timeout=35,
+        )
+        require(
+            res.returncode == 0, "Receiver TLS/S3 request failed; inspect destination before retry"
+        )
+        data, status = res.stdout.rsplit(b"\n", 1)
+        return data if binary else data.decode(), status.decode()
+    finally:
+        if fd is not None:
+            os.close(fd)
 
 
 def receiver_preflight(pilot, budget):
@@ -1172,16 +1433,35 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("database", choices=SOURCES)
     parser.add_argument(
-        "action", choices=["inspect", "prove", "cleanup", "prove-existing", "inspect-existing"]
+        "action",
+        choices=[
+            "inspect",
+            "prove",
+            "cleanup",
+            "prove-existing",
+            "inspect-existing",
+            "repair-first-wal",
+            "inspect-first-wal",
+        ],
     )
     parser.add_argument("run")
     parser.add_argument("budget", type=int)
     parser.add_argument("base", nargs="?", default="")
+    parser.add_argument("wal", nargs="?", default="")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", args.run), "Invalid run identifier")
     pilot = Pilot(args.database, args.run)
     if args.action != "cleanup":
         before = pilot.inspect()
+        if args.action in ("repair-first-wal", "inspect-first-wal"):
+            require(re.fullmatch("[0-9A-F]{24}", args.wal), "Explicit first WAL filename required")
+            pilot.base_coverage(
+                args.base,
+                repair=args.action == "repair-first-wal",
+                inspect_repair=True,
+                expected=args.wal,
+            )
+            return
         if args.action in ("prove-existing", "inspect-existing"):
             existing = pilot.existing_target(args.base)
             pilot.scratch_node = "node-1" if room("node-1") >= pilot.scratch * GIB else "node-2"
