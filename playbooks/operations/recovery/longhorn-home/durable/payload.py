@@ -10,13 +10,18 @@ from pathlib import Path
 
 def tree(root, limit):
     digest = hashlib.sha256(b"soyspray-durable-tree-v1\x00")
+    canonical = hashlib.sha256(b"soyspray-longhorn-v110-csi-root-mtime-v1\x00")
     links = {}
     entries = files = total = 0
     rootdev = root.lstat().st_dev
 
-    def field(value):
-        digest.update(len(value).to_bytes(8, "big"))
-        digest.update(value)
+    def field(value, canonical_value=None):
+        for result, part in (
+            (digest, value),
+            (canonical, value if canonical_value is None else canonical_value),
+        ):
+            result.update(len(part).to_bytes(8, "big"))
+            result.update(part)
 
     def visit(path, relative):
         nonlocal entries, files, total
@@ -25,7 +30,11 @@ def tree(root, limit):
         if entries > 250000 or st.st_dev != rootdev:
             raise ValueError("Tree exceeds bounded scope")
         field(relative)
-        field(f"{st.st_mode}/{st.st_uid}/{st.st_gid}/{st.st_mtime_ns}".encode())
+        identity = f"{st.st_mode}/{st.st_uid}/{st.st_gid}/"
+        field(
+            (identity + str(st.st_mtime_ns)).encode(),
+            (identity + "csi-managed-root-mtime").encode() if relative == b"" else None,
+        )
         attrs = sorted(os.fsencode(a) for a in os.listxattr(path, follow_symlinks=False))
         field(str(len(attrs)).encode())
         for key in attrs:
@@ -58,6 +67,7 @@ def tree(root, limit):
     visit(root, b"")
     return {
         "sha256": digest.hexdigest(),
+        "csi-sha256": canonical.hexdigest(),
         "entries": str(entries),
         "files": str(files),
         "bytes": str(total),

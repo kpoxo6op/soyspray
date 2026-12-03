@@ -17,7 +17,8 @@ def sample(root, strict_tree):
         entries["recovery-directory"].iterdir()
     ):
         raise ValueError("Unexpected entry topology")
-    out = {"strict": strict_tree(root, 100 * 1024**2)["sha256"]}
+    both = strict_tree(root, 100 * 1024**2)
+    out = {"strict": both["sha256"], "csi-sha256": both["csi-sha256"]}
     for role, path in entries.items():
         info = path.lstat()
         attrs = hashlib.sha256()

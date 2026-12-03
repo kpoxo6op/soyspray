@@ -3,7 +3,17 @@
 import json
 from pathlib import Path
 
-from operation import HANDLES, LH, MIB, matches, reader_spec, require, wait
+from operation import (
+    CSI_PUBLISHER,
+    HANDLES,
+    LH,
+    MIB,
+    matches,
+    publisher,
+    reader_spec,
+    require,
+    wait,
+)
 
 HERE = Path(__file__).resolve().parent
 ARCHIVE_UID = "13f6903b-5b27-475f-ac19-e78f791980f8"
@@ -56,6 +66,7 @@ def inspect_tree(op, role, handle, url):
         "Invalid field evidence",
     )
     fields = json.loads(result["message"])
+    fields["csi-publisher"] = publisher(op.api, done["spec"]["nodeName"])
     op.api.remove("Pod", name, op.ns, op.labels, checked=done)
     return fields
 
@@ -94,6 +105,31 @@ def diagnose(op):
     fields = {}
     for name in ("root", "recovery-directory", "broker-database"):
         fields[name] = {k: original[name][k] == restored[name][k] for k in original[name]}
+    consistent = all(
+        equal
+        for role, values in fields.items()
+        for key, equal in values.items()
+        if (role, key) != ("root", "mtime_ns")
+    )
+    require(
+        consistent
+        and original["csi-sha256"] == restored["csi-sha256"]
+        and original["csi-publisher"] == restored["csi-publisher"] == CSI_PUBLISHER
+        and tree["entries"] == "3"
+        and tree["files"] == "1"
+        and original["broker-database"]["bytes"] == int(tree["bytes"]),
+        "Pinned CSI replay does not match the restored application and metadata",
+    )
+    expected = {
+        "source": rec["source"],
+        "point-uid": rec["point-uid"],
+        "backup-uid": ARCHIVE_UID,
+        "original-strict": tree["sha256"],
+        "csi-sha256": original["csi-sha256"],
+        "csi-publisher": CSI_PUBLISHER,
+        **{k: tree[k] for k in ("files", "entries", "bytes")},
+    }
+    op.ticket("source-csi-replay-v1", expected)
     return {
         "source_recaptured_matches_original_strict": original["strict"] == tree["sha256"],
         "restore_matches_original_strict": restored["strict"] == tree["sha256"],

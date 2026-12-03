@@ -280,6 +280,70 @@ def settled_clone(api, clone):
     raise PilotError("No continuously stable native scratch engine and singleton RW replica")
 
 
+# Only this observed manager publishes the root-file probe for which time is normalized.
+CSI_PUBLISHER = "longhornio/longhorn-manager@sha256:5b0bc1b88f0cda9b335f57a733df33e44da4138dd9a86f1d5a115e8ceed04a02"
+LEGACY_PAYLOAD = "6895643cf738600786938a30e8db137a7006cf4bec16ca52defbd1fe75a15e77"
+
+
+def publisher(api, node):
+    pods = list_resources(api, "Pod", LH, "app=longhorn-csi-plugin")
+    active = [
+        pod
+        for pod in pods
+        if pod["spec"].get("nodeName") == node
+        and not pod["metadata"].get("deletionTimestamp")
+        and any(
+            ref["kind"] == "DaemonSet"
+            and ref["name"] == "longhorn-csi-plugin"
+            and ref.get("controller")
+            for ref in pod["metadata"].get("ownerReferences", [])
+        )
+    ]
+    if len(active) != 1:
+        return ""
+    states = active[0].get("status", {}).get("containerStatuses", [])
+    return (
+        CSI_PUBLISHER
+        if any(
+            c["name"] == "longhorn-csi-plugin"
+            and c["ready"]
+            and c["imageID"].removeprefix("docker.io/") == CSI_PUBLISHER
+            for c in states
+        )
+        else ""
+    )
+
+
+def comparison(source, observed, canonical_source=None):
+    equivalent = canonical_source or source
+    require(
+        all(observed[k] == source[k] == equivalent[k] for k in ("bytes", "files", "entries")),
+        "Recovered filesystem counts differ",
+    )
+    strict = source["sha256"] == observed["sha256"]
+    csi = (
+        equivalent.get("csi-publisher") == observed.get("csi-publisher") == CSI_PUBLISHER
+        and re.fullmatch("[0-9a-f]{64}", equivalent.get("csi-sha256", "")) is not None
+        and equivalent["csi-sha256"] == observed.get("csi-sha256")
+    )
+    require(strict or csi, "Recovered filesystem digest differs")
+    return {
+        "source-sha256": source["sha256"],
+        "strict-match": str(strict).lower(),
+        "csi-root-mtime-match": str(csi).lower(),
+    }
+
+
+def legacy_reader(pod, name, size):
+    expected = reader_spec(name, size)
+    worker = pod.get("spec", {}).get("initContainers", [{}])[0]
+    command = worker.get("command", [])
+    if len(command) != 5 or hashlib.sha256(command[3].encode()).hexdigest() != LEGACY_PAYLOAD:
+        return False
+    expected["initContainers"][0]["command"][3] = command[3]
+    return matches(expected, pod["spec"])
+
+
 def reader_spec(claim, size):
     security = {
         "readOnlyRootFilesystem": True,
@@ -456,6 +520,13 @@ class Durable(Pilot):
             ),
             "Foreign pod in proof namespace",
         )
+        for current in pods:
+            if legacy_reader(current, name, self.c["mib"] * MIB):
+                self.api.remove("Pod", name + "-hash", self.ns, self.labels, checked=current)
+                deadline = time.monotonic() + 120
+                while self.api.get("Pod", name + "-hash", self.ns):
+                    require(time.monotonic() < deadline, "Legacy scratch reader still releasing")
+                    time.sleep(1)
         pod = self.object(
             "Pod", name + "-hash", self.ns, spec=reader_spec(name, self.c["mib"] * MIB)
         )
@@ -495,13 +566,28 @@ class Durable(Pilot):
         require(msg["exitCode"] == 0 and len(msg["message"]) < 512, "Missing digest")
         stats = json.loads(msg["message"])
         require(
-            set(stats) == {"sha256", "entries", "files", "bytes"}
+            set(stats) == {"sha256", "csi-sha256", "entries", "files", "bytes"}
+            and re.fullmatch("[0-9a-f]{64}", stats["csi-sha256"])
             and re.fullmatch("[0-9a-f]{64}", stats["sha256"])
             and all(re.fullmatch("[0-9]+", stats[k]) for k in ("entries", "files", "bytes"))
             and int(stats["entries"]) > 0,
             "Invalid filesystem evidence",
         )
+        stats["csi-publisher"] = publisher(self.api, p["spec"]["nodeName"])
         return stats
+
+    def compare(self, tree, observed):
+        replay = self.ticket("source-csi-replay-v1")
+        if replay:
+            rec, archive = self.ticket("source-point"), self.ticket("archive")
+            require(
+                replay["point-uid"] == rec["point-uid"]
+                and replay["backup-uid"] == archive["uid"]
+                and replay["source"] == self.c["source"]
+                and replay["original-strict"] == tree["sha256"],
+                "Different source replay",
+            )
+        return comparison(tree, observed, replay)
 
     def release(self, role, handle, origin="", url=""):
         name = self.ns + "-" + role
@@ -513,7 +599,10 @@ class Durable(Pilot):
         if pod:
             require(
                 matches(self.labels, pod["metadata"]["labels"])
-                and matches(reader_spec(name, self.c["mib"] * MIB), pod["spec"]),
+                and (
+                    matches(reader_spec(name, self.c["mib"] * MIB), pod["spec"])
+                    or legacy_reader(pod, name, self.c["mib"] * MIB)
+                ),
                 "Foreign verification pod",
             )
             self.api.remove("Pod", name + "-hash", self.ns, self.labels, checked=pod)
@@ -697,19 +786,16 @@ class Durable(Pilot):
 
             wait(self.api, "Volume", handle, LH, restored, seconds=1800)
             observed = self.digest("restore", handle)
-            require(
-                observed == {k: v for k, v in tree.items() if k != "clone"},
-                "Recovered filesystem digest differs",
-            )
+            result = self.compare(tree, observed)
             if verify_application:
                 verify_application(self, handle, archived, rec, tree)
             verified = self.ticket(
-                "restored", {**observed, "handle": handle, "backup-uid": archived["uid"]}
+                "restored", {**observed, **result, "handle": handle, "backup-uid": archived["uid"]}
             )
         require(
             verified["backup-uid"] == archived["uid"]
             and verified["handle"] != tree["clone"]
-            and all(verified[k] == v for k, v in tree.items() if k != "clone"),
+            and self.compare(tree, verified)["source-sha256"] == tree["sha256"],
             "Verification receipt mismatch",
         )
         self.release("restore", verified["handle"], url=url)
@@ -721,6 +807,8 @@ class Durable(Pilot):
             "files": int(tree["files"]),
             "bytes": int(tree["bytes"]),
             "application_verified": False,
+            "strict_match": verified["sha256"] == tree["sha256"],
+            "csi_root_mtime_match": verified.get("csi-root-mtime-match") == "true",
         }
 
     def recover_scratch(self):
