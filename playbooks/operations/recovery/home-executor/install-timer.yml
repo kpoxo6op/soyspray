@@ -44,6 +44,20 @@
         owner: root
         group: root
         mode: '0644'
+    - name: Create the native status wrapper directory
+      ansible.builtin.file:
+        path: /usr/local/lib/soyspray-home-executor
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Install the aggregate-only native restore wrapper
+      ansible.builtin.copy:
+        src: record.py
+        dest: /usr/local/lib/soyspray-home-executor/record.py
+        owner: root
+        group: root
+        mode: '0644'
     - name: Install the native restore service and timer
       ansible.builtin.copy:
         src: "{{ item }}"

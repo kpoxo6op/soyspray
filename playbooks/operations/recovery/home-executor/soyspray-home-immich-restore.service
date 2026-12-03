@@ -9,7 +9,7 @@ StartLimitBurst=2
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/soyspray-home-executor-release
-ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /var/lib/soyspray-home-executor/accepted/playbooks/operations/recovery/home-executor/record.py ${RELEASE}
+ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /usr/local/lib/soyspray-home-executor/record.py ${RELEASE}
 TimeoutStartSec=75min
 TimeoutStopSec=5min
 Restart=on-failure
