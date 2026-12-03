@@ -1,0 +1,59 @@
+---
+- name: Prove the frozen Vaultwarden volume through its local archive
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    vaultwarden_home_action: inspect
+    vaultwarden_home_run: first
+    vaultwarden_operator: /opt/soyspray-vaultwarden-home
+  tasks:
+    - name: Require a deliberate recovery action and a bounded run name
+      ansible.builtin.assert:
+        that:
+          - vaultwarden_home_action in ['inspect', 'prove', 'restore', 'cleanup']
+          - vaultwarden_home_run is match('^[a-z][a-z0-9]{0,11}$')
+          - not ansible_check_mode
+
+    - name: Create a private directory for the recovery operator
+      ansible.builtin.file:
+        path: "{{ vaultwarden_operator }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Install recovery code from the delivered checkout
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ vaultwarden_operator }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: vaultwarden/operation.py, dest: operation.py}
+        - {src: vaultwarden/payload.py, dest: payload.py}
+        - {src: pilot.py, dest: pilot.py}
+        - {src: boys/operation.py, dest: boys_operation.py}
+        - {src: boys/capacity.py, dest: capacity.py}
+
+    - name: Deliver the existing app data verifier and its assertion helper from the same revision
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' show HEAD:' ~ item.src) }}\n"
+        dest: "{{ vaultwarden_operator }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: apps/vaultwarden/check_restore.py, dest: check_restore.py}
+        - {src: scripts/restore_common.py, dest: restore_common.py}
+
+    - name: Run the source-specific native recovery operation
+      ansible.builtin.command:
+        argv: [python3, "{{ vaultwarden_operator }}/operation.py", "{{ vaultwarden_home_action }}", "{{ vaultwarden_home_run }}"]
+      changed_when: "'CHANGED ' in vaultwarden_result.stdout"
+      register: vaultwarden_result
+
+    - name: Return only aggregate evidence and native recovery object identifiers
+      ansible.builtin.debug:
+        var: vaultwarden_result.stdout_lines
