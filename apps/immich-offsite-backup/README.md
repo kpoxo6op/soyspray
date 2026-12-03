@@ -17,7 +17,7 @@ proof; only the private restore-candidate and isolated restore evidence count.
 
 ## Parallel home pilot
 
-Argo also delivers `immich/immich-paired-backup-home` suspended. Its template
+Argo runs `immich/immich-paired-backup-home` at minutes 07 and 37 UTC. Its template
 uses the production image digests and read-only library mount. PostgreSQL
 sessions default to read-only and verify the database, role and SELECT access
 before the paired dump. The Restic container uses only the home writer,
@@ -29,7 +29,7 @@ and a certificate valid for the receiver IP. On node-0 the receiver owns the
 root-only regular file `/etc/soyspray-seagate/immich-home-pilot.json` with
 string fields `access_key`, `secret_key`, `restic_password` and `ca_cert`
 (PEM). Keep the independent recovery key accessible outside the node.
-After the suspended CronJob has synced to the cluster, run from the repository:
+For a new receiver, deliver the home schedule suspended and wait for Argo before bootstrapping it:
 
 ```sh
 ansible-playbook -i inventory/soycluster/hosts.yml \
@@ -53,3 +53,5 @@ to start the independent schedule at minutes 07 and 37 UTC. Check completed
 Jobs and restore-candidate age at the home destination. To pause, promote
 `suspend: true` there. An in-flight Job may finish. Both operations preserve
 the AWS schedule and the existing copies.
+
+The first home point was verified on 2026-12-03 by closing and reopening the encrypted receiver and running the isolated application restore from an independent node. Keep the AWS schedule enabled during continuous local validation. The backup runs as a Kubernetes CronJob without a model or AI service.
