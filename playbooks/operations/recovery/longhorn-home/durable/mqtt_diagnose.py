@@ -72,6 +72,7 @@ def inspect_tree(op, role, handle, url):
 
 
 def diagnose(op):
+    op.isolate()
     rec, tree = op.ticket("source-point"), op.ticket("source-tree")
     require(
         op.claim == "mosquitto-data" and rec["point-uid"] == POINT_UID,
@@ -129,7 +130,7 @@ def diagnose(op):
         "csi-publisher": CSI_PUBLISHER,
         **{k: tree[k] for k in ("files", "entries", "bytes")},
     }
-    op.ticket("source-csi-replay-v1", expected)
+    op.ticket("source-csi-replay-v2", expected)
     return {
         "source_recaptured_matches_original_strict": original["strict"] == tree["sha256"],
         "restore_matches_original_strict": restored["strict"] == tree["sha256"],

@@ -3,12 +3,16 @@
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import stat
 import subprocess
 import time
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
+from xml.etree import ElementTree
 
 from pilot import (
     CAP_GIB,
@@ -30,6 +34,7 @@ from pilot import (
     room,
     scratch_class,
     scratch_size,
+    signed_request,
     sql,
     wal_bounds,
     wal_records,
@@ -63,6 +68,63 @@ def record_rpo_sample(state, now, lag, verified_base):
     if lag < 300 and verified_base:
         state.setdefault("rpo_observed_since", now)
     return gap
+
+
+def capacity_runway(state, now, free, floor, days, first_point):
+    # Whole-lane allocation includes all home WAL, bases, metadata and filesystem overhead.
+    # Preserve at most one retention window of completed intervals, without forecasting
+    # until there are seven consecutive fully observed 24-hour intervals.
+    usage = state.setdefault("capacity_usage", {"days": []})
+    usage.update(headroom_bytes=max(0, free - floor), floor_bytes=floor)
+    since = usage.get("interval_start")
+    last = usage.get("last_sample")
+    if since is None or last is None or not 0 <= now - last < 300:
+        usage.update(
+            interval_start=now,
+            start_free=free,
+            minimum_free=free,
+            consecutive_since=now,
+            forecast_days=None,
+            warn=False,
+        )
+    usage["last_sample"] = now
+    usage["minimum_free"] = min(usage["minimum_free"], free)
+    elapsed = now - usage["interval_start"]
+    if elapsed >= 86400:
+        consumed = usage["start_free"] - usage["minimum_free"]
+        usage["days"].append(
+            {
+                "start": usage["interval_start"],
+                "end": now,
+                "start_free": usage["start_free"],
+                "end_free": free,
+                "peak_growth": consumed,
+                "bytes_per_day": math.ceil(consumed * 86400 / elapsed),
+            }
+        )
+        usage["days"] = usage["days"][-max(7, days) :]
+        usage.update(interval_start=now, start_free=free, minimum_free=free)
+    recent = [row for row in usage["days"] if row["start"] >= usage["consecutive_since"]][-7:]
+    usage["complete_recent_days"] = len(recent)
+    usage["forecast_days"] = None
+    usage["warn"] = False
+    usage.pop("days_to_first_edge", None)
+    if len(recent) == 7:
+        rate = max(row["bytes_per_day"] for row in recent)
+        usage["worst_measured_bytes_per_day"] = rate
+        if rate and first_point:
+            first = datetime.fromisoformat(first_point.replace("Z", "+00:00")).timestamp()
+            remaining = max(0, days - (now - first) / 86400)
+            runway = usage["headroom_bytes"] / rate
+            usage.update(
+                forecast_days=round(runway, 2),
+                days_to_first_edge=round(remaining, 2),
+                warn=runway < max(7, remaining),
+            )
+    else:
+        usage.pop("worst_measured_bytes_per_day", None)
+        usage.pop("days_to_first_edge", None)
+    return usage
 
 
 class Steady(Pilot):
@@ -436,6 +498,9 @@ class Steady(Pilot):
         if covered and lag < 300:
             state.setdefault("rpo_observed_since", now)
         state["catalog"] = window
+        usage = capacity_runway(
+            state, now, free, floor, self.days, window.get("firstRecoverabilityPoint")
+        )
         write_state(self.path, state)
         require(
             gap < 300,
@@ -448,12 +513,14 @@ class Steady(Pilot):
                 now - state["started"] < 3600, "First completed home base missing after one hour"
             )
         else:
-            from datetime import datetime
-
             require(
                 now - datetime.fromisoformat(last.replace("Z", "+00:00")).timestamp() < 90000,
                 "Latest home base is more than 25 hours old",
             )
+        require(
+            not usage["warn"],
+            f"{self.db}: observed lane growth projects {usage['forecast_days']} days to capacity floor; inspect available headroom",
+        )
         print(
             f"{self.db} free_bytes={free} observed_unarchived_s={lag} tail={evidence} catalog={json.dumps(window)}"
         )
@@ -482,6 +549,31 @@ class Steady(Pilot):
             key=lambda b: b["stoppedAt"],
         )
 
+    def base_object_bytes(self, base_id):
+        read, ca = self.archive_signing("reader")
+        prefix = f"archive/{self.server}/base/{base_id}/"
+        xml, code = signed_request(
+            read,
+            ca,
+            self.endpoint,
+            self.bucket + "?list-type=2&max-keys=100&prefix=" + quote(prefix, safe=""),
+        )
+        require(code == "200", "Local base-size inventory unavailable")
+        root = ElementTree.fromstring(xml)
+        require(
+            root.tag.rsplit("}", 1)[-1] == "ListBucketResult"
+            and root.findtext("{*}IsTruncated") == "false",
+            "Incomplete bounded local base-size response",
+        )
+        rows = root.findall("{*}Contents")
+        require(
+            0 < len(rows) <= 100
+            and all((r.findtext("{*}Key") or "").startswith(prefix) for r in rows)
+            and any(r.findtext("{*}Key") == prefix + "backup.info" for r in rows),
+            "Wrong native base-size inventory",
+        )
+        return {"bytes": sum(int(r.findtext("{*}Size")) for r in rows), "objects": len(rows)}
+
     def check_base_wal(self, state, window):
         completed = self.completed_bases(state)
         require(
@@ -502,6 +594,27 @@ class Steady(Pilot):
             )
             covered[base_id] = [first, last]
             write_state(self.path, state)
+        if completed:
+            sizes = state.setdefault("base_object_sizes", {})
+            newest = completed[-1]["backupId"]
+            if newest not in sizes:
+                try:
+                    sizes[newest] = self.base_object_bytes(newest)
+                except (
+                    RuntimeError,
+                    ValueError,
+                    TypeError,
+                    ElementTree.ParseError,
+                    subprocess.SubprocessError,
+                ):
+                    sizes[newest] = {"status": "unavailable"}
+                    print(
+                        f"{self.db}: optional bounded size inventory unavailable for {newest}",
+                        flush=True,
+                    )
+                state["base_object_sizes"] = {
+                    key: sizes[key] for key in sorted(sizes)[-self.days - 1 :]
+                }
         return covered
 
     def drill_archive(self):

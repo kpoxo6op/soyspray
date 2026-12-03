@@ -577,7 +577,7 @@ class Durable(Pilot):
         return stats
 
     def compare(self, tree, observed):
-        replay = self.ticket("source-csi-replay-v1")
+        replay = self.ticket("source-csi-replay-v2")
         if replay:
             rec, archive = self.ticket("source-point"), self.ticket("archive")
             require(
