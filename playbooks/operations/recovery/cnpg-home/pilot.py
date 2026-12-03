@@ -28,6 +28,7 @@ LANES = {
 }
 CAP_GIB = 24
 CLASS = "cnpg-home-scratch-local-v1"
+RAM = "cnpg-home-bounded-tmpfs-v1"
 GIB = 1024**3
 KUBE = ["kubectl", "--kubeconfig=/etc/kubernetes/admin.conf", "--request-timeout=20s"]
 SOURCES = {
@@ -328,6 +329,7 @@ class Pilot:
         self.run = run
         self.labels = {"soyspray.vip/cnpg-home-source": database, "soyspray.vip/cnpg-home-run": run}
         self.server = self.replica
+        self.ram_token = None
         self.scratch_node = "node-2"
 
     def create(self, api, kind, ns, name, spec):
@@ -449,6 +451,120 @@ class Pilot:
         )
         return uid, spec, slots, latest
 
+    def ram_manifest(self):
+        token = self.ram_token
+        require(re.fullmatch("[0-9a-f]{32}", token or ""), "Explicit mount token required")
+        name = "cnpg-home-" + token
+        return {
+            "apiVersion": "v1",
+            "kind": "PersistentVolume",
+            "metadata": {"name": name, "labels": {**self.labels, "soyspray.vip/cnpg-ram": token}},
+            "spec": {
+                "capacity": {"storage": "3Gi"},
+                "accessModes": ["ReadWriteOnce"],
+                "volumeMode": "Filesystem",
+                "storageClassName": RAM,
+                "persistentVolumeReclaimPolicy": "Retain",
+                "local": {"path": f"/run/soyspray-cnpg-ram-slot/data-{token}"},
+                "claimRef": {"namespace": self.drill, "name": self.restored + "-1"},
+                "nodeAffinity": {
+                    "required": {
+                        "nodeSelectorTerms": [
+                            {
+                                "matchExpressions": [
+                                    {
+                                        "key": "kubernetes.io/hostname",
+                                        "operator": "In",
+                                        "values": ["node-1"],
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                },
+            },
+        }
+
+    def ram_capacity(self):
+        from kubernetes.utils.quantity import parse_quantity
+
+        require(
+            self.scratch == 3 and self.scratch_node == "node-1",
+            "Native PITR exceeds bounded 3Gi node-1 workspace",
+        )
+        node = get("node", "default", "node-1")
+        conditions = {c["type"]: c["status"] for c in node["status"]["conditions"]}
+        require(
+            conditions.get("Ready") == "True"
+            and all(
+                conditions.get(k) == "False"
+                for k in ("PIDPressure", "DiskPressure", "MemoryPressure", "NetworkUnavailable")
+            )
+            and not node["spec"].get("unschedulable")
+            and node["metadata"]["labels"].get("kubernetes.io/hostname") == "node-1",
+            "Independent node not ready for a bounded memory restore",
+        )
+        allocated = kube("describe", "node", "node-1").partition("Allocated resources:")[2]
+        requests = re.search(r"(?m)^\s*memory\s+([0-9A-Za-z.]+)\s+\(", allocated)
+        require(
+            requests
+            and parse_quantity(node["status"]["allocatable"]["memory"])
+            - parse_quantity(requests[1])
+            >= 16 * GIB,
+            "Insufficient unrequested memory after a 4Gi restore reservation",
+        )
+        print("Bounded 3Gi tmpfs on node-1; 4Gi pod memory, 750m CPU limit", flush=True)
+
+    def ram_create(self):
+        self.ram_capacity()
+        application(
+            {
+                "apiVersion": "storage.k8s.io/v1",
+                "kind": "StorageClass",
+                "metadata": {"name": RAM, "labels": {"soyspray.vip/cnpg-home-scratch": "true"}},
+                "provisioner": "kubernetes.io/no-provisioner",
+                "reclaimPolicy": "Retain",
+                "volumeBindingMode": "WaitForFirstConsumer",
+            }
+        )
+        manifest = self.ram_manifest()
+        require(not get("pv", "default", manifest["metadata"]["name"]), "Existing RAM PV")
+        kube("create", "-f", "-", "-o", "name", body=json.dumps(manifest))
+        pv = get("pv", "default", manifest["metadata"]["name"])
+        require(contains(pv, manifest), "PV identity changed")
+        self.ram_uid = pv["metadata"]["uid"]
+
+    def ram_released(self):
+        require(
+            not get("persistentvolume", "default", self.ram_manifest()["metadata"]["name"])
+            and not get("pvc", self.drill, self.restored + "-1")
+            and not get("clusters.postgresql.cnpg.io", self.drill, self.restored)
+            and not kube("get", "pods", "-n", self.drill, "-o", "name"),
+            "Owned PV, PVC, Cluster or drill pods remain; preserve mount for investigation",
+        )
+
+    def ram_remove_pv(self):
+        from kubernetes import client, config
+
+        spec = self.ram_manifest()
+        pv = get("pv", "default", spec["metadata"]["name"])
+        require(
+            contains(pv, spec)
+            and pv["metadata"]["uid"] == self.ram_uid
+            and not get("pvc", self.drill, self.restored + "-1")
+            and not kube("get", "pods", "-n", self.drill, "-o", "name"),
+            "Bound RAM PV still in use or identity changed",
+        )
+        config.load_kube_config(config_file="/etc/kubernetes/admin.conf")
+        client.CoreV1Api().delete_persistent_volume(
+            spec["metadata"]["name"],
+            body=client.V1DeleteOptions(preconditions=client.V1Preconditions(uid=self.ram_uid)),
+        )
+        wait(
+            "owned RAM PV deletion", lambda: not get("pv", "default", spec["metadata"]["name"]), 90
+        )
+        self.ram_released()
+
     def verify_placement(self, ns, pod, node):
         workload = get("pod", ns, pod)
         claims = [
@@ -462,6 +578,21 @@ class Pilot:
         )
         pvc = get("pvc", ns, claims[0])
         handle = pvc["spec"]["volumeName"]
+        if self.ram_token:
+            manifest = self.ram_manifest()
+            pv = get("pv", "default", handle)
+            require(
+                ns == self.drill
+                and node == "node-1"
+                and pvc["spec"]["storageClassName"] == RAM
+                and handle == manifest["metadata"]["name"]
+                and contains(pv, manifest)
+                and pv["metadata"]["uid"] == self.ram_uid
+                and pv["spec"]["claimRef"]["uid"] == pvc["metadata"]["uid"]
+                and pv["status"]["phase"] == "Bound",
+                "Disposable restore did not bind the exact preassigned memory PV",
+            )
+            return
         require(
             pvc["spec"]["storageClassName"] == CLASS and handle == "pvc-" + pvc["metadata"]["uid"],
             "Unexpected disposable claim identity",
@@ -491,6 +622,8 @@ class Pilot:
         )
 
     def scratch_capacity(self):
+        if self.ram_token:
+            return self.ram_capacity()
         jobs = json.loads(
             kube("get", "recurringjobs.longhorn.io", "-n", "longhorn-system", "-o", "json")
         )["items"]
@@ -1044,9 +1177,25 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
         )
 
     def restore_proof(self, backup, lsn, timeline, standby_gib=None, completion_delay=None):
-        self.scratch_node = "node-1" if room("node-1") >= self.scratch * GIB else "node-2"
+        self.scratch_node = (
+            "node-1" if self.ram_token or room("node-1") >= self.scratch * GIB else "node-2"
+        )
         self.scratch_capacity()
         spec = self.restore_spec(backup["backupId"], lsn, timeline)
+        if self.ram_token:
+            spec["storage"] = {
+                "size": "3Gi",
+                "storageClass": RAM,
+                "pvcTemplate": {
+                    "volumeName": self.ram_manifest()["metadata"]["name"],
+                    "accessModes": ["ReadWriteOnce"],
+                    "resources": {"requests": {"storage": "3Gi"}},
+                },
+            }
+            spec["resources"] = {
+                "requests": {"cpu": "100m", "memory": "4Gi"},
+                "limits": {"cpu": "750m", "memory": "4Gi"},
+            }
         restore_started = time.monotonic()
         self.create(PG, "Cluster", self.drill, self.restored, spec)
         restored = self.ready(self.drill, self.restored)
@@ -1083,6 +1232,7 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             "restore_bytes": restored_bytes,
             "restore_gib": max(self.scratch, scratch_size(restored_bytes)),
             "restore_node": self.scratch_node,
+            "restore_storage": RAM if self.ram_token else CLASS,
             "completed_at": int(time.time()),
         }
 
@@ -1465,15 +1615,27 @@ def main():
             "inspect-existing",
             "repair-first-wal",
             "inspect-first-wal",
+            "inspect-ram-release",
         ],
     )
     parser.add_argument("run")
     parser.add_argument("budget", type=int)
     parser.add_argument("base", nargs="?", default="")
     parser.add_argument("wal", nargs="?", default="")
+    parser.add_argument("--ram-token")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", args.run), "Invalid run identifier")
     pilot = Pilot(args.database, args.run)
+    pilot.ram_token = args.ram_token
+    if pilot.ram_token:
+        require(
+            args.action in ("inspect-existing", "prove-existing", "inspect-ram-release"),
+            "RAM workspace restricted to isolated archive recovery",
+        )
+        pilot.ram_manifest()
+    if args.action == "inspect-ram-release":
+        pilot.ram_released()
+        return
     if args.action != "cleanup":
         before = pilot.inspect()
         if args.action in ("repair-first-wal", "inspect-first-wal"):
@@ -1487,7 +1649,9 @@ def main():
             return
         if args.action in ("prove-existing", "inspect-existing"):
             existing = pilot.existing_target(args.base)
-            pilot.scratch_node = "node-1" if room("node-1") >= pilot.scratch * GIB else "node-2"
+            pilot.scratch_node = (
+                "node-1" if pilot.ram_token or room("node-1") >= pilot.scratch * GIB else "node-2"
+            )
         pilot.scratch_capacity()
     if args.action not in ("inspect", "inspect-existing"):
         import fcntl
@@ -1529,7 +1693,10 @@ def main():
                 receiver_preflight(pilot, args.budget)
             try:
                 if args.action == "prove-existing":
-                    scratch_class()
+                    if pilot.ram_token:
+                        pilot.ram_create()
+                    else:
+                        scratch_class()
                     pilot.workspace(pilot.drill, pilot.restored, False)
                     receipt = pilot.restore_proof(*existing)
                 else:
@@ -1538,6 +1705,8 @@ def main():
                 try:
                     if args.action == "prove-existing":
                         pilot.teardown(pilot.drill, pilot.restored)
+                        if getattr(pilot, "ram_uid", None):
+                            pilot.ram_remove_pv()
                     else:
                         pilot.cleanup()
                 finally:

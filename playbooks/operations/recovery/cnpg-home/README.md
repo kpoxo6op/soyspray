@@ -40,6 +40,18 @@ Before a production change, perform an isolated restore after a real timeline ch
 
 [CNPG 1.27 replica, backup and TLS behavior](https://cloudnative-pg.io/docs/1.27/replica_cluster/). [Replica archive mode in the installed controller](https://github.com/cloudnative-pg/cloudnative-pg/blob/v1.27.0/pkg/postgres/configuration.go#L723-L733). [Barman Cloud v0.15.0 selects its archive from the Cluster](https://github.com/cloudnative-pg/plugin-barman-cloud/blob/v0.15.0/internal/cnpgi/instance/backup.go). [CNPG recovery targets](https://cloudnative-pg.io/docs/1.27/recovery/).
 
+## Isolated verification on node-1 memory
+
+For a retained local base that fits the measured 3 GiB restore budget, use `ram-proof.yml` with the same inventory, connection flags, database, run and base. Start with `--check`. This route runs the native CNPG recovery job and SQL replay check on node-1's unswapped memory. It uses an empty private tmpfs and reserves a 4 GiB memory request and limit and a 750m CPU limit for PostgreSQL. It requires 16 GiB available both on the host and against scheduler requests, zero swap, a Ready node and no memory, disk or PID pressure. Production remains online. Archive traffic is read from the encrypted receiver.
+
+```bash
+ansible-playbook -i inventory/soycluster/hosts.yml --user ubuntu --become \
+  playbooks/operations/recovery/cnpg-home/ram-proof.yml --check \
+  -e cnpg_database=immich -e cnpg_run=decimma -e cnpg_base=20261203T021620
+```
+
+The fixed root-owned directory `/run/soyspray-cnpg-ram-slot` is an atomic host-wide claim. An overlapping or interrupted invocation cannot reserve a second filesystem. The PV and PVC prebind each other and select only node-1. The unique local PV subdirectory is created inside the tmpfs; its underlying mountpoint is empty. A reboot removes the only usable path. The bounded archive and isolated database check must succeed before the standard receipt can be recorded. The play verifies release of the cluster, pods, claim and exact PV, then checks the mount identity and absence of kubelet bind mounts before unmounting. If cleanup encounters a foreign resource or fails to establish release, it leaves the mount for inspection. After interruption, inspect the slot’s exact mount source, the run token and the Kubernetes resources. An unmounted, empty, root-owned slot left by interrupted preparation can be removed with `rmdir` only after confirming that the preparer exited and the slot has no workloads or bind references. A live mount requires the matching token and guarded release. Never recursively clear a slot. The static storage class has no provisioner. Continuous standbys and scheduled historical drills retain their own storage placement and eligibility gates.
+
 ## Missing first WAL on a streaming standby
 
 A streaming clone can complete a native base before archiving the first WAL segment required to restore it. The pilot checks every local gzip key from the catalog's begin WAL through the selected post-base target, for up to 64 contiguous 16 MiB segments on the same timeline. It can bootstrap exactly one missing first segment. Any interior gap blocks the drill. A completed isolated PostgreSQL replay and application check are still required to earn a recovery receipt.

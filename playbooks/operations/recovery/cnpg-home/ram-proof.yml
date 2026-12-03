@@ -1,0 +1,66 @@
+---
+- name: Verify an existing CNPG archive on bounded node-1 memory
+  hosts: node-0
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Validate fixed source and host inputs
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - cnpg_database | default('') in ['authentik', 'immich']
+          - cnpg_run | default('') is match('^[a-z][a-z0-9]{0,11}$')
+          - cnpg_base | default('') is match('^[0-9]{8}T[0-9]{6}$')
+          - hostvars['node-1'].ansible_host == '192.168.20.11'
+          - ansible_host == '192.168.20.10'
+    - name: Assign one ephemeral public mount identity
+      ansible.builtin.set_fact:
+        ram_token: "{{ lookup('pipe', 'cat /proc/sys/kernel/random/uuid') | replace('-', '') }}"
+    - name: Inspect host memory and swap
+      ansible.builtin.script:
+        cmd: "ram.py check {{ ram_token }}"
+        executable: /usr/bin/python3
+      delegate_to: node-1
+      changed_when: false
+      check_mode: false
+    - name: Inspect original source, exact local base, target and restore scope
+      ansible.builtin.script:
+        cmd: >-
+          pilot.py {{ cnpg_database }} inspect-existing {{ cnpg_run }} 24 {{ cnpg_base }}
+          --ram-token {{ ram_token }}
+        executable: /usr/bin/python3
+      check_mode: false
+      changed_when: false
+      register: inspected
+    - name: Show readiness evidence
+      ansible.builtin.debug:
+        var: inspected.stdout_lines
+    - name: Run the native proof with a private unswapped filesystem
+      when: not ansible_check_mode
+      block:
+        - name: Allocate empty 3 GiB tmpfs on independent node
+          ansible.builtin.script:
+            cmd: "ram.py prepare {{ ram_token }}"
+            executable: /usr/bin/python3
+          delegate_to: node-1
+        - name: Recover the exact base and confirm SQL replay
+          ansible.builtin.script:
+            cmd: >-
+              pilot.py {{ cnpg_database }} prove-existing {{ cnpg_run }} 24 {{ cnpg_base }}
+              --ram-token {{ ram_token }}
+            executable: /usr/bin/python3
+          register: proof
+        - name: Show native recovery evidence
+          ansible.builtin.debug:
+            var: proof.stdout_lines
+      always:
+        - name: Verify all scoped Kubernetes references were released
+          ansible.builtin.script:
+            cmd: "pilot.py {{ cnpg_database }} inspect-ram-release {{ cnpg_run }} 24 --ram-token {{ ram_token }}"
+            executable: /usr/bin/python3
+          changed_when: false
+        - name: Verify mount identity and absence of bind references before unmount
+          ansible.builtin.script:
+            cmd: "ram.py release {{ ram_token }}"
+            executable: /usr/bin/python3
+          delegate_to: node-1
