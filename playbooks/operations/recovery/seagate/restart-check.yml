@@ -1,0 +1,24 @@
+---
+- name: Verify cold reopening of the already seeded Seagate Immich pilot
+  hosts: node-0
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the receiver node and an explicit immutable snapshot for the drill
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - seagate_snapshot_id is defined
+          - seagate_snapshot_id is match('^[a-f0-9]{64}$')
+    - name: Reopen only the owned pilot and verify unchanged recovery evidence
+      ansible.builtin.script:
+        cmd: "restart_check.py {{ seagate_snapshot_id }}"
+        executable: /usr/bin/python3
+      environment:
+        PYTHONDONTWRITEBYTECODE: '1'
+      register: seagate_restart_check
+    - name: Report the completed drill
+      ansible.builtin.debug:
+        var: seagate_restart_check.stdout_lines
+      when: not ansible_check_mode
