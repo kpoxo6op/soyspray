@@ -73,6 +73,19 @@ def scratch_capacity(api, required=2 * SIZE):
     )
 
 
+def validate_record(record):
+    uid = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
+    require(
+        record["source"] == SOURCE
+        and re.fullmatch(uid, record["sourceUID"])
+        and re.fullmatch(uid, record["snapshotUID"])
+        and re.fullmatch(r"[a-z0-9-]{1,63}", record["snapshot"])
+        and re.fullmatch(r"ghcr[.]io/kpoxo6op/boys@sha256:[a-f0-9]{64}", record["image"])
+        and age(record["captured"]) >= 0,
+        "Invalid pinned source, timestamp or image",
+    )
+
+
 def inspect(api):
     scratch_capacity(api)
     src = api.get("Volume", SOURCE, LH)
@@ -184,12 +197,7 @@ class Boys(Pilot):
         existing = self.api.get("ConfigMap", "source-point", self.ns)
         record = existing["data"] if existing else inspect(self.api)
         self.object("ConfigMap", "source-point", self.ns, immutable=True, data=record)
-        require(
-            record["source"] == SOURCE
-            and re.fullmatch(r"ghcr.io/kpoxo6op/boys@sha256:[a-f0-9]{64}", record["image"])
-            and re.fullmatch(r"[a-z0-9-]+", record["snapshot"]),
-            "Invalid pinned source point",
-        )
+        validate_record(record)
         return record
 
     def reader(self, role, record, volume):
@@ -294,6 +302,33 @@ class Boys(Pilot):
         )
         return data
 
+    def release(self, role, handle, url="", clone_source=""):
+        name = self.ns + "-" + role
+        require(
+            re.fullmatch(r"pvc-[0-9a-f-]{36}", handle) and handle != SOURCE,
+            "Invalid scratch release identity",
+        )
+        pvc = self.api.get("PersistentVolumeClaim", name, self.ns)
+        if pvc:
+            require(
+                matches(self.labels, pvc["metadata"].get("labels", {}))
+                and "pvc-" + pvc["metadata"]["uid"] == handle
+                and pvc["spec"]["volumeName"] == handle,
+                "Foreign scratch claim",
+            )
+            if not pvc["metadata"].get("deletionTimestamp"):
+                require(self.volume(pvc, name, url) == handle, "Unexpected scratch volume")
+                if clone_source:
+                    vol = self.api.get("Volume", handle, LH)
+                    require(
+                        vol["spec"].get("dataSource") == clone_source
+                        and vol["spec"].get("cloneMode") == "full-copy",
+                        "Unexpected clone source",
+                    )
+                self.api.remove("PersistentVolumeClaim", name, self.ns, self.labels, checked=pvc)
+        self.wait_for_release(name, handle.removeprefix("pvc-"), handle)
+        self.api.remove("StorageClass", name, "", self.labels)
+
     def run_real(self):
         credentials(self.api)
         record = self.init()
@@ -381,6 +416,7 @@ def main():
     parser.add_argument("action", choices=["inspect", "prove", "cleanup"])
     parser.add_argument("run")
     args = parser.parse_args()
+    require(args.run != "parallel", "Reserved stream identity")
     api = Api()
     op = Boys(api, args.run)
     if args.action == "inspect":
@@ -392,9 +428,26 @@ def main():
         require(ns, "Unknown proof")
         op.pin(ns)
         op.api.remove("Pod", f"{op.ns}-restore-check", op.ns, op.labels)
-        # Reuse the guarded UID-bound restore release. The source clone and Seagate backup remain.
+        op.api.remove("Pod", f"{op.ns}-clone-check", op.ns, op.labels)
+        backup = api.get("Backup", op.point, LH)
+        record = api.get("ConfigMap", "source-point", op.ns)
+        require(
+            backup
+            and matches(op.labels, backup["metadata"]["labels"])
+            and record
+            and matches(op.labels, record["metadata"]["labels"]),
+            "Missing owned backup or source record",
+        )
+        clone = backup["metadata"]["labels"]["backup-volume"]
+        require(
+            complete(backup, op.point, clone)
+            and clone != SOURCE
+            and record["data"]["source"] == SOURCE,
+            "No completed local clone backup",
+        )
         op.labels.pop("soyspray.vip/pilot-namespace-uid")
         op.cleanup()
+        op.release("clone", clone, clone_source=f"snap://{SOURCE}/{record['data']['snapshot']}")
 
 
 if __name__ == "__main__":

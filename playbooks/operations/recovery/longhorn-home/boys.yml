@@ -6,12 +6,17 @@
   vars:
     boys_home_action: inspect
     boys_home_run: first
+    boys_stream_actions:
+      stream-prove: prove
+      stream-enable: gate
+      stream-restore: restore
+      stream-status: status
     boys_operator_path: /opt/soyspray-boys-home-proof
   tasks:
     - name: Validate input and existing Git provenance
       ansible.builtin.assert:
         that:
-          - boys_home_action in ['inspect', 'prove', 'cleanup']
+          - boys_home_action in ['inspect', 'prove', 'cleanup', 'stream-prove', 'stream-restore', 'stream-enable', 'stream-pause', 'stream-status']
           - boys_home_run is match('^[a-z][a-z0-9]{0,11}$')
           - not ansible_check_mode
     - name: Prepare root-only recovery operator directory
@@ -32,6 +37,9 @@
         - {src: pilot.py, dest: pilot.py}
         - {src: boys/operation.py, dest: operation.py}
         - {src: boys/payload.py, dest: payload.py}
+        - {src: boys/archive.py, dest: archive.py}
+        - {src: boys/steady.py, dest: steady.py}
+        - {src: boys/capacity.py, dest: capacity.py}
     - name: Install the maintained application verifier from the selected Git revision
       ansible.builtin.copy:
         content: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' show HEAD:apps/boys/check_restore.py') }}\n"
@@ -42,8 +50,46 @@
     - name: Run the requested isolated operation
       ansible.builtin.command:
         argv: [python3, "{{ boys_operator_path }}/operation.py", "{{ boys_home_action }}", "{{ boys_home_run }}"]
+      when: boys_home_action in ['inspect', 'prove', 'cleanup']
       register: boys_proof
       changed_when: "'CHANGED ' in boys_proof.stdout"
     - name: Report identifiers and redacted evidence
       ansible.builtin.debug:
         var: boys_proof.stdout_lines
+      when: boys_home_action in ['inspect', 'prove', 'cleanup']
+    - name: Require a concrete source-free restore point
+      ansible.builtin.assert:
+        that:
+          - boys_home_backup | default('') is match('^backup-boys-local-[a-f0-9]{16}$')
+      when: boys_home_action == 'stream-restore'
+    - name: Verify the stable shadow archive or restore it without any source PVC reads
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ boys_operator_path }}/steady.py"
+          - "{{ boys_stream_actions[boys_home_action] }}"
+          - --backup
+          - "{{ boys_home_backup | default('') }}"
+      register: boys_stream
+      changed_when: "'CHANGED ' in boys_stream.stdout"
+      when: boys_home_action in ['stream-prove', 'stream-enable', 'stream-restore', 'stream-status']
+    - name: Report native archive verification
+      ansible.builtin.debug:
+        var: boys_stream.stdout_lines
+      when: boys_home_action in ['stream-prove', 'stream-enable', 'stream-restore', 'stream-status']
+    - name: Install the bounded operator timer after the fresh application restore gate
+      ansible.builtin.copy:
+        src: "boys/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop: [soyspray-boys-shadow.service, soyspray-boys-shadow.timer]
+      when: boys_home_action == 'stream-enable'
+    - name: Enable or pause only the Boys staging timer on this control plane
+      ansible.builtin.systemd_service:
+        name: soyspray-boys-shadow.timer
+        enabled: "{{ boys_home_action == 'stream-enable' }}"
+        state: "{{ 'started' if boys_home_action == 'stream-enable' else 'stopped' }}"
+        daemon_reload: true
+      when: boys_home_action in ['stream-enable', 'stream-pause']

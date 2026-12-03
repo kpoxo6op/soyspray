@@ -1,0 +1,17 @@
+[Unit]
+Description=Copy the next verified Boys source point to the bounded home store
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/soyspray-boys-home-proof/steady.py cycle
+WorkingDirectory=/opt/soyspray-boys-home-proof
+TimeoutStartSec=35min
+UMask=0077
+Nice=10
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/soyspray-boys-home-proof
+ProtectHome=true
+NoNewPrivileges=true
