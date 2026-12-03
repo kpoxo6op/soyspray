@@ -708,6 +708,18 @@ def stage_inputs(pilot, records):
                 )
 
 
+def local_region(xml):
+    root = ElementTree.fromstring(xml)
+    tag = root.tag.rsplit("}", 1)[-1]
+    if tag == "CreateBucketConfiguration":
+        if len(root) != 1 or root[0].tag.rsplit("}", 1)[-1] != "LocationConstraint":
+            return False
+        root = root[0]
+    elif tag != "LocationConstraint":
+        return False
+    return not len(root) and (root.text or "").strip() in ("", "us-east-1")
+
+
 def denied(response, codes=("AccessDenied",)):
     body, status = response
     if status != "403":
@@ -822,8 +834,7 @@ def receiver_preflight(pilot, budget):
             )
             location, code = request(pilot.endpoint, pilot.bucket + "?location=")
             require(
-                code == "200"
-                and ElementTree.fromstring(location).tag.rsplit("}", 1)[-1] == "LocationConstraint",
+                code == "200" and local_region(location),
                 "Bucket region lookup failed",
             )
             xml, status = request(

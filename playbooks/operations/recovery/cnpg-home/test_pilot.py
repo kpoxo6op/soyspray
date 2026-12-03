@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from pilot import Pilot, denied, receiver_preflight
+from pilot import Pilot, denied, local_region, receiver_preflight
 
 
 class PilotSafety(unittest.TestCase):
@@ -11,6 +11,14 @@ class PilotSafety(unittest.TestCase):
         self.pilot.spec = {"imageName": "postgres", "postgresql": {}}
         self.pilot.certs = {"replicationTLSSecret": "replication", "serverCASecret": "ca"}
         self.pilot.scratch = 5
+
+    def test_local_region_accepts_only_the_two_receiver_shapes(self):
+        for name in ("", "us-east-1", "ap-southeast-2"):
+            leaf = f"<LocationConstraint>{name}</LocationConstraint>"
+            for xml in (leaf, f"<CreateBucketConfiguration>{leaf}</CreateBucketConfiguration>"):
+                self.assertEqual(local_region(xml), name != "ap-southeast-2")
+        self.assertFalse(local_region("<Error><LocationConstraint/></Error>"))
+        self.assertFalse(local_region("<CreateBucketConfiguration/>"))
 
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()

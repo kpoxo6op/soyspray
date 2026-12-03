@@ -210,7 +210,7 @@ class Pilot:
         )
         self.labels[UID_TAG] = namespace["metadata"]["uid"]
 
-    def storage(self, role, url=""):
+    def storage(self, role, url="", *, clone_from="", size="1Gi"):
         name = f"{self.ns}-{role}"
         params = dict(
             backupTargetName=TARGET,
@@ -219,6 +219,12 @@ class Pilot:
             numberOfReplicas="1",
             recurringJobSelector="[]",
         )
+        if clone_from:
+            require(
+                not url and clone_from.startswith("snap://"),
+                "Require a single native snapshot clone source",
+            )
+            params.update(dataSource=clone_from, cloneMode="full-copy")
         if url:
             params["fromBackup"] = url
         self.object(
@@ -238,7 +244,7 @@ class Pilot:
                 "accessModes": ["ReadWriteOnce"],
                 "volumeMode": "Filesystem",
                 "storageClassName": name,
-                "resources": {"requests": {"storage": "1Gi"}},
+                "resources": {"requests": {"storage": size}},
             },
         )
         pvc = wait(
@@ -248,7 +254,15 @@ class Pilot:
             self.ns,
             lambda o: o.get("status", {}).get("phase") == "Bound",
         )
-        return self.volume(pvc, name, url)
+        handle = self.volume(pvc, name, url)
+        if clone_from:
+            native = self.api.get("Volume", handle, LH)
+            require(
+                native["spec"].get("dataSource") == clone_from
+                and native["spec"].get("cloneMode") == "full-copy",
+                "Clone source or mode differs",
+            )
+        return handle
 
     def volume(self, pvc, name, url):
         pv = self.api.get("PersistentVolume", pvc["spec"]["volumeName"])

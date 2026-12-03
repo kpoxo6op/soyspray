@@ -1,0 +1,49 @@
+---
+- name: Prove actual Boys data from its frozen Longhorn point
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  vars:
+    boys_home_action: inspect
+    boys_home_run: first
+    boys_operator_path: /opt/soyspray-boys-home-proof
+  tasks:
+    - name: Validate input and existing Git provenance
+      ansible.builtin.assert:
+        that:
+          - boys_home_action in ['inspect', 'prove', 'cleanup']
+          - boys_home_run is match('^[a-z][a-z0-9]{0,11}$')
+          - not ansible_check_mode
+    - name: Prepare root-only recovery operator directory
+      ansible.builtin.file:
+        path: "{{ boys_operator_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install pinned source-specific recovery code
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ boys_operator_path }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: pilot.py, dest: pilot.py}
+        - {src: boys/operation.py, dest: operation.py}
+        - {src: boys/payload.py, dest: payload.py}
+    - name: Install the maintained application verifier from the selected Git revision
+      ansible.builtin.copy:
+        content: "{{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' show HEAD:apps/boys/check_restore.py') }}\n"
+        dest: "{{ boys_operator_path }}/check_restore.py"
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Run the requested isolated operation
+      ansible.builtin.command:
+        argv: [python3, "{{ boys_operator_path }}/operation.py", "{{ boys_home_action }}", "{{ boys_home_run }}"]
+      register: boys_proof
+      changed_when: "'CHANGED ' in boys_proof.stdout"
+    - name: Report identifiers and redacted evidence
+      ansible.builtin.debug:
+        var: boys_proof.stdout_lines
