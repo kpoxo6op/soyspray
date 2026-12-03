@@ -348,7 +348,7 @@ enter();
 records()
   .then((value) => {
     state.records = value;
-    if (['request', 'reply', 'integrity'].includes(frame().id)) paint();
+    if (['aes-mask', 'request', 'reply', 'integrity'].includes(frame().id)) paint();
   })
   .catch(() => {
     // Without Web Crypto the drawings still illustrate the protocol.
