@@ -1,0 +1,16 @@
+[Unit]
+Description=Run {{ secondary_unit }}-{{ item.0 }} on its fixed UTC schedule
+
+[Timer]
+{% if item.0 == 'sample' %}
+OnCalendar=*-*-* *:00/5:00 UTC
+{% elif item.0 == 'cycle' %}
+OnCalendar=*-*-* {{ '02,05,08:13' if secondary_lane == 'node' else '03,06,09:37' }}:00 UTC
+{% else %}
+OnCalendar=*-*-* {{ '13:13' if secondary_lane == 'node' else '14:37' }}:00 UTC
+{% endif %}
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

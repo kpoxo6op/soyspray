@@ -1,0 +1,13 @@
+[Unit]
+Description=Soyspray {{ secondary_lane }} {{ item.0 }} for local secondary recovery
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment="PATH=/var/lib/soyspray-home-executor/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec={{ '45s' if item.0 == 'sample' else '3h20min' }}
+ExecStart={{ '/usr/bin/python3' if item.0 == 'sample' else secondary_runtime }} -B {{ secondary_config + '/' + secondary_lane + '-' + secondary_revision + '.py' if item.0 == 'sample' else secondary_release + '/' + secondary_scope + '/steady.py' }} {{ item.0 }} {{ secondary_lane }}

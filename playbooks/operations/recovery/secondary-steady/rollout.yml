@@ -1,0 +1,258 @@
+---
+- name: Stage or activate one deterministic secondary lane
+  hosts: node-0:node-1
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    secondary_root: /var/lib/soyspray-secondary-steady
+    secondary_config: /etc/soyspray-secondary-steady
+    secondary_scope: playbooks/operations/recovery/secondary-steady
+    secondary_runtime: "{{ secondary_root }}/runtimes/{{ secondary_revision }}/bin/python"
+    secondary_release: "{{ secondary_root }}/releases/{{ secondary_revision }}"
+    secondary_unit: "soyspray-secondary-{{ secondary_lane }}"
+    secondary_actions: "{{ ['sample'] if inventory_hostname == 'node-0' else ['cycle', 'audit'] }}"
+  tasks:
+    - name: Require explicit entry point and both authorized nodes
+      ansible.builtin.assert:
+        that:
+          - secondary_stage in ['prepare', 'install', 'activate', 'pause']
+          - "ansible_play_hosts_all | sort == ['node-0', 'node-1']"
+          - secondary_stage == 'prepare' or secondary_lane in ['node', 'obsidian']
+          - secondary_stage == 'pause' or secondary_revision is match('^[a-f0-9]{40}$')
+
+    - name: Verify that installation inputs match the requested public revision
+      delegate_to: localhost
+      become: false
+      ansible.builtin.command:
+        argv:
+          - git
+          - -C
+          - "{{ playbook_dir }}/../../../.."
+          - diff
+          - --exit-code
+          - --quiet
+          - "{{ secondary_revision }}"
+          - --
+          - "{{ secondary_scope }}/"
+      changed_when: false
+      when: secondary_stage != 'pause' and inventory_hostname == 'node-1'
+
+    - name: Prepare isolated runtime and release on the independent node
+      ansible.builtin.script: "prepare.sh {{ secondary_revision | quote }}"
+      when: inventory_hostname == 'node-1' and secondary_stage == 'prepare'
+
+    - name: Stop only future home writes and preserve audit scheduling
+      ansible.builtin.systemd_service:
+        name: "{{ secondary_unit }}-cycle.timer"
+        state: stopped
+        enabled: false
+      when: inventory_hostname == 'node-1' and secondary_stage == 'pause'
+
+    - name: Finish the single-purpose stage
+      ansible.builtin.meta: end_host
+      when: secondary_stage in ['prepare', 'pause']
+
+    - name: Require native identity and exact writer image where applicable
+      ansible.builtin.assert:
+        that:
+          - secondary_cluster_uid is match('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
+          - secondary_lane == 'obsidian' or secondary_node_image is match('^ghcr.io/kpoxo6op/node-backup@sha256:[a-f0-9]{64}$')
+
+    - name: Verify that each local control-plane client reaches the expected cluster
+      ansible.builtin.command:
+        argv: [kubectl, --kubeconfig, /etc/kubernetes/admin.conf, get, namespace, kube-system, -o, 'jsonpath={.metadata.uid}']
+      register: secondary_uid
+      changed_when: false
+      failed_when: secondary_uid.rc != 0 or secondary_uid.stdout != secondary_cluster_uid
+
+    - name: Verify prepared runtime and code before installing units
+      when: inventory_hostname == 'node-1'
+      block:
+        - name: Read dedicated release identity
+          ansible.builtin.command:
+            argv: [git, -C, "{{ secondary_release }}", rev-parse, HEAD]
+          changed_when: false
+          register: secondary_head
+          failed_when: secondary_head.rc != 0 or secondary_head.stdout != secondary_revision
+
+        - name: Reject local release changes
+          ansible.builtin.command:
+            argv: [git, -C, "{{ secondary_release }}", status, --porcelain, --untracked-files=all]
+          changed_when: false
+          register: secondary_dirty
+          failed_when: secondary_dirty.rc != 0 or secondary_dirty.stdout != ''
+
+        - name: Check installed SDK conditional write contract and YAML
+          ansible.builtin.command:
+            argv:
+              - "{{ secondary_runtime }}"
+              - -B
+              - -c
+              - >-
+                import yaml, boto3, botocore.session;
+                assert 'IfNoneMatch' in botocore.session.get_session().get_service_model('s3').operation_model('PutObject').input_shape.members
+          changed_when: false
+
+        - name: Read reviewed CouchDB image pin from the enrolled reader on node-1
+          ansible.builtin.command:
+            argv:
+              - "{{ secondary_runtime }}"
+              - -B
+              - -c
+              - >-
+                import re, sys;
+                sys.path.insert(0, sys.argv[1]);
+                from secondary_escrow import read;
+                image=read('obsidian-home-reader')['couch_image'];
+                assert re.fullmatch(r'docker.io/library/couchdb@sha256:[0-9a-f]{64}', image);
+                print(image)
+              - "{{ secondary_release }}/playbooks/operations/recovery/secondary-home"
+          register: secondary_couch_image
+          changed_when: false
+          when: secondary_lane == 'obsidian'
+
+        - name: Check the pinned CouchDB image in the isolated runtime namespace
+          ansible.builtin.command:
+            argv: [nerdctl, --namespace, soyspray-secondary-home, image, inspect, --format, '{{ "{{.ID}}" }}', "{{ secondary_couch_image.stdout }}"]
+          register: secondary_couch_present
+          changed_when: false
+          failed_when: false
+          when: secondary_lane == 'obsidian'
+
+        - name: Cache only the pinned CouchDB image in its isolated namespace
+          ansible.builtin.command:
+            argv: [nerdctl, --namespace, soyspray-secondary-home, pull, "{{ secondary_couch_image.stdout }}"]
+          changed_when: true
+          when: secondary_lane == 'obsidian' and secondary_couch_present.rc != 0
+
+        - name: Refuse to replace an enabled lane configuration in place
+          ansible.builtin.command:
+            argv: [systemctl, is-enabled, "{{ secondary_unit }}-cycle.timer"]
+          register: secondary_enabled
+          changed_when: false
+          failed_when: false
+
+    - name: Create private lane configuration directory
+      ansible.builtin.file:
+        state: directory
+        path: "{{ secondary_config }}"
+        mode: '0700'
+        owner: root
+        group: root
+
+    - name: Prepare the nonsecret pinned configuration
+      ansible.builtin.set_fact:
+        secondary_config_text: >-
+          {{ {'revision': secondary_revision, 'cluster_uid': secondary_cluster_uid, 'image': secondary_node_image | default('')} | to_json }}
+
+    - name: Verify the currently enabled lane retains its exact configuration
+      when: inventory_hostname == 'node-1' and secondary_enabled.stdout == 'enabled'
+      block:
+        - name: Read pinned configuration
+          ansible.builtin.slurp:
+            src: "{{ secondary_config }}/{{ secondary_lane }}.json"
+          register: secondary_previous
+        - name: Require explicit pause before switching revision
+          ansible.builtin.assert:
+            that: (secondary_previous.content | b64decode | from_json) == (secondary_config_text | from_json)
+
+    - name: Record the lane identity
+      ansible.builtin.copy:
+        dest: "{{ secondary_config }}/{{ secondary_lane }}.json"
+        content: "{{ secondary_config_text }}"
+        mode: '0600'
+        owner: root
+        group: root
+
+    - name: Install pinned receiver capacity sampler
+      ansible.builtin.copy:
+        src: steady.py
+        dest: "{{ secondary_config }}/{{ secondary_lane }}-{{ secondary_revision }}.py"
+        owner: root
+        group: root
+        mode: '0600'
+      when: inventory_hostname == 'node-0'
+
+    - name: Install native deterministic services and timers without starting them
+      ansible.builtin.template:
+        src: "{{ item.1 }}.j2"
+        dest: "/etc/systemd/system/{{ secondary_unit }}-{{ item.0 }}.{{ item.1 }}"
+        mode: '0644'
+        owner: root
+        group: root
+      loop: "{{ secondary_actions | product(['service', 'timer']) | list }}"
+
+    - name: Validate each timer and associated service
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, "{{ secondary_unit }}-{{ item }}.timer", "{{ secondary_unit }}-{{ item }}.service"]
+      loop: "{{ secondary_actions }}"
+      changed_when: false
+
+    - name: Reload verified units
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Finish installation before transferring any application data
+      ansible.builtin.meta: end_host
+      when: secondary_stage == 'install'
+
+    - name: Verify ownership of the exact operational status resources before activation
+      when: inventory_hostname == 'node-1'
+      block:
+        - name: Look up exact scoped monitoring names
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - /etc/kubernetes/admin.conf
+              - -n
+              - monitoring
+              - get
+              - "{{ item }}"
+              - "secondary-{{ secondary_lane }}-status"
+              - --ignore-not-found
+              - -o
+              - json
+          loop: [cronjob, prometheusrule]
+          register: secondary_existing
+          changed_when: false
+        - name: Reject a foreign resource with the same name
+          ansible.builtin.assert:
+            that: >-
+              item.stdout == '' or
+              (item.stdout | from_json).metadata.labels.get('soyspray.vip/secondary-steady', '') == secondary_lane
+          loop: "{{ secondary_existing.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+    - name: Start receiver sampling before admission
+      ansible.builtin.systemd_service:
+        name: "{{ secondary_unit }}-sample.{{ item }}"
+        state: "{{ 'started' if item == 'timer' else 'restarted' }}"
+        enabled: "{{ true if item == 'timer' else omit }}"
+      loop: [service, timer]
+      when: inventory_hostname == 'node-0'
+
+    - name: Prove a full cycle and a separate reader audit before enabling writes
+      ansible.builtin.systemd_service:
+        name: "{{ secondary_unit }}-{{ item }}.service"
+        state: started
+      loop: [cycle, audit]
+      when: inventory_hostname == 'node-1'
+
+    - name: Install aggregate-only watchdog and missing-watch alert for this recovery operation
+      ansible.builtin.command:
+        argv: [kubectl, --kubeconfig, /etc/kubernetes/admin.conf, apply, -f, '-']
+        stdin: "{{ lookup('template', playbook_dir + '/watch.yaml.j2') }}"
+      register: secondary_watch
+      changed_when: "'unchanged' not in secondary_watch.stdout or 'configured' in secondary_watch.stdout or 'created' in secondary_watch.stdout"
+      when: inventory_hostname == 'node-1'
+
+    - name: Enable independent proof and bounded daily writes
+      ansible.builtin.systemd_service:
+        name: "{{ secondary_unit }}-{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: [audit, cycle]
+      when: inventory_hostname == 'node-1'
