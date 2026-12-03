@@ -1,0 +1,12 @@
+[Unit]
+Description=Open verified file-backed Seagate pilot storage
+RequiresMountsFor=/srv/media
+BindsTo=srv-media.mount
+After=srv-media.mount
+Before=soyspray-seagate-s3.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/local/sbin/soyspray-seagate-receiver.py storage
+TimeoutStartSec=15min

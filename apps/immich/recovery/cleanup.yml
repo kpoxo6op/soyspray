@@ -2,13 +2,33 @@
 - name: Remove one owned Immich restore workspace
   hosts: kube_control_plane[0]
   gather_facts: false
+  no_log: "{{ recovery_profile == 'home-pilot' }}"
   become: true
   vars:
     kubeconfig_path: /etc/kubernetes/admin.conf
+    recovery_profile: aws
     recovery_check_id: ""
     recovery_namespace: "immich-recovery-{{ recovery_check_id }}"
 
   tasks:
+    - name: Match the home restore inventory to the explicitly selected cluster
+      when: recovery_profile == 'home-pilot'
+      block:
+        - name: Read the control plane identity
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Namespace
+            name: kube-system
+            kubeconfig: "{{ kubeconfig_path }}"
+          register: recovery_control_identity
+
+        - name: Require the same cluster UID for inspection and recovery
+          ansible.builtin.assert:
+            that:
+              - recovery_cluster_uid | default('') | length > 0
+              - recovery_control_identity.resources | length == 1
+              - recovery_control_identity.resources[0].metadata.uid == recovery_cluster_uid
+
     - name: Require an isolated recovery identifier
       ansible.builtin.assert:
         that:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Check S3 identity boundaries before exposing the pilot
+BindsTo=soyspray-seagate-s3.service
+After=soyspray-seagate-s3.service
+JoinsNamespaceOf=soyspray-seagate-s3.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+PrivateNetwork=true
+ExecStart=/usr/bin/python3 /usr/local/sbin/soyspray-seagate-receiver.py await-private
+TimeoutStartSec=4min

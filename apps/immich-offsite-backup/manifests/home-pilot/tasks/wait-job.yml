@@ -1,0 +1,9 @@
+---
+- name: Run or resume the declared Job and verify its identity through completion
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/job.py') }}"]
+    stdin: >-
+      {{ {'name': home_job_name, 'spec': home_job_spec,
+          'cron_uid': home_cron.resources[0].metadata.uid} | to_json }}
+  register: home_job_result
+  changed_when: home_job_result.stdout.startswith('created verified ')

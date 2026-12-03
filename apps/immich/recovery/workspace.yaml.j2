@@ -50,9 +50,14 @@ spec:
   egress:
     - to:
         - ipBlock:
+{% if recovery_profile == 'home-pilot' %}
+            cidr: 192.168.20.10/32
+      ports: [{protocol: TCP, port: 9443}]
+{% else %}
             cidr: 0.0.0.0/0
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
       ports: [{protocol: TCP, port: 443}]
+{% endif %}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -104,6 +109,11 @@ stringData:
   AWS_DEFAULT_REGION: {{ recovery_restic_credentials.AWS_DEFAULT_REGION | quote }}
   RESTIC_REPOSITORY: {{ recovery_restic_credentials.RESTIC_REPOSITORY | quote }}
   RESTIC_PASSWORD: {{ recovery_restic_credentials.RESTIC_PASSWORD | quote }}
+{% if recovery_profile == 'home-pilot' %}
+  home-ca.pem: |
+    {{ recovery_home_ca | trim | indent(4) }}
+{% endif %}
+
 ---
 apiVersion: v1
 kind: Secret

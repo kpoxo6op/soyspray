@@ -44,6 +44,9 @@ spec:
   containers:
     - name: immich-server
       image: {{ recovery_server_image_digest }}
+{% if recovery_profile == 'home-pilot' %}
+      args: ["exec start.sh >/dev/null 2>&1"]
+{% endif %}
       env:
         - {name: DB_URL, valueFrom: {secretKeyRef: {name: immich-app-config, key: DB_URL}}}
         - {name: DB_VECTOR_EXTENSION, value: pgvecto.rs}

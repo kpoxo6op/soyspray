@@ -1,0 +1,66 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-paired-backup
+spec:
+  schedule: "7,37 * * * *"
+  suspend: true
+  startingDeadlineSeconds: 300
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          initContainers:
+            - name: script-bundle
+            - name: pg-dump
+              command: [/bin/sh, -ec]
+              args:
+                - |
+                  test "$(psql -XAt -v ON_ERROR_STOP=1 -c "
+                    SELECT current_database() = 'immich'
+                      AND current_user = 'immich'
+                      AND current_setting('transaction_read_only') = 'on'
+                      AND has_table_privilege(current_user, 'public.asset', 'SELECT')
+                      AND has_table_privilege(current_user, 'public.\"user\"', 'SELECT')
+                  ")" = t
+                  exec /scripts/dump.sh
+              env:
+                - name: PGOPTIONS
+                  value: "-c default_transaction_read_only=on"
+          containers:
+            - name: restic-backup
+              env:
+                - $patch: replace
+                - name: AWS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef: {name: immich-home-pilot, key: AWS_ACCESS_KEY_ID}
+                - name: AWS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef: {name: immich-home-pilot, key: AWS_SECRET_ACCESS_KEY}
+                - name: AWS_DEFAULT_REGION
+                  value: us-east-1
+                - name: AWS_EC2_METADATA_DISABLED
+                  value: "true"
+                - name: RESTIC_REPOSITORY
+                  value: s3:https://192.168.20.10:9443/soyspray-home-pilot/immich
+                - name: RESTIC_CACERT
+                  value: /run/secrets/home-restic/ca.crt
+                - name: RESTIC_PASSWORD_FILE
+                  value: /run/secrets/home-restic/password
+                - name: RESTIC_CACHE_DIR
+                  value: /backup/cache
+              volumeMounts:
+                - mountPath: /run/secrets/restic-password
+                  $patch: delete
+                - name: restic-password
+                  mountPath: /run/secrets/home-restic
+                  readOnly: true
+          volumes:
+            - name: restic-password
+              secret:
+                secretName: immich-home-pilot
+                items:
+                  - key: RESTIC_PASSWORD
+                    path: password
+                  - key: ca.crt
+                    path: ca.crt
