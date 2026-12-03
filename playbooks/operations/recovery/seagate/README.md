@@ -34,4 +34,4 @@ To pause only the pilot after operator approval, stop and disable the proxy sock
 
 ## Checks
 
-`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_receiver.py` runs scoped policy, key derivation and mount guard checks from this directory. The playbook's private and LAN checks exercise an actual deployment. A separate seeded Restic restore from node-1 is required to qualify the receiver.
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_receiver.py` runs scoped policy, key derivation and mount guard checks from this directory. The private and LAN checks use the node's curl to sign the default HTTPS authority and connect directly to TCP 9443, preserving IP certificate validation on curl 7.81. A denial must contain the S3 error code `AccessDenied`. Production clients use the full endpoint including its port. A separate seeded Restic restore from node-1 is required to qualify the receiver.

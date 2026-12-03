@@ -258,7 +258,9 @@
         for source in s3.json tls/server.pem tls/server.key; do
           projected="/proc/$pid/root/run/credentials/$unit/${source##*/}"
           test -f "$projected"
-          cmp -s "/etc/soyspray-seagate/$source" "$projected" || exit 10
+          if cmp -s "/etc/soyspray-seagate/$source" "$projected"; then continue; else result=$?; fi
+          if [ "$result" -eq 1 ]; then exit 10; fi
+          exit "$result"
         done
       args: {executable: /bin/bash}
       register: seagate_backend_status
