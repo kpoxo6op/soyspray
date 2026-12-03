@@ -382,6 +382,12 @@ def stage(attempt):
         member(v, job, False)
         remove_pod()
         return
+    policies = items("networkpolicy", ns=STAGE_NS)
+    need(
+        len(policies) == 1
+        and policies[0]["spec"] == {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]},
+        "Require the isolated synthetic namespace",
+    )
     stage_pod()
     room(STAGE, binding(STAGE))
     j = job_config(job, True)

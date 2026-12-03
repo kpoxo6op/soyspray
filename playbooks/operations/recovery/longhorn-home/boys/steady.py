@@ -357,8 +357,23 @@ class Stream(Boys):
             )
         )
 
+    def selected_source(self, backup):
+        mode = self.api.get("ConfigMap", "independent-source-policy", self.ns)
+        return (
+            not mode
+            or backup.get("status", {}).get("labels", {}).get("soyspray-source-job")
+            == "seagate-home-src"
+        )
+
     def gate(self):
+        mode = self.api.get("ConfigMap", "independent-source-policy", self.ns)
         for b in self.backups():
+            if (
+                mode
+                and b.get("status", {}).get("labels", {}).get("soyspray-source-job")
+                != "seagate-home-src"
+            ):
+                continue
             stamp = b.get("status", {}).get("labels", {}).get("soyspray-source-time")
             if not stamp or not 0 <= age(stamp) <= 1800:
                 continue
@@ -498,6 +513,10 @@ def main():
         else:
             b = op.cycle()
             if args.action == "prove":
+                require(
+                    op.selected_source(b),
+                    "Earlier in-flight source completed; rerun for the independent point",
+                )
                 op.prove(b)
 
 
