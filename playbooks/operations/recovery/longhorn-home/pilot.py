@@ -14,7 +14,7 @@ from kubernetes.client.exceptions import ApiException
 
 LH = "longhorn-system"
 TARGET = "seagate-home"
-SECRET = "longhorn-home-s3"
+SECRET = "longhorn-home-s3-v2"
 URL = "s3://longhorn-home@us-east-1/longhorn/"
 ENDPOINT = "https://192.168.20.10:9444"
 IMAGE = "python:3.13-alpine@sha256:399babc8b49529dabfd9c922f2b5eea81d611e4512e3ed250d75bd2e7683f4b0"

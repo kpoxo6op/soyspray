@@ -1,5 +1,6 @@
 """Guard against accepting another destination or deleting an unrelated volume."""
 
+import ssl
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -7,6 +8,22 @@ from pilot import TARGET, URL, Api, Pilot, PilotError, complete
 
 
 class PilotTest(unittest.TestCase):
+    def test_target_ca_passes_tls_validation_without_admission_whitespace(self):
+        from target_secret import fields
+
+        root = ssl.create_default_context().get_ca_certs(binary_form=True)[0]
+        pem = ssl.DER_cert_to_PEM_cert(root)
+        result = fields(
+            {
+                "ca.crt": "\n" + pem + "\n",
+                "AWS_ACCESS_KEY_ID": "test",
+                "AWS_SECRET_ACCESS_KEY": "test",
+                "AWS_REGION": "us-east-1",
+            }
+        )
+        self.assertEqual(ssl.PEM_cert_to_DER_cert(result["AWS_CERT"]), root)
+        self.assertEqual(result["AWS_CERT"], result["AWS_CERT"].strip())
+
     def test_native_backup_is_bound_to_destination_source_and_name(self):
         name, volume = "backup-lh-home-test", "pvc-dummy"
         status = {

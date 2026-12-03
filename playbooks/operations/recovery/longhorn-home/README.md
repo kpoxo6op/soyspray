@@ -1,6 +1,6 @@
 # Native Longhorn Seagate restore pilot
 
-Run from the repository root using its Ansible environment. The receiver must have provisioned the dedicated bucket `longhorn-home` and Opaque Secret `longhorn-system/longhorn-home-s3`. The Secret carries a bucket-scoped access key and secret, `AWS_ENDPOINTS=https://192.168.20.10:9444`, `AWS_CERT` with the PEM private CA, and `VIRTUAL_HOSTED_STYLE=false`. Preserve the receiver, CA, and credentials outside the cluster for disaster recovery. A target reporting available only demonstrates connectivity.
+Run from the repository root using its Ansible environment. The receiver must have provisioned the dedicated bucket `longhorn-home` and private node-0 writer record. The pilot creates or verifies immutable Secret `longhorn-system/longhorn-home-s3-v2` from this record, with PEM whitespace normalized for Longhorn admission. The Secret carries a bucket-scoped access key and secret, `AWS_ENDPOINTS=https://192.168.20.10:9444`, `AWS_CERT` with the PEM private CA, and `VIRTUAL_HOSTED_STYLE=false`. Preserve the receiver, CA, and credentials outside the cluster for disaster recovery. A target reporting available only demonstrates connectivity.
 
 ```bash
 ansible-playbook -i inventory/soycluster/hosts.yml --user ubuntu --become \

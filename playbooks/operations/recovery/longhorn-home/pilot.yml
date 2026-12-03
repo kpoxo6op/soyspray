@@ -12,6 +12,15 @@
           - longhorn_home_run | default('') is match('^[a-z0-9]([a-z0-9-]{0,16}[a-z0-9])?$')
           - longhorn_home_action in ['inspect', 'pilot', 'cleanup']
           - not ansible_check_mode or longhorn_home_action == 'inspect'
+    - name: Publish the admission-compatible immutable pilot credential without exposing its inputs
+      ansible.builtin.script:
+        cmd: target_secret.py
+        executable: /usr/bin/python3
+      delegate_to: node-0
+      become: true
+      when: longhorn_home_action == 'pilot'
+      register: longhorn_target_secret
+      changed_when: longhorn_target_secret.stdout | trim == 'created'
     - name: Run the scoped native controller operation on the control plane
       ansible.builtin.script:
         cmd: "pilot.py {{ longhorn_home_action }} {{ longhorn_home_run }}"
