@@ -50,6 +50,21 @@ def load(path):
     return json.loads(path.read_text())
 
 
+def record_rpo_sample(state, now, lag, verified_base):
+    # A recovered receiver may already be caught up. Its current frontier cannot
+    # retrospectively certify intervals in which the observer made no samples.
+    previous = state.get("last_ready")
+    gap = max(0, now - previous) if previous is not None else 0
+    if gap >= 300:
+        state["last_unobserved_interval"] = [previous, now]
+        state["maximum_observation_gap"] = max(gap, state.get("maximum_observation_gap", 0))
+    if lag >= 300 or gap >= 300 or not verified_base:
+        state.pop("rpo_observed_since", None)
+    if lag < 300 and verified_base:
+        state.setdefault("rpo_observed_since", now)
+    return gap
+
+
 class Steady(Pilot):
     def __init__(self, db):
         super().__init__(db, "continuous")
@@ -276,8 +291,13 @@ class Steady(Pilot):
             self.stop(state, "Continuous archive endpoint, identity or retention changed")
         status = local.get("status", {})
         if status.get("readyInstances") != 1:
-            if now - state.get("last_ready", state["started"]) > 1200:
+            unavailable = now - state.get("last_ready", state["started"])
+            if unavailable > 1200:
                 self.stop(state, "Standby unhealthy for 20 minutes")
+            require(
+                not state.get("last_ready") or unavailable < 300,
+                "Standby unavailable for five minutes; recent recovery point unverified",
+            )
             return
         pod = status["currentPrimary"]
         require(
@@ -379,6 +399,8 @@ class Steady(Pilot):
         if lag >= 300:
             state["last_rpo_breach"] = now
         state["maximum_observed_lag"] = max(state.get("maximum_observed_lag", 0), lag)
+        previous = state.get("last_ready")
+        gap = record_rpo_sample(state, now, lag, bool(state.get("covered_bases_with_history")))
         state.update(
             last_ready=now,
             free_bytes=free,
@@ -410,9 +432,15 @@ class Steady(Pilot):
         write_state(self.path, state)
         # The plugin reports DONE when the first segment can still be missing.
         # Publish a catalog only after checking the native first/last WAL range.
-        self.check_base_wal(state, window)
+        covered = self.check_base_wal(state, window)
+        if covered and lag < 300:
+            state.setdefault("rpo_observed_since", now)
         state["catalog"] = window
         write_state(self.path, state)
+        require(
+            gap < 300,
+            f"{self.db}: no completed recovery-point sample from {previous} to {now} ({gap}s)",
+        )
         require(lag < 300, f"{self.db}: observed source WAL remained unarchived {lag}s")
         last = window.get("lastSuccessfulBackupTime")
         if not last:

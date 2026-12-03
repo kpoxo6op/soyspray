@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from steady import CLASS, CLUSTER, SCHEDULE, Steady
+from steady import CLASS, CLUSTER, SCHEDULE, Steady, record_rpo_sample
 
 
 class ContinuousArchiveSafety(unittest.TestCase):
@@ -65,6 +65,17 @@ class ContinuousArchiveSafety(unittest.TestCase):
             self.assertEqual(
                 state["covered_bases_with_history"], {bases[0]["backupId"]: ["a", "b"]}
             )
+
+    def test_observation_gap_resets_rpo_window_even_after_wal_catches_up(self):
+        state = {"last_ready": 1000, "rpo_observed_since": 900}
+        self.assertEqual(record_rpo_sample(state, 1301, 0, True), 301)
+        self.assertEqual(state["last_unobserved_interval"], [1000, 1301])
+        self.assertEqual(state["rpo_observed_since"], 1301)
+        state["last_ready"] = 1301
+        record_rpo_sample(state, 1361, 301, True)
+        self.assertNotIn("rpo_observed_since", state)
+        record_rpo_sample(state, 1362, 0, False)
+        self.assertNotIn("rpo_observed_since", state)
 
     def test_foreign_standby_cannot_be_hibernated(self):
         wrong = {
