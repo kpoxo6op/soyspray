@@ -50,6 +50,7 @@
         - {src: pilot.py, dest: pilot.py}
         - {src: boys/operation.py, dest: boys_operation.py}
         - {src: boys/capacity.py, dest: capacity.py}
+        - {src: vaultwarden/retry.py, dest: scratch_identity.py}
         - {src: durable/claims.json, dest: claims.json}
         - {src: durable/operation.py, dest: operation.py}
         - {src: durable/payload.py, dest: payload.py}

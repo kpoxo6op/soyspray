@@ -7,6 +7,8 @@ import json
 import re
 import socket
 import sys
+import time
+import uuid
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -28,6 +30,7 @@ from pilot import (
     require,
     wait,
 )
+from scratch_identity import stable_identity
 
 HERE = Path(__file__).resolve().parent
 CLAIMS = json.loads((HERE / "claims.json").read_text())
@@ -209,6 +212,29 @@ def inspect(api, claim):
         "captured": stamp,
         "claim": claim,
     }
+
+
+def settled_clone(api, clone):
+    require(
+        clone not in HANDLES and re.fullmatch(r"pvc-[0-9a-f-]{36}", clone),
+        "Expect an isolated scratch clone",
+    )
+    deadline = time.monotonic() + 240
+    previous = None
+    previous_sample = since = 0
+    while time.monotonic() < deadline:
+        try:
+            identity = stable_identity(api, clone)
+        except KeyError:
+            identity = None
+        now = time.monotonic()
+        if identity is None or identity != previous or now - previous_sample > 8:
+            since = now
+        if now < deadline and identity and now - since >= 20:
+            return identity
+        previous, previous_sample = identity, now
+        time.sleep(3)
+    raise PilotError("No continuously stable native scratch engine and singleton RW replica")
 
 
 def reader_spec(claim, size):
@@ -459,24 +485,48 @@ class Durable(Pilot):
 
     def archive(self, rec, tree):
         labels = {**self.labels, "backup-target": TARGET, "backup-volume": tree["clone"]}
-        labels_in_store = {"soyspray-" + k: v for k, v in {**rec, **tree}.items()}
-        backup = wait(
-            self.api,
-            "Backup",
-            self.point,
-            LH,
-            lambda o: complete(o, self.point, tree["clone"]),
-            seconds=1800,
-        )
+        intent = self.ticket("backup-intent")
         require(
-            matches(
-                {
-                    "metadata": {"labels": labels},
-                    "spec": {"snapshotName": self.point, "labels": labels_in_store},
-                    "status": {"labels": labels_in_store},
-                },
-                backup,
-            ),
+            intent
+            and intent["clone"] == tree["clone"]
+            and intent["point"] == self.point
+            and re.fullmatch(r"[0-9a-f]{32}", intent["attempt"]),
+            "Missing or mismatched native backup intent",
+        )
+        labels_in_store = {
+            "soyspray-" + k: v for k, v in {**rec, **tree, "attempt": intent["attempt"]}.items()
+        }
+        expected = {
+            "metadata": {"labels": labels},
+            "spec": {
+                "snapshotName": self.point,
+                "backupMode": "incremental",
+                "labels": labels_in_store,
+            },
+        }
+        current = self.api.get("Backup", self.point, LH)
+        require(
+            current
+            and matches(expected, current)
+            and not current["metadata"].get("deletionTimestamp"),
+            "Native backup submission outcome unresolved or foreign; preserve the object and inspect",
+        )
+        pinned = self.ticket(
+            "backup-object", {"uid": current["metadata"]["uid"], "attempt": intent["attempt"]}
+        )
+
+        def done(o):
+            require(
+                o["metadata"]["uid"] == pinned["uid"]
+                and matches(expected, o)
+                and not o["metadata"].get("deletionTimestamp"),
+                "Native backup was replaced or changed",
+            )
+            return complete(o, self.point, tree["clone"])
+
+        backup = wait(self.api, "Backup", self.point, LH, done, seconds=1800)
+        require(
+            matches(labels_in_store, backup["status"].get("labels", {})),
             "Native backup origin or digest differs",
         )
         archived = self.ticket(
@@ -498,8 +548,10 @@ class Durable(Pilot):
         tree = self.ticket("source-tree")
         if not self.api.get("Backup", self.point, LH):
             require(
-                not self.ticket("archive") and not self.ticket("restored"),
-                "Previously pinned archive disappeared",
+                not self.ticket("backup-intent")
+                and not self.ticket("archive")
+                and not self.ticket("restored"),
+                "A prior native submission is unresolved; preserve scratch and inspect the dedicated local store",
             )
             self.lineage(rec, True)
             clone = self.storage_one("clone", origin=origin)
@@ -519,6 +571,9 @@ class Durable(Pilot):
             else:
                 tree = self.ticket("source-tree", {**self.digest("clone", clone), "clone": clone})
             space_for_receiver(self.api, self.c)
+            identity = settled_clone(self.api, clone)
+            fingerprint = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+            self.ticket("clone-engine", {"clone": clone, "topology": fingerprint})
             snap = self.object(
                 "Snapshot", self.point, LH, spec={"volume": clone, "createSnapshot": True}
             )
@@ -532,7 +587,25 @@ class Durable(Pilot):
                     and o.get("status", {}).get("readyToUse")
                 ),
             )
-            self.api.ensure(
+            require(
+                stable_identity(self.api, clone) == identity,
+                "Scratch replica changed while snapshot was taken",
+            )
+            intent = self.ticket(
+                "backup-intent",
+                {
+                    "attempt": uuid.uuid4().hex,
+                    "clone": clone,
+                    "point": self.point,
+                    "snapshot-uid": snap["metadata"]["uid"],
+                    "topology": fingerprint,
+                },
+            )
+            require(
+                stable_identity(self.api, clone) == identity,
+                "Scratch replica changed before native submission",
+            )
+            submitted = self.api.ensure(
                 "Backup",
                 self.point,
                 LH,
@@ -540,8 +613,14 @@ class Durable(Pilot):
                 spec={
                     "snapshotName": self.point,
                     "backupMode": "incremental",
-                    "labels": {"soyspray-" + k: v for k, v in {**rec, **tree}.items()},
+                    "labels": {
+                        "soyspray-" + k: v
+                        for k, v in {**rec, **tree, "attempt": intent["attempt"]}.items()
+                    },
                 },
+            )
+            self.ticket(
+                "backup-object", {"uid": submitted["metadata"]["uid"], "attempt": intent["attempt"]}
             )
         require(tree and tree["clone"] not in HANDLES, "No source filesystem evidence")
         archived = self.archive(rec, tree)

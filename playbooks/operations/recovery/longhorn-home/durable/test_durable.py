@@ -19,6 +19,7 @@ def modules():
         ("pilot", HERE.parent / "pilot.py"),
         ("capacity", HERE.parent / "boys/capacity.py"),
         ("boys_operation", HERE.parent / "boys/operation.py"),
+        ("scratch_identity", HERE.parent / "vaultwarden/retry.py"),
         ("durable", HERE / "operation.py"),
         ("tree_payload", HERE / "payload.py"),
     ):
@@ -104,6 +105,8 @@ def test_serial_proof_releases_clone_then_restores_and_rechecks_backup(modules, 
     op.serial = op.isolate = Mock()
     for k in ("target", "credentials", "space", "space_for_receiver"):
         monkeypatch.setattr(m, k, lambda *args, **kwargs: None)
+    monkeypatch.setattr(m, "settled_clone", lambda *a: ("vol", "engine", "replica", "addr"))
+    monkeypatch.setattr(m, "stable_identity", m.settled_clone)
     monkeypatch.setattr(m, "inspect", lambda a, b: rec)
     op.lineage = Mock()
     active = []
@@ -157,6 +160,8 @@ def test_serial_proof_releases_clone_then_restores_and_rechecks_backup(modules, 
             },
         }
 
+        return natives[kind, name]
+
     op.storage_one = storage
     op.release = release
     op.object = obj
@@ -167,6 +172,11 @@ def test_serial_proof_releases_clone_then_restores_and_rechecks_backup(modules, 
     assert tickets["restored"]["backup-uid"] == "backup-uid"
     op.run_proof()
     assert len(sequence) == 4
+    original = natives.pop(("Backup", op.point))
+    with pytest.raises(m.PilotError, match="unresolved"):
+        op.run_proof()
+    assert len(sequence) == 4 and api.ensure.call_count == 1
+    natives["Backup", op.point] = original
     natives["Backup", op.point]["metadata"]["uid"] = "replacement"
     with pytest.raises(AssertionError):
         op.run_proof()
@@ -204,3 +214,27 @@ def test_proof_requires_matching_fixed_external_boys_helper(modules, monkeypatch
     with pytest.raises(m.PilotError, match="node-1"):
         m.check_installed_boys_policy("0" * 64)
     m.check_installed_boys_policy(pin)
+
+
+def test_stability_restarts_after_replica_turnover_or_gap(modules, monkeypatch):
+    m, _ = modules
+    now = [0]
+    vals = []
+    monkeypatch.setattr(m.time, "monotonic", lambda: now[0])
+
+    def sleep(seconds):
+        # A stalled observation loses proof of the intervening time.
+        now[0] += 10 if now[0] == 18 else seconds
+
+    monkeypatch.setattr(m.time, "sleep", sleep)
+
+    def observe(api, clone):
+        vals.append(now[0])
+        return ("old" if now[0] < 12 else "new",)
+
+    monkeypatch.setattr(m, "stable_identity", observe)
+    assert m.settled_clone(None, "pvc-11111111-1111-4111-8111-111111111111") == ("new",)
+    assert vals[-1] >= 48 and 28 in vals
+    monkeypatch.setattr(m, "stable_identity", lambda *a: None)
+    with pytest.raises(m.PilotError, match="continuously stable"):
+        m.settled_clone(None, "pvc-11111111-1111-4111-8111-111111111111")
