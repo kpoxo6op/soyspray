@@ -233,6 +233,19 @@ def wal_bounds(wal, size):
     return start, start + size
 
 
+def existing_scratch(catalog, live_data, target, segment_size, fallback):
+    # A Barman base excludes the production pg_wal spool. Reference both its
+    # own database size and current files, plus every segment needed for replay.
+    catalog_size = catalog.get("cluster_size", "")
+    if not catalog_size.isdecimal() or int(catalog_size) < 1:
+        return fallback
+    begin, _ = wal_bounds(catalog["begin_wal"], segment_size)
+    end = lsn_number(target)
+    require(begin <= end < begin + 64 * segment_size, "Unexpected restore WAL span")
+    replay = (1 + (end - begin) // segment_size) * segment_size
+    return scratch_size(max(int(catalog_size), live_data) + replay)
+
+
 def wal_records(ns, pod, timeline, start, stop):
     # Decode inside the local postgres pod. Only record coordinates, lengths and
     # an allowlisted classification leave it. Unknown record types fail closed.
@@ -1013,6 +1026,13 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             require(code == "200", "Scoped reader cannot access expected complete home WAL")
             target = sealed_target(self.ns, self.primary, endpoint, wal, timeline, size)
             if target:
+                self.scratch = existing_scratch(
+                    values,
+                    pgdata_bytes(self.ns, self.primary, exclude_wal=True),
+                    target,
+                    size,
+                    self.scratch,
+                )
                 print(
                     f"Verified existing local catalog: {self.server} base {base_id}, system {self.system}, "
                     f"timeline {timeline}, completed post-base record {target}",

@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 from pilot import (
     Pilot,
     denied,
+    existing_scratch,
     local_region,
     metadata_tail,
     receiver_preflight,
@@ -131,6 +132,22 @@ class PilotSafety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Required local WAL missing"):
                 self.pilot.base_coverage("20261203T023155", repair=True)
             sql.assert_not_called()
+
+    def test_restore_scratch_includes_base_and_replay_but_not_primary_wal_spool(self):
+        catalog = {"cluster_size": "187942144", "begin_wal": "0000001C00000076000000AB"}
+        self.assertEqual(existing_scratch(catalog, 190119936, "76/AC08BA90", 2**24, 6), 3)
+        self.assertEqual(
+            existing_scratch(
+                {**catalog, "cluster_size": "None"}, 190119936, "76/AC08BA90", 2**24, 6
+            ),
+            6,
+        )
+        self.assertGreater(
+            existing_scratch(
+                {**catalog, "cluster_size": str(4 * 2**30)}, 190119936, "76/AC08BA90", 2**24, 6
+            ),
+            4,
+        )
 
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()
