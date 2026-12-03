@@ -544,18 +544,9 @@ class Steady(Pilot):
             self.create(PG, "Cluster", self.drill, self.restored, spec)
             pod = self.ready(self.drill, self.restored)
             self.verify_placement(self.drill, pod, "node-1")
-            require(
-                sql(
-                    self.drill,
-                    pod,
-                    self.db,
-                    f"SELECT NOT pg_is_in_recovery() AND pg_last_wal_replay_lsn() "
-                    f">= '{target}' AND EXISTS (SELECT FROM {self.table} LIMIT 1)",
-                )
-                == "t",
-                "Historical post-base application and WAL verification failed",
-            )
+            proof = self.recovered_sql(pod, target, int(later["beginWal"][:8], 16))
             result = {
+                "postgres_stop": proof,
                 "system_id": self.system,
                 "base": base["backupId"],
                 "target_lsn": target,

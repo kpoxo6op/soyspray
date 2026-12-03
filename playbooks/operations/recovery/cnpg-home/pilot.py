@@ -1307,6 +1307,71 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             "No verified complete post-base record in the bounded local archive range"
         )
 
+    def recovered_sql(self, pod, target, timeline):
+        # CNPG stops/restarts PostgreSQL after its full-recovery Job. The marker
+        # written by PostgreSQL at promotion survives that restart.
+        expected = lsn_number(target)
+        fields = sql(
+            self.drill,
+            pod,
+            self.db,
+            "SELECT NOT pg_is_in_recovery(), system_identifier, "
+            f"EXISTS (SELECT FROM {self.table} LIMIT 1), coalesce(pg_last_wal_replay_lsn()::text,''), "
+            "CASE WHEN NOT pg_is_in_recovery() THEN left(pg_walfile_name(pg_current_wal_lsn()),8) ELSE '' END "
+            "FROM pg_control_system()",
+        ).split("|")
+        require(len(fields) == 5, "Invalid restored SQL evidence")
+        primary, system, rows, last, child = fields
+        print(
+            f"Restored SQL primary={primary} matching_system={system == self.system} "
+            f"application_row_exists={rows} reported_replay={last or 'NULL'} child_timeline={child}",
+            flush=True,
+        )
+        require(
+            primary == "t"
+            and system == self.system
+            and rows == "t"
+            and (not last or lsn_number(last) >= expected)
+            and re.fullmatch("[0-9A-F]{8}", child)
+            and int(child, 16) > timeline,
+            "Restored primary, system, application or replay evidence failed",
+        )
+        # Only allowlisted coordinates/reason leave SQL. Inspect the LAST noncomment
+        # ancestry record, not an older parent's otherwise-valid recovery marker.
+        pattern = (
+            r"^\s*([0-9]+)\s+([0-9A-F]+/[0-9A-F]+)\s+(after|before) LSN ([0-9A-F]+/[0-9A-F]+)\s*$"
+        )
+        report = sql(
+            self.drill,
+            pod,
+            self.db,
+            f"SELECT array_to_string(regexp_match(line,'{pattern}'),'|') FROM "
+            f"regexp_split_to_table(pg_read_file('pg_wal/{child}.history',0,32768,true),chr(10)) "
+            "WITH ORDINALITY AS h(line,n) WHERE btrim(line)<>'' AND ltrim(line) NOT LIKE '#%' ORDER BY n DESC LIMIT 1",
+        )
+        match = report.split("|")
+        require(len(match) == 4, "PostgreSQL promotion history lacks an explicit LSN stop marker")
+        parent, fork, side, stop = match
+        print(
+            f"PostgreSQL stop parent_tli={parent} fork={fork} reason={side} LSN {stop}", flush=True
+        )
+        require(
+            parent == str(timeline)
+            and side == "after"
+            and lsn_number(stop) == expected
+            and lsn_number(fork) > expected,
+            "Promoted PostgreSQL timeline did not stop after the exact verified target record",
+        )
+        return {
+            "child_timeline": int(child, 16),
+            "parent_timeline": timeline,
+            "fork_lsn": fork,
+            "stop_lsn": stop,
+            "stop_side": side,
+            "reported_replay_lsn": last or None,
+            "application_row_exists": True,
+        }
+
     def restore_proof(self, backup, lsn, timeline, standby_gib=None, completion_delay=None):
         self.scratch_node = (
             "node-1" if self.ram_token or room("node-1") >= self.scratch * GIB else "node-2"
@@ -1331,16 +1396,7 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
         self.create(PG, "Cluster", self.drill, self.restored, spec)
         restored = self.ready(self.drill, self.restored)
         self.verify_placement(self.drill, restored, self.scratch_node)
-        proof = sql(
-            self.drill,
-            restored,
-            self.db,
-            f"SELECT NOT pg_is_in_recovery() AND pg_last_wal_replay_lsn() >= '{lsn}' "
-            f"AND EXISTS (SELECT FROM {self.table} LIMIT 1)",
-        )
-        require(
-            proof == "t", "Isolated recovery did not verify the WAL target and application data"
-        )
+        proof = self.recovered_sql(restored, lsn, timeline)
         restored_bytes = pgdata_bytes(self.drill, restored)
         restore_seconds = time.monotonic() - restore_started
         print(
@@ -1357,6 +1413,7 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             "base": backup["backupId"],
             "target_lsn": lsn,
             "timeline": timeline,
+            "postgres_stop": proof,
             "sealed_target_wait_seconds": completion_delay,
             "restore_seconds": restore_seconds,
             "standby_gib": standby_gib,

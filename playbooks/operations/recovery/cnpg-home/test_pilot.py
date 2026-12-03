@@ -236,6 +236,21 @@ class PilotSafety(unittest.TestCase):
                 ram.check_host()
             command.assert_not_called()
 
+    def test_promoted_restart_requires_native_exact_stop_and_real_rows(self):
+        state = f"t|{self.pilot.system}|t||0000001D"
+        with patch("pilot.sql", side_effect=[state, "28|76/AC08BB40|after|76/AC08BAD0"]):
+            result = self.pilot.recovered_sql("pod", "76/AC08BAD0", 28)
+            self.assertIsNone(result["reported_replay_lsn"])
+            self.assertEqual(result["stop_lsn"], "76/AC08BAD0")
+        for first, second in [
+            (state, "27|76/AC08BB40|after|76/AC08BAD0"),
+            (state, "28|76/AC08BB40|before|76/AC08BAD0"),
+            (state, "28|76/AC08BB40|after|76/AC08BB10"),
+            (state.replace("|t||", "|f||"), ""),
+        ]:
+            with patch("pilot.sql", side_effect=[first, second]), self.assertRaises(RuntimeError):
+                self.pilot.recovered_sql("pod", "76/AC08BAD0", 28)
+
     def test_source_and_drill_have_disjoint_routes(self):
         seed = self.pilot.replica_spec()
         restore = self.pilot.restore_spec("20261202T033000", "75/9810392C", 26)
