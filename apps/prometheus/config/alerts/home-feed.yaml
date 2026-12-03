@@ -34,3 +34,66 @@ spec:
           annotations:
             summary: "The last completed paired Immich home backup started at least one hour ago."
             description: "Check the scheduled home Job, its receiver and the independent restore evidence."
+    - name: longhorn-home-qualification
+      interval: 1m
+      rules:
+        - alert: LonghornHomeObservationMissing
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(boys|mqtt)-observed"}) > 630
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-observed"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-observed"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A home Longhorn recovery observer has stopped reporting"
+            description: "Check the native watch timer on node-1 for Boys or node-0 for Mosquitto and the kube-state-metrics scrape."
+        - alert: LonghornHomeSchedulerUnhealthy
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(boys|mqtt)-scheduler"}) > 630
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-scheduler"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-scheduler"})
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A home recovery source or archive scheduler is unhealthy"
+            description: "Check the native recurring-job membership, Kubernetes CronJob, host timer and last service result."
+        - alert: LonghornHomeQualificationRunwayLow
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(boys|mqtt)-runway"}) > 630
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-runway"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-runway"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The local backup qualification window needs attention"
+            description: "At most seven days of the count or time budget remain, or its monitor is unavailable. Check capacity and the approved continuing policy."
+        - alert: BoysHomeRecoveryPointGettingOld
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-source"}) >= 2700
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The newest independent Boys home recovery point is at least 45 minutes old"
+        - alert: BoysHomeRecoveryPointStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-source"}) >= 3600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-boys-source"})
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Boys has no independent home recovery point under one hour old"
+        - alert: MosquittoHomeRecoveryPointStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-source"}) >= 86400
+            or (absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-source"})
+                and on () kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-mqtt-due"})
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Mosquitto has missed its daily independent home recovery objective"

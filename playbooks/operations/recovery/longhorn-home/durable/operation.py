@@ -257,6 +257,59 @@ def inspect(api, claim, job=DAILY):
     }
 
 
+def reader_node(api, handle):
+    """Keep best-effort scratch locality from requesting a second physical copy."""
+    volume = api.get("Volume", handle, LH)
+    require(
+        handle not in HANDLES
+        and volume
+        and volume["spec"]["numberOfReplicas"] == 1
+        and volume["spec"]["backupTargetName"] == TARGET,
+        "Unrecognized scratch locality",
+    )
+    replicas = api.request(
+        "GET",
+        "/apis/longhorn.io/v1beta2/namespaces/longhorn-system/replicas?"
+        + urlencode({"labelSelector": "longhornvolume=" + handle}),
+    )["items"]
+    placed = []
+    for r in replicas:
+        attrs, state = r["spec"], r["status"]
+        require(
+            attrs.get("volumeName") == handle
+            and not r["metadata"].get("deletionTimestamp")
+            and not attrs.get("evictionRequested")
+            and not attrs.get("failedAt"),
+            "Unstable scratch replica",
+        )
+        if attrs.get("nodeID") and attrs.get("diskID") and attrs.get("dataDirectoryName"):
+            placed.append(attrs["nodeID"])
+        else:
+            require(
+                state.get("currentState") == "stopped"
+                and not state.get("started")
+                and not state.get("starting")
+                and not any(
+                    attrs.get(k)
+                    for k in (
+                        "nodeID",
+                        "diskID",
+                        "diskPath",
+                        "dataDirectoryName",
+                        "healthyAt",
+                        "lastHealthyAt",
+                        "lastFailedAt",
+                    )
+                )
+                and not any(
+                    state.get(k) for k in ("ip", "storageIP", "port", "instanceManagerName")
+                ),
+                "Unexpected extra scratch replica",
+            )
+    require(len(placed) == 1, "Expected exactly one physical scratch replica for reader placement")
+    return placed[0]
+
+
 def settled_clone(api, clone):
     require(
         clone not in HANDLES and re.fullmatch(r"pvc-[0-9a-f-]{36}", clone),
@@ -520,16 +573,23 @@ class Durable(Pilot):
             ),
             "Foreign pod in proof namespace",
         )
+        node = reader_node(self.api, handle)
+        spec = reader_spec(name, self.c["mib"] * MIB)
         for current in pods:
-            if legacy_reader(current, name, self.c["mib"] * MIB):
+            older = legacy_reader(current, name, self.c["mib"] * MIB)
+            require(older or matches(spec, current["spec"]), "Foreign source reader")
+            if older or (current["spec"].get("nodeName") and current["spec"]["nodeName"] != node):
                 self.api.remove("Pod", name + "-hash", self.ns, self.labels, checked=current)
                 deadline = time.monotonic() + 120
                 while self.api.get("Pod", name + "-hash", self.ns):
                     require(time.monotonic() < deadline, "Legacy scratch reader still releasing")
                     time.sleep(1)
-        pod = self.object(
-            "Pod", name + "-hash", self.ns, spec=reader_spec(name, self.c["mib"] * MIB)
-        )
+        # Retain a previous verified holder already on the correct node. A new pod
+        # uses the scheduler (including ordinary capacity and taint admission).
+        existing = self.api.get("Pod", name + "-hash", self.ns)
+        if not existing or existing["spec"].get("nodeSelector"):
+            spec["nodeSelector"] = {"kubernetes.io/hostname": node}
+        pod = self.object("Pod", name + "-hash", self.ns, spec=spec)
 
         effective = pod["spec"]
         require(
@@ -714,6 +774,7 @@ class Durable(Pilot):
             self.lineage(rec, True)
             if tree:
                 require(tree["clone"] == clone, "Pinned source clone replaced")
+                self.compare(tree, self.digest("clone", clone))
             else:
                 tree = self.ticket("source-tree", {**self.digest("clone", clone), "clone": clone})
             space_for_receiver(self.api, self.c)

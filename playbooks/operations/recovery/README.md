@@ -170,6 +170,15 @@ with three replicas. It enables filesystem freezing for these volumes and
 assigns each claim to its explicit `critical` or `durable-small` group. It keeps their names, claims,
 data, and application ownership.
 
+The playbook also reconciles freeze and group settings for a claim already
+promoted to `seagate-home`. Record its exact PVC UID (`claim_uid`) and
+Longhorn Volume UID (`volume_uid`) under the app's name in
+`recovery_home_owners` as part of its separately reviewed one-source
+cutover. The register starts empty. Missing registration, a changed UID
+or a target that disagrees with registration stops reconciliation before a
+volume write. The common playbook cannot promote a source to Seagate or
+move a registered source back to AWS.
+
 Push the branch and run `make check`. Use the standard inventory and privilege
 settings for check mode, then omit `--check` to apply:
 

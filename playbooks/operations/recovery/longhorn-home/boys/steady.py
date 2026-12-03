@@ -7,7 +7,7 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from itertools import pairwise
 
 from capacity import check as check_capacity
@@ -395,7 +395,10 @@ class Stream(Boys):
 
 
 def coverage(api):
+    from window import summarize
+
     captures = []
+    independent = {}
     for b in list_resources(api, "Backup", LH, "backup-target=" + TARGET):
         name = b["metadata"]["name"]
         status = b.get("status", {})
@@ -409,6 +412,8 @@ def coverage(api):
         require(complete(b, name, status["volumeName"]), "Invalid indexed home point")
         stamp = tags["soyspray-source-time"]
         captures.append((stamp, name, b["metadata"]["uid"], tags["soyspray-sha256"]))
+        if tags.get("soyspray-source-job") == "seagate-home-src":
+            independent[b["metadata"]["uid"]] = stamp
     captures.sort()
     if not captures:
         return {"completed": 0}
@@ -439,35 +444,29 @@ def coverage(api):
         "lh-home-boys-parallel",
         "soyspray.vip/evidence=local-availability,soyspray.vip/stream=boys-parallel",
     )
-    by_uid = {c[2]: c[0] for c in captures}
     available = sorted(
         (r["metadata"]["creationTimestamp"], r["data"]["captured"])
         for r in evidence
         if r.get("immutable")
         and r.get("data", {}).get("sourceJob") == "seagate-home-src"
-        and by_uid.get(r["data"].get("backupUID")) == r["data"].get("captured")
+        and independent.get(r["data"].get("backupUID")) == r["data"].get("captured")
+        and r["data"].get("captured")
     )
-    newest_capture = None
-    worst_age = 0
-    for observed, captured in available:
-        if newest_capture is not None:
-            worst_age = max(worst_age, age(newest_capture) - age(observed))
-        newest_capture = max(newest_capture or captured, captured)
-    if newest_capture:
-        worst_age = max(worst_age, age(newest_capture))
+
+    def utc_seconds(value):
+        return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+
+    observed = [(utc_seconds(o), utc_seconds(c)) for o, c in available]
+    rolling = summarize(observed, int(datetime.now(timezone.utc).timestamp()))
+    worst = rolling["worst_independent_recovery_age_seconds"]
     return {
+        **rolling,
         "independent_confirmed_points": len(available),
-        "worst_independent_recovery_age_seconds": round(worst_age) if available else None,
-        "independent_gap_at_least_one_hour": worst_age >= 3600 if available else None,
+        "independent_gap_at_least_one_hour": worst >= 3600 if worst is not None else None,
         "first_independent_observation": available[0][0] if available else None,
         "independent_observed_span_seconds": round(age(available[0][0]) - age(available[-1][0]))
         if available
         else 0,
-        "independent_seven_day_rpo_baseline": bool(
-            available
-            and age(available[0][0]) - age(available[-1][0]) >= 7 * 86400
-            and worst_age < 3600
-        ),
         "completed": len(captures),
         "oldest": oldest[1],
         "newest": newest[1],
