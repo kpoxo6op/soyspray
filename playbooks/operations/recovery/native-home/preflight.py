@@ -13,7 +13,7 @@ from pathlib import Path
 
 IP = "192.168.20.10"
 GIB = 1024**3
-PORTS = {"longhorn": 9444, "authentik": 9445, "immich-cnpg": 9446}
+PORTS = {"longhorn": 9444, "authentik": 9445, "immich-cnpg": 9446, "node": 9447, "obsidian": 9448}
 
 
 def show(*args):

@@ -1,7 +1,6 @@
 """Bounded native Seagate receivers. Root runs this helper only on node-0."""
 
 import argparse
-import base64
 import fcntl
 import hashlib
 import hmac
@@ -61,7 +60,19 @@ def bucket_policy(lane, readonly):
     bucket = "arn:aws:s3:::" + p["bucket"]
     # Dedicated service exposes precisely one source bucket. Bucket HEAD/List has no prefix
     # for some native SDKs; the underlying object scope is still constrained to the pilot.
-    scope = p["object_prefix"] + ("*" if lane == "longhorn" else "*/*")
+    if lane == "obsidian":
+        # Couch's insert-only uploader uses one PutObject; reader uses only GetObject.
+        return {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": ["s3:GetObject" if readonly else "s3:PutObject"],
+                    "Resource": [bucket + "/pilot/*/obsidian-main.json"],
+                }
+            ],
+        }
+    scope = p["object_prefix"] + ("*" if lane in ("longhorn", "node") else "*/*")
     bucket_actions = ["s3:GetBucketLocation", "s3:ListBucket"]
     actions = ["s3:GetObject"]
     if not readonly:
@@ -69,13 +80,19 @@ def bucket_policy(lane, readonly):
         actions += ["s3:PutObject", "s3:ListMultipartUploadParts", "s3:AbortMultipartUpload"]
         if lane == "longhorn":
             actions.append("s3:DeleteObject")  # Backupstore releases its own lock objects.
-    return {
-        "Version": "2012-10-17",
-        "Statement": [
-            {"Effect": "Allow", "Action": bucket_actions, "Resource": [bucket]},
-            {"Effect": "Allow", "Action": actions, "Resource": [bucket + "/" + scope]},
-        ],
-    }
+    statements = [
+        {"Effect": "Allow", "Action": bucket_actions, "Resource": [bucket]},
+        {"Effect": "Allow", "Action": actions, "Resource": [bucket + "/" + scope]},
+    ]
+    if lane == "node" and not readonly:
+        statements.append(
+            {
+                "Effect": "Allow",
+                "Action": ["s3:DeleteObject"],
+                "Resource": [bucket + "/node/locks/*"],
+            }
+        )
+    return {"Version": "2012-10-17", "Statement": statements}
 
 
 def identity(shared, seed, role):
@@ -103,7 +120,7 @@ def prepare(shared, lane, growth, root_seed):
     config = {"identities": [], "policies": []}
     for role in ("writer", "reader"):
         creds = identity(shared, seed, role)
-        family = "longhorn" if lane == "longhorn" else "cnpg"
+        family = "cnpg" if lane in ("authentik", "immich-cnpg") else lane
         shared.match_or_write(
             shared.ETC / f"{family}-{role}.json", json.dumps(creds, sort_keys=True).encode()
         )
@@ -221,7 +238,9 @@ def probe(shared, lane, local):
     p = PROFILES[lane]
     bucket = p["bucket"]
     prefix = p["object_prefix"] + (
-        ".soyspray-native-probe/" if lane == "longhorn" else "receiver-verification/"
+        ".soyspray-native-probe/"
+        if lane in ("longhorn", "node", "obsidian")
+        else "receiver-verification/"
     )
     seed = shared.seed()
     writer = identity(shared, seed, "writer")
@@ -240,36 +259,50 @@ def probe(shared, lane, local):
     listing = bucket + "?list-type=2&max-keys=1&prefix=" + quote(prefix, safe="")
     key = bucket + "/" + prefix + "marker-v1"
     marker = "soyspray-native-verify-v1-" + lane
-    for creds in (reader, writer):
-        ask("HEAD", bucket, creds, {200})
-        ask("GET", bucket + "?location=", creds, {200})
-        ask("GET", listing, creds, {200})
-        ask("GET", bucket + "/outside-prefix", creds, {403})
-    ask("GET", listing, None, {403})
-    code, _ = ask("GET", key, reader, {200, 404})
-    if code == 404:
+    couch = lane == "obsidian"
+    if couch:
+        key = bucket + "/" + prefix + "obsidian-main.json"
+        # Prefix starts with a dot and cannot collide with an application run ID.
         ask("PUT", key, writer, {200, 412}, data=marker, headers=["If-None-Match: *"])
+        ask("PUT", key, writer, {412}, data=marker, headers=["If-None-Match: *"])
+        ask("GET", key, writer, {403})
+        for creds in (reader, writer):
+            ask("GET", listing, creds, {403})
+    else:
+        for creds in (reader, writer):
+            ask("HEAD", bucket, creds, {200})
+            ask("GET", bucket + "?location=", creds, {200})
+            ask("GET", listing, creds, {200})
+            ask("GET", bucket + "/outside-prefix", creds, {403})
+        code, _ = ask("GET", key, reader, {200, 404})
+        if code == 404:
+            ask("PUT", key, writer, {200, 412}, data=marker, headers=["If-None-Match: *"])
+    ask("GET", listing, None, {403})
     _, content = ask("GET", key, reader, {200})
     need(content == marker.encode(), "Owned marker content mismatch")
     _, part = ask("GET", key, reader, {206}, headers=["Range: bytes=0-3"])
     need(part == b"soys", "Range read mismatch")
     # Reader cannot create, delete, or start multipart. Tests touch only receiver-owned controls.
     negative = bucket + "/" + prefix + "permission-check-" + secrets.token_hex(16)
-    ask("GET", negative, writer, {404})
+    if couch:
+        negative += "/obsidian-main.json"
+    else:
+        ask("GET", negative, writer, {404})
     ask("PUT", negative, reader, {403}, data="permission-check", headers=["If-None-Match: *"])
     ask("DELETE", negative, reader, {403})
     ask("POST", negative + "?uploads=", reader, {403})
     if lane != "longhorn":
         ask("DELETE", negative, writer, {403})
-    # Create and abort only this invocation's incomplete synthetic multipart upload.
-    _, xml = ask("POST", key + "?uploads=", writer, {200})
-    upload_id = ElementTree.fromstring(xml).findtext("{*}UploadId")
-    need(upload_id, "No multipart upload identifier returned")
-    upload = key + "?uploadId=" + quote(upload_id, safe="")
-    try:
-        ask("GET", upload, writer, {200})
-    finally:
-        ask("DELETE", upload, writer, {204, 200})
+    if not couch:
+        # Create and abort only this invocation's incomplete synthetic multipart upload.
+        _, xml = ask("POST", key + "?uploads=", writer, {200})
+        upload_id = ElementTree.fromstring(xml).findtext("{*}UploadId")
+        need(upload_id, "No multipart upload identifier returned")
+        upload = key + "?uploadId=" + quote(upload_id, safe="")
+        try:
+            ask("GET", upload, writer, {200})
+        finally:
+            ask("DELETE", upload, writer, {204, 200})
     if not local:
         advertised_get(p["port"], key, reader, marker)
         # The separate active endpoints must reject both credentials of this lane.
@@ -298,53 +331,6 @@ def probe(shared, lane, local):
                         "Foreign receiver accepted the identity or returned an unexpected error",
                     )
     print(f"{lane} private_tls={local} role-bound checks passed")
-
-
-def install_longhorn_secret(shared):
-    secret = identity(shared, shared.seed(), "writer")
-    fields = {
-        "AWS_ACCESS_KEY_ID": secret["AWS_ACCESS_KEY_ID"],
-        "AWS_SECRET_ACCESS_KEY": secret["AWS_SECRET_ACCESS_KEY"],
-        "AWS_CERT": secret["ca.crt"],
-        "VIRTUAL_HOSTED_STYLE": "false",
-        "AWS_ENDPOINTS": f"https://{ADDRESS}:{PROFILES['longhorn']['port']}",
-    }
-    data = {k: base64.b64encode(v.encode()).decode() for k, v in fields.items()}
-    args = [
-        "kubectl",
-        "--kubeconfig=/etc/kubernetes/admin.conf",
-        "--request-timeout=15s",
-        "-n",
-        "longhorn-system",
-    ]
-    name = "longhorn-home-s3"
-    labels = {"soyspray.vip/native-lane": "longhorn"}
-    current = shared.run(*args, "get", "secret", name, "--ignore-not-found", "-o", "json")
-    if current.strip():
-        obj = json.loads(current)
-        need(
-            obj.get("immutable")
-            and obj.get("data") == data
-            and obj["metadata"].get("labels", {}).get("soyspray.vip/native-lane") == "longhorn",
-            "Existing Longhorn Secret is foreign or differs",
-        )
-        return
-    obj = {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": name, "labels": labels},
-        "immutable": True,
-        "type": "Opaque",
-        "data": data,
-    }
-    subprocess.run(
-        [*args, "create", "-f", "-"],
-        input=json.dumps(obj).encode(),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=True,
-    )
-    print("Created scoped Longhorn canary credentials")
 
 
 def main():
@@ -381,11 +367,13 @@ def main():
         elif args.action == "lan":
             probe(shared, args.lane, False)
         else:
-            need(
-                args.lane == "longhorn",
-                "CNPG owner provisions source/drill Secrets from the node-local files",
-            )
-            install_longhorn_secret(shared)
+            import secondary
+
+            need(args.lane == "node", "Only the node profile initializes Restic")
+            seed = shared.seed()
+            writer = identity(shared, seed, "writer")
+            uid = secondary.node_secret(shared, seed, writer)
+            secondary.initialize_repo(shared, writer, request, uid)
 
 
 if __name__ == "__main__":

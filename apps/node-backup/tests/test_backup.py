@@ -97,6 +97,33 @@ else:
     def report(self) -> dict:
         return json.loads((self.work / "reports" / "report.json").read_text())
 
+    def test_home_pilot_never_invokes_retention_or_lists_filenames_in_stdout(self):
+        import hashlib
+        import ssl
+
+        self.install_fake_success_restic()
+        fake = self.root / "restic"
+        fake.write_text(fake.read_text().replace("    pass", "    raise SystemExit(88)"))
+        der = b"test"
+        cert = self.root / "test-ca.pem"
+        cert.write_text(ssl.DER_cert_to_PEM_cert(der))
+        environment = self.environment(self.root)
+        environment.update(
+            RESTIC_REPOSITORY="s3:https://192.168.20.10:9447/node-backup-home-pilot/node",
+            RESTIC_CACERT=str(cert),
+            NODE_HOME_CA_SHA256=hashlib.sha256(der).hexdigest(),
+            PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+        )
+        result = subprocess.run(
+            ["python3", "-c", "import sys; from backup import run; sys.exit(run(home_pilot=True))"],
+            cwd=SCRIPT.parent,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(result.stdout), {"status": "passed", "snapshot_id": "a" * 64})
+
     def test_concurrent_writer_creates_integrity_checked_shadow(self) -> None:
         repository = self.root / "repository"
         writer_started = threading.Event()

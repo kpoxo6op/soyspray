@@ -86,3 +86,54 @@ This does not prove playback; check the existing Jellyfin playback command separ
 The first real restore verified 9,562 files, all saved hashes, and Jellyfin SQLite
 integrity and row counts. Operator evidence is private. A successful backup log
 and its snapshot ID must be retained with each manually accepted restore.
+
+## Single-run home pilot
+
+The `home-backup` entry point starts one Job from node-1 while the AWS
+CronJob is enabled and idle. Provide a separately built and reviewed
+digest of this package supporting `run(home_pilot=True)`. Older images
+reject this call before backing up. The home path takes a SQLite shadow,
+hashes the selected books and Jellyfin inputs, and verifies the saved tree.
+It skips retention and pruning. It limits the initial source to 2 GiB and
+its temporary workspace to 3 GiB. Serialize the pilot with other backup
+work. Kubernetes retires its Job after a day.
+
+Use the separate node-0 TLS endpoint on port 9447, dedicated bucket
+`node-backup-home-pilot`, prefix `node/`, and confirmed 8 GiB hard limit.
+Provision a fresh Restic repository, restricted writer, and read/list-only
+restore identity before running. In the existing `media` namespace the
+`node-backup-home-writer` Secret must contain `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `RESTIC_PASSWORD`, `HOME_CA_PEM`
+and `RESTIC_REPOSITORY=s3:https://192.168.20.10:9447/node-backup-home-pilot/node`.
+Writer access must allow Restic's normal lock management. Supply the trusted
+CA's DER SHA-256 independently.
+
+On node-1 install the maintained recovery venv, Restic and kubectl.
+Provide `~/.config/soyspray/recovery/node-backup-home-reader.vault.yml`
+with `ca_file`, `ca_sha256`, and `node_backup_home_credentials`.
+This mapping holds the dedicated reader's two S3 keys, `AWS_REGION`,
+`RESTIC_REPOSITORY` and `RESTIC_PASSWORD`. Keep maintenance idle for
+the read-only `--no-lock` check. The exact snapshot is restored on node-1
+with Restic verification, SHA-256/size comparisons and SQLite integrity.
+Reserve 5 GiB on the independent executor.
+
+```sh
+export SOYSPRAY_RECOVERY_KUBECONFIG="$HOME/.kube/config"
+export NODE_HOME_IMAGE NODE_HOME_CA_SHA256 RUN_ID
+make -f apps/node-backup/Makefile home-backup
+make restore-check APP=node-backup PROFILE=home-pilot SNAPSHOT="$snapshot_id"
+```
+
+The Jellyfin database, settings and books in this backup originate on the
+same Seagate that receives the home copy. Keep AWS protection while this
+is their only separate device. A passing local check proves the restored
+format and content at that point. Seagate failure may remove both copies.
+
+The fixed Kubernetes Job name serializes concurrent pilot submissions. The
+run name is included in its attestation. A retry of that run may resume the
+same Job. A different run waits until the previous Job expires.
+
+On the provisioned node-1 root executor, `SOYSPRAY_SECONDARY_ESCROW=1`
+selects `/etc/soyspray-seagate-escrow/node-backup-home-reader.json` with
+the same key schema. Native files must be root-owned regular files with
+mode 0600. The home reader accepts Restic on the executor's PATH.

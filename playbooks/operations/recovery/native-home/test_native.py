@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import native
 import preflight
+import secondary
 
 SOURCE = Path(__file__).resolve().parent.parent / "seagate/receiver.py"
 spec = importlib.util.spec_from_file_location("shared", SOURCE)
@@ -20,8 +21,8 @@ spec.loader.exec_module(shared)
 
 class NativeHomeTest(unittest.TestCase):
     def test_isolated_storage_identities_and_caps(self):
-        self.assertEqual(sum(p["gib"] for p in native.PROFILES.values()), 64)
-        self.assertEqual(len({p["port"] for p in native.PROFILES.values()}), 3)
+        self.assertEqual(sum(p["gib"] for p in native.PROFILES.values()), 74)
+        self.assertEqual(len({p["port"] for p in native.PROFILES.values()}), 5)
         source_key = b"x" * 32
         unique = set()
         for lane, p in native.PROFILES.items():
@@ -37,10 +38,12 @@ class NativeHomeTest(unittest.TestCase):
                 shared.derive(lane_key, role)
                 for role in ("disk-key", "writer-secret", "reader-secret")
             )
-        self.assertEqual(len(unique), 9)
+        self.assertEqual(len(unique), 15)
 
     def test_reference_unit_only_opens_this_bucket_and_object_scope(self):
         for lane, p in native.PROFILES.items():
+            if lane == "obsidian":
+                continue
             read, write = [native.bucket_policy(lane, ro)["Statement"] for ro in (True, False)]
             arn = "arn:aws:s3:::" + p["bucket"]
             self.assertEqual(read[0]["Resource"], [arn])
@@ -52,15 +55,15 @@ class NativeHomeTest(unittest.TestCase):
             self.assertTrue(all("*" not in grant["Action"] for grant in read + write))
 
     def test_growth_and_all_lanes_counted_before_initializing(self):
-        fake = Mock(f_blocks=1000, f_frsize=native.GIB, f_bavail=271)
+        fake = Mock(f_blocks=1000, f_frsize=native.GIB, f_bavail=281)
         with patch.object(native.os, "statvfs", return_value=fake):
             with self.assertRaisesRegex(RuntimeError, "do not fit"):
                 native.reserve(Mock(), 8)
-            fake.f_bavail = 272
+            fake.f_bavail = 282
             native.reserve(Mock(), 8)
 
     def test_verified_prior_lane_reduces_remaining_capacity_once(self):
-        usage = Mock(f_blocks=1000, f_frsize=native.GIB, f_bavail=256)
+        usage = Mock(f_blocks=1000, f_frsize=native.GIB, f_bavail=266)
         owner = Mock(st_mode=stat.S_IFREG | 0o600, st_uid=0, st_nlink=1, st_size=32)
         with (
             patch.object(preflight.os, "statvfs", return_value=usage),
@@ -70,7 +73,7 @@ class NativeHomeTest(unittest.TestCase):
             patch.object(preflight, "allocated", return_value=True) as verify,
         ):
             result = preflight.disk_budget(Path("/srv/media"), native.PROFILES, 8)
-            self.assertEqual(result["remaining_staging_bytes"], 48 * native.GIB)
+            self.assertEqual(result["remaining_staging_bytes"], 58 * native.GIB)
             self.assertEqual(result["verified_allocations"], ["longhorn"])
             verify.return_value = False
             with self.assertRaisesRegex(RuntimeError, "do not fit"):
@@ -129,25 +132,48 @@ class NativeHomeTest(unittest.TestCase):
             signature(9444), "ff6f8fde5a67786d2bcafd6a25ba6e21fafb2dce5dfa82042bde7af308ad8b56"
         )
 
-    def test_secret_generation_pins_identity_and_endpoint(self):
-        with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
-            source = Path(tmp)
-            (source / "tls").mkdir()
-            (source / "tls/ca.pem").write_text("fixture-public-ca")
-            fake = Mock(derive=shared.derive)
-            fake.seed.return_value = os.urandom(32)
-            fake.run.return_value = b'{"metadata": {"labels": {}}, "data": {}, "immutable": true}'
-            with (
-                patch.object(native, "BASE", source),
-                patch.object(native.subprocess, "run") as kubectl,
-            ):
-                self.assertNotEqual(
-                    native.identity(fake, fake.seed(), "writer")["AWS_ACCESS_KEY_ID"],
-                    native.identity(fake, fake.seed(), "reader")["AWS_ACCESS_KEY_ID"],
-                )
-                with self.assertRaisesRegex(RuntimeError, "foreign or differs"):
-                    native.install_longhorn_secret(fake)
-                kubectl.assert_not_called()
+    def test_secondary_rights_do_not_authorize_archive_deletion(self):
+        node = native.bucket_policy("node", False)["Statement"]
+        deletes = [s["Resource"] for s in node if "s3:DeleteObject" in s["Action"]]
+        self.assertEqual(deletes, [["arn:aws:s3:::node-backup-home-pilot/node/locks/*"]])
+        for reader, action in [(True, "s3:GetObject"), (False, "s3:PutObject")]:
+            policy = native.bucket_policy("obsidian", reader)["Statement"]
+            self.assertEqual(
+                policy,
+                [
+                    {
+                        "Effect": "Allow",
+                        "Action": [action],
+                        "Resource": ["arn:aws:s3:::obsidian-home-pilot/pilot/*/obsidian-main.json"],
+                    }
+                ],
+            )
+
+    def test_node_repo_initialization_only_for_exact_probe_prefix(self):
+        xml = b"<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>node/.soyspray-native-probe/marker-v1</Key></Contents></ListBucketResult>"
+        self.assertTrue(secondary.fresh_node_prefix(xml))
+        self.assertFalse(secondary.fresh_node_prefix(xml.replace(b"false", b"true")))
+        self.assertFalse(
+            secondary.fresh_node_prefix(
+                xml.replace(b".soyspray-native-probe/marker-v1", b"data/old-pack")
+            )
+        )
+
+    def test_refuses_to_adopt_a_foreign_node_secret(self):
+        creds = {
+            "AWS_ACCESS_KEY_ID": "test",
+            "AWS_SECRET_ACCESS_KEY": "test",
+            "AWS_REGION": "us-east-1",
+            "ca.crt": "CA",
+        }
+        with patch.object(
+            secondary,
+            "kube",
+            return_value={"immutable": True, "data": {}, "metadata": {"labels": {}}},
+        ) as kube:
+            with self.assertRaisesRegex(RuntimeError, "foreign or differs"):
+                secondary.node_secret(shared, b"0" * 32, creds)
+            self.assertEqual(kube.call_count, 1)
 
 
 if __name__ == "__main__":

@@ -3,16 +3,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
 import shutil
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tempfile
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
@@ -48,9 +49,7 @@ def _file_report(root: Path, logical_root: str) -> list[dict[str, Any]]:
     for path in sorted(root.rglob("*")):
         logical_path = f"{logical_root}/{path.relative_to(root).as_posix()}"
         if path.is_symlink():
-            entries.append(
-                {"path": logical_path, "type": "symlink", "target": os.readlink(path)}
-            )
+            entries.append({"path": logical_path, "type": "symlink", "target": os.readlink(path)})
         elif path.is_file():
             entries.append(
                 {
@@ -158,7 +157,7 @@ def _required_inputs(environment: dict[str, str]) -> None:
         raise RuntimeError("RESTIC_PASSWORD_FILE does not point to a file")
 
 
-def run() -> int:
+def run(*, home_pilot=False) -> int:
     environment = os.environ.copy()
     work = Path(environment.get("BACKUP_WORKDIR", "/work"))
     report_path = work / "reports" / "report.json"
@@ -176,6 +175,19 @@ def run() -> int:
     }
     try:
         _required_inputs(environment)
+        if home_pilot:
+            if (
+                environment.get("RESTIC_REPOSITORY")
+                != "s3:https://192.168.20.10:9447/node-backup-home-pilot/node"
+            ):
+                raise ValueError("Unexpected home repository.")
+            cert = Path(environment["RESTIC_CACERT"]).read_text().strip()
+            if (
+                cert.count("-----BEGIN CERTIFICATE-----") != 1
+                or hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert)).hexdigest()
+                != environment["NODE_HOME_CA_SHA256"]
+            ):
+                raise ValueError("Unexpected home CA.")
         jellyfin_source = Path(environment.get("JELLYFIN_SOURCE", "/source/jellyfin"))
         downloads_source = Path(environment.get("DOWNLOADS_SOURCE", "/source/downloads"))
         database_source = jellyfin_source / "data" / "jellyfin.db"
@@ -185,6 +197,12 @@ def run() -> int:
         if not books_source.is_dir():
             raise FileNotFoundError(f"required directory is missing: {books_source}")
 
+        if home_pilot:
+            # Bound one initial copy on this already shared source disk.
+            roots = [jellyfin_source / name for name in JELLYFIN_DIRS] + [books_source]
+            source_bytes = sum(path.lstat().st_size for root in roots for path in root.rglob("*"))
+            if source_bytes > 2 * 1024**3:
+                raise ValueError("Source exceeds the 2 GiB one-shot pilot bound.")
         work.mkdir(parents=True, exist_ok=True)
         environment.setdefault("AWS_DEFAULT_REGION", environment["AWS_REGION"])
         environment.setdefault("RESTIC_CACHE_DIR", str(work / "cache"))
@@ -193,9 +211,7 @@ def run() -> int:
             stage_jellyfin = stage / "jellyfin"
             stage_books = stage / "books"
             stage_jellyfin.mkdir()
-            report["sqlite"] = _snapshot_sqlite(
-                database_source, stage / "jellyfin.db"
-            )
+            report["sqlite"] = _snapshot_sqlite(database_source, stage / "jellyfin.db")
             for directory in JELLYFIN_DIRS:
                 _copy_tree(jellyfin_source / directory, stage_jellyfin / directory)
             shutil.move(stage / "jellyfin.db", stage_jellyfin / "data" / "jellyfin.db")
@@ -230,23 +246,48 @@ def run() -> int:
             if len(summaries) != 1 or not isinstance(summaries[0].get("snapshot_id"), str):
                 raise RuntimeError("Restic backup returned no valid snapshot summary")
             snapshot_id = summaries[0]["snapshot_id"]
-            if len(snapshot_id) != 64 or any(char not in "0123456789abcdef" for char in snapshot_id):
+            if len(snapshot_id) != 64 or any(
+                char not in "0123456789abcdef" for char in snapshot_id
+            ):
                 raise RuntimeError("Restic backup returned an invalid snapshot id")
             saved_paths = _validate_saved_tree(
                 _run_restic(["ls", "--json", snapshot_id], environment), snapshot_id
             )
             report["snapshot"] = {"id": snapshot_id, "saved_paths": saved_paths}
-            _run_restic(
-                ["forget", "--retry-lock", "5m", "--host",
-                 environment.get("RESTIC_HOST", "soyspray-node-0"),
-                 "--tag", "node-local", "--group-by", "host", "--keep-daily", "30", "--prune"],
-                environment,
-            )
+            if not home_pilot:
+                _run_restic(
+                    [
+                        "forget",
+                        "--retry-lock",
+                        "5m",
+                        "--host",
+                        environment.get("RESTIC_HOST", "soyspray-node-0"),
+                        "--tag",
+                        "node-local",
+                        "--group-by",
+                        "host",
+                        "--keep-daily",
+                        "30",
+                        "--prune",
+                    ],
+                    environment,
+                )
             report["result"] = "passed"
     except Exception as error:  # The report must survive every ordinary failure.
         report["error"] = {"type": type(error).__name__, "message": str(error)}
     _write_report(report_path, report)
-    print(json.dumps({key: value for key, value in report.items() if key != "files"}, sort_keys=True))
+    if home_pilot:
+        print(
+            json.dumps(
+                {"status": report["result"], "snapshot_id": report.get("snapshot", {}).get("id")}
+            )
+        )
+    else:
+        print(
+            json.dumps(
+                {key: value for key, value in report.items() if key != "files"}, sort_keys=True
+            )
+        )
     return 0 if report["result"] == "passed" else 1
 
 

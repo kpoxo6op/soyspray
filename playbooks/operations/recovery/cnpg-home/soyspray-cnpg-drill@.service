@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify a historical %i base and WAL on an independent scratch node
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/soyspray-cnpg-home/steady.py %i drill
+TimeoutStartSec=45min
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes

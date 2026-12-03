@@ -54,6 +54,7 @@
           loop:
             - {src: ../seagate/receiver.py, dest: receiver_common.py}
             - {src: native.py, dest: native.py}
+            - {src: secondary.py, dest: secondary.py}
             - {src: preflight.py, dest: preflight.py}
             - {src: profiles.json, dest: profiles.json}
         - name: Create a Unix group for the selected receiver
@@ -89,11 +90,21 @@
           ansible.builtin.command:
             argv: [python3, /opt/soyspray-native-home/native.py, lan, "{{ native_lane }}"]
           changed_when: false
-        - name: Install only the verified Longhorn target Secret
-          ansible.builtin.command:
-            argv: [python3, /opt/soyspray-native-home/native.py, client, "{{ native_lane }}"]
-          changed_when: false
+        - name: Install only the verified v2 Longhorn target Secret
+          ansible.builtin.script:
+            cmd: ../longhorn-home/target_secret.py
+            executable: /usr/bin/python3
+          register: native_longhorn_key
+          changed_when: native_longhorn_key.stdout | trim == 'created'
           when: native_lane == 'longhorn'
+        - name: Authenticate or initialize the separate node Restic repository
+          ansible.builtin.command:
+            argv: [python3, /opt/soyspray-native-home/native.py, client, node]
+          changed_when: false
+          when: native_lane == 'node'
+        - name: Derive scoped credentials from the existing independent escrow and prove access
+          ansible.builtin.include_tasks: secondary-handoff.yml
+          when: native_lane in ['node', 'obsidian']
         - name: Measure receiver memory after its startup probes
           ansible.builtin.command:
             argv: [systemctl, show, "{{ unit_prefix }}-s3.service", -p, MemoryCurrent, -p, MemoryMax, -p, ActiveState]

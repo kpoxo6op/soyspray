@@ -1,0 +1,91 @@
+---
+- name: Operate a proven parallel home WAL archive
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    steady_action: "{{ cnpg_steady_action | default('inspect') }}"
+    tool_dir: /opt/soyspray-cnpg-home
+  tasks:
+    - name: Validate explicit source and operation
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - cnpg_database | default('') in ['authentik', 'immich']
+          - steady_action in ['inspect', 'activate', 'pause', 'drill']
+    - name: Inspect source and both independently schedulable nodes
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, sys, types
+            helper, worker = json.load(sys.stdin)
+            mod = types.ModuleType('pilot')
+            sys.modules['pilot'] = mod
+            exec(compile(helper, 'pilot.py', 'exec'), mod.__dict__)
+            exec(compile(worker, 'steady.py', 'exec'))
+          - "{{ cnpg_database }}"
+          - inspect
+        stdin: "{{ [lookup('file', 'pilot.py'), lookup('file', 'steady.py')] | to_json }}"
+      changed_when: false
+      check_mode: false
+      register: preflight
+      when: steady_action != 'pause'
+    - name: Report scheduling and source evidence
+      ansible.builtin.debug:
+        var: preflight.stdout_lines
+      when: steady_action != 'pause'
+    - name: Install node-local timers before activating one proven database
+      when: steady_action == 'activate' and not ansible_check_mode
+      block:
+        - name: Prepare the dedicated code directory
+          ansible.builtin.file:
+            path: "{{ tool_dir }}"
+            state: directory
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Install the deterministic worker and backup helpers
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "{{ tool_dir }}/{{ item }}"
+            mode: '0600'
+            owner: root
+            group: root
+          loop: [pilot.py, steady.py]
+        - name: Install bounded local monitoring and weekly historical drill services
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "/etc/systemd/system/{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop:
+            - soyspray-cnpg-home@.service
+            - soyspray-cnpg-home@.timer
+            - soyspray-cnpg-drill@.service
+        - name: Install the source-specific weekly drill schedule
+          ansible.builtin.template:
+            src: historical.timer.j2
+            dest: "/etc/systemd/system/soyspray-cnpg-drill@{{ cnpg_database }}.timer"
+            mode: '0644'
+            owner: root
+            group: root
+        - name: Enable this source's guard before the first streaming connection
+          ansible.builtin.systemd_service:
+            name: "soyspray-cnpg-home@{{ cnpg_database }}.timer"
+            daemon_reload: true
+            enabled: true
+            state: started
+    - name: Run an explicit archive operation
+      ansible.builtin.command:
+        argv: [python3, "{{ tool_dir }}/steady.py", "{{ cnpg_database }}", "{{ steady_action }}"]
+      when: steady_action != 'inspect' and not ansible_check_mode
+      changed_when: true
+    - name: Enable this source's historical restore verification
+      ansible.builtin.systemd_service:
+        name: "soyspray-cnpg-drill@{{ cnpg_database }}.timer"
+        enabled: true
+        state: started
+      when: steady_action == 'activate' and not ansible_check_mode
