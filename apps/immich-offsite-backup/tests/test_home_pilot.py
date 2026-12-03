@@ -115,3 +115,67 @@ def test_pilot_inputs_are_loaded_on_the_seagate_node():
     play = yaml.safe_load((PILOT / "run.yml").read_text())[0]
     assert play["hosts"] == "node-0"
     assert play["become"] is True
+
+
+@pytest.mark.parametrize(
+    "change", ["none", "replaced", "extra-container", "old-inputs"]
+)
+def test_resume_accepts_only_the_matching_job_until_completion(monkeypatch, change):
+    import copy
+    import json
+    import runpy
+
+    runner = runpy.run_path(str(PILOT / "job.py"))["run"]
+    desired = {
+        "activeDeadlineSeconds": 60,
+        "template": {"spec": {"containers": [{"name": "backup"}]}},
+    }
+    name = "immich-home-first-unit"
+    state = {}
+
+    def admitted(resource, uid, actual_name):
+        job = copy.deepcopy(resource)
+        meta = job["metadata"]
+        meta["uid"] = uid
+        meta["name"] = actual_name
+        generated = {
+            "batch.kubernetes.io/controller-uid": uid,
+            "batch.kubernetes.io/job-name": actual_name,
+        }
+        job["spec"]["template"]["metadata"] = {"labels": dict(generated)}
+        job["spec"]["selector"] = {
+            "matchLabels": {"batch.kubernetes.io/controller-uid": uid}
+        }
+        job["spec"]["template"]["spec"]["restartPolicy"] = "Never"
+        return job
+
+    def api(*args, resource=None):
+        if args[:2] == ("get", "secret"):
+            return "immutable-secret-uid"
+        if "--dry-run=server" in args:
+            state["resource"] = copy.deepcopy(resource)
+            return json.dumps(admitted(resource, "dry-run", "immich-home-review-abc"))
+        assert args[:3] == ("get", "job", name)
+        terminal = "--ignore-not-found" not in args
+        uid = "foreign" if terminal and change == "replaced" else "original"
+        job = admitted(state["resource"], uid, name)
+        if change == "old-inputs":
+            job["metadata"]["annotations"].clear()
+        if terminal:
+            job["status"] = {"conditions": [{"type": "Complete", "status": "True"}]}
+            if change == "extra-container":
+                job["spec"]["template"]["spec"]["containers"].append(
+                    {"name": "untrusted"}
+                )
+        return json.dumps(job)
+
+    monkeypatch.setitem(runner.__globals__, "kubectl", api)
+    monkeypatch.setattr(runner.__globals__["time"], "sleep", lambda _: None)
+    inputs = {"name": name, "spec": desired, "cron_uid": "cron"}
+    if change == "none":
+        runner(inputs)
+    else:
+        with pytest.raises(
+            ValueError, match="identity or admitted specification changed"
+        ):
+            runner(inputs)

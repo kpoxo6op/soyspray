@@ -1,47 +1,9 @@
 ---
-- name: Check for an interrupted pilot operation
-  kubernetes.core.k8s_info:
-    kubeconfig: "{{ kubeconfig_path }}"
-    api_version: batch/v1
-    kind: Job
-    namespace: immich
-    name: "{{ home_job_name }}"
-  register: home_existing_job
-
-- name: Reject a name collision outside this procedure
-  ansible.builtin.assert:
-    that:
-      - home_existing_job.resources | length == 0 or
-        (home_existing_job.resources[0].metadata.labels | default({})).get('soyspray.vip/purpose') == 'immich-home-pilot'
-
-- name: Create only a missing pilot operation
+- name: Run or resume the declared Job and verify its identity through completion
   ansible.builtin.command:
-    argv: [kubectl, --kubeconfig, "{{ kubeconfig_path }}", create, -f, '-']
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir + '/job.py') }}"]
     stdin: >-
-      {{ {'apiVersion': 'batch/v1', 'kind': 'Job',
-          'metadata': {'name': home_job_name, 'namespace': 'immich',
-                       'labels': {'soyspray.vip/purpose': 'immich-home-pilot'}},
-          'spec': home_job_spec} | to_json }}
-  when: home_existing_job.resources | length == 0
-  changed_when: true
-
-- name: Wait for a terminal pilot Job condition
-  kubernetes.core.k8s_info:
-    kubeconfig: "{{ kubeconfig_path }}"
-    api_version: batch/v1
-    kind: Job
-    namespace: immich
-    name: "{{ home_job_name }}"
-  register: home_result
-  until: >-
-    home_result.resources | length == 1 and
-    (home_result.resources[0].status.conditions | default([])
-     | selectattr('type', 'in', ['Complete', 'Failed']) | selectattr('status', 'equalto', 'True') | list | length > 0)
-  retries: 730
-  delay: 10
-
-- name: Require a successful pilot operation
-  ansible.builtin.assert:
-    that:
-      - home_result.resources[0].status.conditions | default([])
-        | selectattr('type', 'equalto', 'Complete') | selectattr('status', 'equalto', 'True') | list | length == 1
+      {{ {'name': home_job_name, 'spec': home_job_spec,
+          'cron_uid': home_cron.resources[0].metadata.uid} | to_json }}
+  register: home_job_result
+  changed_when: home_job_result.stdout.startswith('created verified ')

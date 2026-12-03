@@ -1,0 +1,265 @@
+---
+- name: Preflight the approved Seagate and independent recovery recipient
+  hosts: node-0
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Require the exact node and a public PEM file supplied by the operator
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - seagate_expected_fs_uuid is defined
+          - seagate_expected_fs_uuid is match('^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$')
+          - seagate_recovery_ssh_identity is defined
+          - seagate_recovery_ssh_identity is match('^/')
+          - seagate_recovery_public_key is defined
+          - seagate_recovery_public_key is match('^/')
+          - "'-----BEGIN PUBLIC KEY-----' in lookup('ansible.builtin.file', seagate_recovery_public_key)"
+          - "'PRIVATE KEY' not in lookup('ansible.builtin.file', seagate_recovery_public_key)"
+    - name: Prove the operator can use the RSA recipient on a fresh public challenge
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/prove_recipient.py"
+          - "{{ seagate_recovery_public_key }}"
+          - "{{ seagate_recovery_ssh_identity }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Establish private operator configuration directory
+      ansible.builtin.file:
+        path: /etc/soyspray-seagate
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Retain verified ext4 identity across reboots without retargeting
+      ansible.builtin.copy:
+        dest: /etc/soyspray-seagate/expected-fs.uuid
+        content: "{{ seagate_expected_fs_uuid }}\n"
+        force: false
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Reject a different existing operator binding
+      ansible.builtin.command: cat /etc/soyspray-seagate/expected-fs.uuid
+      register: seagate_retained_binding
+      no_log: true
+      changed_when: false
+      failed_when: seagate_retained_binding.rc != 0 or seagate_retained_binding.stdout != seagate_expected_fs_uuid
+    - name: Install only the operator helper
+      ansible.builtin.copy:
+        src: receiver.py
+        dest: /usr/local/sbin/soyspray-seagate-receiver.py
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Verify targeted model, transport, filesystem identity and mount
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py preflight
+      changed_when: false
+
+- name: Create independent RSA envelope recipients without exporting private material
+  hosts: node-1:node-2
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Create or verify protected receiver escrow keys
+      ansible.builtin.script: escrow.sh public
+      register: seagate_rsa_public
+      changed_when: false
+
+- name: Provision the isolated pilot receiver and verify scoped authorization
+  hosts: node-0
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    pilot_etc: /etc/soyspray-seagate
+    binary_dir: /opt/soyspray-seagate-4.56
+    release_url: https://github.com/seaweedfs/seaweedfs/releases/download/4.56/linux_amd64.tar.gz
+    archive_hash: a8e88eddf8d3d11bcc1ed9da13f005a62f30d2c960d0f33e1ad1c34642223a77
+  tasks:
+    - name: Create pilot-private configuration
+      ansible.builtin.file:
+        path: "{{ pilot_etc }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install public recovery recipients without overwriting older keys
+      ansible.builtin.copy:
+        dest: "{{ pilot_etc }}/{{ item.name }}.pem"
+        content: "{{ item.pem | trim }}\n"
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      loop:
+        - {name: operator, pem: "{{ lookup('ansible.builtin.file', seagate_recovery_public_key) }}"}
+        - {name: node-1, pem: "{{ hostvars['node-1'].seagate_rsa_public.stdout }}"}
+        - {name: node-2, pem: "{{ hostvars['node-2'].seagate_rsa_public.stdout }}"}
+      loop_control:
+        label: "{{ item.name }}"
+    - name: Verify supplied operator and escrow public keys match retained keys
+      ansible.builtin.shell: |
+        set -euo pipefail
+        openssl pkey -pubin -in "{{ pilot_etc }}/{{ item.name }}.pem" -outform DER |
+          sha256sum | cut -c1-64
+        openssl pkey -pubin -outform DER | sha256sum | cut -c1-64
+      args:
+        stdin: "{{ item.pem | trim }}\n"
+        executable: /bin/bash
+      loop:
+        - {name: operator, pem: "{{ lookup('ansible.builtin.file', seagate_recovery_public_key) }}"}
+        - {name: node-1, pem: "{{ hostvars['node-1'].seagate_rsa_public.stdout }}"}
+        - {name: node-2, pem: "{{ hostvars['node-2'].seagate_rsa_public.stdout }}"}
+      loop_control:
+        label: "{{ item.name }}"
+      register: seagate_verify_pem
+      failed_when: seagate_verify_pem.rc != 0 or seagate_verify_pem.stdout_lines | length != 2 or seagate_verify_pem.stdout_lines[0] != seagate_verify_pem.stdout_lines[1]
+      changed_when: false
+    - name: Generate or verify pilot seed and wrap individually for each recipient
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py prepare
+      register: seagate_seed_fingerprint
+      changed_when: false
+    - name: Read only sealed seed envelopes for the other nodes
+      ansible.builtin.slurp:
+        src: "{{ pilot_etc }}/{{ item }}.oaep"
+      loop: [node-1, node-2]
+      register: seagate_sealed
+    - name: Install second and third root-only envelopes
+      ansible.builtin.copy:
+        dest: /etc/soyspray-seagate-escrow/seed.oaep.b64
+        content: "{{ item.content }}\n"
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      delegate_to: "{{ item.item }}"
+      loop: "{{ seagate_sealed.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+    - name: Prove stored envelopes locally decrypt to the exact active seed
+      ansible.builtin.script: escrow.sh verify
+      delegate_to: "{{ item }}"
+      loop: [node-1, node-2]
+      register: seagate_escrow_check
+      changed_when: false
+      failed_when: seagate_escrow_check.rc != 0 or seagate_escrow_check.stdout | trim != seagate_seed_fingerprint.stdout | trim
+    - name: Establish restart-stable scoped credentials and CA
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py credentials
+      changed_when: false
+    - name: Read only the public pilot CA
+      ansible.builtin.slurp:
+        src: "{{ pilot_etc }}/tls/ca.pem"
+      register: seagate_ca
+    - name: Deliver the public CA to the independent reader
+      ansible.builtin.copy:
+        dest: /etc/soyspray-seagate-escrow/ca.pem
+        content: "{{ seagate_ca.content | b64decode }}"
+        force: false
+        owner: root
+        group: root
+        mode: '0600'
+      delegate_to: node-1
+    - name: Install pilot recovery derivation tool on node-1
+      ansible.builtin.copy:
+        src: receiver.py
+        dest: /usr/local/sbin/soyspray-seagate-receiver.py
+        mode: '0700'
+      delegate_to: node-1
+    - name: Derive isolated read-only restore credentials locally on node-1
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py reader
+      changed_when: false
+      delegate_to: node-1
+    - name: Provision dedicated unprivileged group
+      ansible.builtin.group:
+        name: soyspray-receiver
+        system: true
+    - name: Provision dedicated service account
+      ansible.builtin.user:
+        name: soyspray-receiver
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+        group: soyspray-receiver
+    - name: Create immutable version-specific software directory
+      ansible.builtin.file:
+        path: "{{ binary_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Fetch and hash-check the pinned official release on node-0 only
+      ansible.builtin.get_url:
+        url: "{{ release_url }}"
+        dest: "{{ binary_dir }}/release.tar.gz"
+        checksum: "sha256:{{ archive_hash }}"
+        mode: '0644'
+    - name: Extract only the verified executable and reject a changed installed binary
+      ansible.builtin.shell: |
+        set -euo pipefail
+        cd "{{ binary_dir }}"
+        entry=$(tar -tzf release.tar.gz | awk '$0=="weed" || $0=="./weed"{ print }')
+        [[ "$entry" == weed || "$entry" == ./weed ]]
+        if [[ -e weed ]]; then
+          tar -xzOf release.tar.gz "$entry" | cmp - weed
+        else
+          tmp=$(mktemp .weed.XXXXXXXXX)
+          trap 'rm -f -- "$tmp"' EXIT
+          tar -xzOf release.tar.gz "$entry" > "$tmp"
+          chmod 0755 "$tmp"
+          ln -- "$tmp" weed
+          echo installed
+        fi
+      args: {executable: /bin/bash}
+      register: seagate_weed
+      changed_when: "'installed' in seagate_weed.stdout"
+    - name: Install independently ordered, isolated pilot units
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - soyspray-seagate-storage.service
+        - soyspray-seagate-s3.service
+        - soyspray-seagate-verify.service
+        - soyspray-seagate-proxy.service
+        - soyspray-seagate-proxy.socket
+    - name: Initialize only the bounded pilot file after off-node verification
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py initialize
+      changed_when: false
+    - name: Start internal backend without exposing its control plane
+      ansible.builtin.systemd_service:
+        name: soyspray-seagate-s3.service
+        daemon_reload: true
+        enabled: true
+        state: started
+    - name: Prove TLS and scoped credentials inside private network before exposure
+      ansible.builtin.shell: |
+        set -eu
+        pid=$(systemctl show -p MainPID --value soyspray-seagate-s3.service)
+        test "$pid" -gt 1
+        nsenter --net=/proc/"$pid"/ns/net python3 /usr/local/sbin/soyspray-seagate-receiver.py private-check
+      args: {executable: /bin/bash}
+      register: seagate_private_check
+      retries: 18
+      delay: 5
+      until: seagate_private_check.rc == 0
+      changed_when: false
+    - name: Enable only the TLS S3 port
+      ansible.builtin.systemd_service:
+        name: soyspray-seagate-proxy.socket
+        enabled: true
+        state: started
+    - name: Verify actual LAN endpoint and IAM boundaries
+      ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py check
+      register: seagate_lan_check
+      retries: 6
+      delay: 2
+      until: seagate_lan_check.rc == 0
+      changed_when: false
