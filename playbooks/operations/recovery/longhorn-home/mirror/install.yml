@@ -1,0 +1,44 @@
+---
+- name: Install the private one-time Longhorn archive reader on Seagate's node
+  hosts: node-0
+  gather_facts: false
+  become: true
+  vars:
+    reader_path: /opt/soyspray-longhorn-bridge
+    reader_files: [anchor.py, bridge.py, receiver.py]
+  tasks:
+    - name: Verify the intended node
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+
+    - name: Inspect the destination without following a link
+      ansible.builtin.stat:
+        path: "{{ reader_path }}"
+        follow: false
+      register: reader_directory
+
+    - name: Require a private directory if the reader already exists
+      ansible.builtin.assert:
+        that:
+          - >-
+            not reader_directory.stat.exists or
+            (reader_directory.stat.isdir and not reader_directory.stat.islnk and
+             reader_directory.stat.uid == 0 and reader_directory.stat.mode == '0700')
+
+    - name: Create the root-only reader directory
+      ansible.builtin.file:
+        path: "{{ reader_path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Install the reviewed reader programs
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ reader_path }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ reader_files }}"
