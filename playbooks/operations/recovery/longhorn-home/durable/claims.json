@@ -1,0 +1,74 @@
+{
+  "booklore-config": {
+    "mib": 100,
+    "namespace": "media",
+    "source": "pvc-2aaa2317-a6a2-4426-a6b3-f2feadcc7567",
+    "volume_uid": "6ad3fe23-6056-4845-a27a-0b6321bcac0e"
+  },
+  "booklore-data": {
+    "mib": 5120,
+    "namespace": "media",
+    "source": "pvc-1feb166e-dacb-4142-83b7-093223ebf108",
+    "volume_uid": "cd086a9f-002c-4f47-8528-16d8d47ac981"
+  },
+  "booklore-mariadb": {
+    "mib": 1024,
+    "namespace": "media",
+    "source": "pvc-3ae0d048-8e57-4f0c-90d7-940604644616",
+    "volume_uid": "675f4f23-6947-4e5a-8bbe-a3b21c18f89e"
+  },
+  "dispatcharr-data": {
+    "mib": 10240,
+    "namespace": "media",
+    "source": "pvc-0cafb217-3fe4-4a65-bcd7-3252d4eb2754",
+    "volume_uid": "bb9eeb8f-e474-462a-89cb-2119a5ad022e"
+  },
+  "home-assistant-config": {
+    "mib": 1024,
+    "namespace": "home-automation",
+    "source": "pvc-284dc3e7-0a39-47cf-9192-9c37c45a5cb8",
+    "volume_uid": "cfa982bf-3fa7-4cc0-956f-70b12a21e92a"
+  },
+  "jellyfin-config-v2": {
+    "mib": 1024,
+    "namespace": "media",
+    "source": "pvc-6e886970-382c-4ecc-80ce-dfc6a874075d",
+    "volume_uid": "6e1c75e5-4492-4457-aeca-b64e481affc9"
+  },
+  "lazylibrarian-books": {
+    "mib": 10240,
+    "namespace": "media",
+    "source": "pvc-ee997b0e-d7c7-40e2-a48f-de964de7769d",
+    "volume_uid": "ffd55b9a-00e2-423e-b512-c12c43df854c"
+  },
+  "lazylibrarian-config": {
+    "mib": 100,
+    "namespace": "media",
+    "source": "pvc-f40df987-30a4-4c2f-bda6-c83544f17149",
+    "volume_uid": "99126f7d-7162-40b6-bbea-992035a25c03"
+  },
+  "mosquitto-data": {
+    "mib": 100,
+    "namespace": "home-automation",
+    "source": "pvc-5a87a703-f313-42fb-97a1-7c5c98b4bd99",
+    "volume_uid": "1c66f476-c03d-4bd3-bef2-2dd98eeb7e87"
+  },
+  "qbittorrent-config": {
+    "mib": 100,
+    "namespace": "media",
+    "source": "pvc-2e5d6ffd-1586-49ab-9d96-be8a0dbc5d82",
+    "volume_uid": "6f845b32-f482-4114-a41d-662f9277f7cd"
+  },
+  "redis-data-redis-master-0": {
+    "mib": 8192,
+    "namespace": "redis",
+    "source": "pvc-ca4bbe4d-6f2a-4417-b483-4d16170740ae",
+    "volume_uid": "af124bd2-08a8-4f7a-8e93-edd21b3f8302"
+  },
+  "zigbee2mqtt-data": {
+    "mib": 500,
+    "namespace": "home-automation",
+    "source": "pvc-131dd1a9-7155-41a0-a4dc-c5ecf8a99796",
+    "volume_uid": "12573907-3aa5-4083-aaa3-edf2dde029db"
+  }
+}

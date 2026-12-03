@@ -1,0 +1,189 @@
+import datetime as dt
+import importlib.util
+import os
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+
+
+@pytest.fixture(scope="module")
+def modules():
+    # Use the same installed module names as durable.yml without copying any source.
+    loaded = {}
+    old = dict(sys.modules)
+    for name, p in (
+        ("pilot", HERE.parent / "pilot.py"),
+        ("capacity", HERE.parent / "boys/capacity.py"),
+        ("boys_operation", HERE.parent / "boys/operation.py"),
+        ("durable", HERE / "operation.py"),
+        ("tree_payload", HERE / "payload.py"),
+    ):
+        spec = importlib.util.spec_from_file_location(name, p)
+        m = importlib.util.module_from_spec(spec)
+        sys.modules[name] = m
+        spec.loader.exec_module(m)
+        loaded[name] = m
+    yield loaded["durable"], loaded["tree_payload"]
+    for name in loaded:
+        if name in old:
+            sys.modules[name] = old[name]
+        else:
+            del sys.modules[name]
+
+
+def test_full_tree_hashes_metadata_and_links(tmp_path, modules):
+    _, p = modules
+    (tmp_path / "lost+found").mkdir()
+    f = tmp_path / "lost+found" / "sample"
+    f.write_bytes(b"1234")
+    link = tmp_path / "alias"
+    os.link(f, link)
+    (tmp_path / "target").symlink_to("alias")
+    os.setxattr(f, "user.stage", b"1")
+    first = p.tree(tmp_path, 4)
+    assert first["files"] == "2" and first["bytes"] == "4" and first["entries"] == "5"
+    os.setxattr(f, "user.stage", b"2")
+    assert p.tree(tmp_path, 4)["sha256"] != first["sha256"]
+    changed = p.tree(tmp_path, 4)
+    f.write_bytes(b"4321")
+    assert p.tree(tmp_path, 4) != changed
+    with pytest.raises(ValueError):
+        p.tree(tmp_path, 3)
+    os.mkfifo(tmp_path / "pipe")
+    with pytest.raises(ValueError, match="Special entry"):
+        p.tree(tmp_path, 4)
+
+
+def test_headroom_before_pvc_or_storageclass_and_source_release_guard(modules, monkeypatch):
+    m, _ = modules
+    api = Mock()
+    op = m.Durable(api, "redis-data-redis-master-0")
+    op.serial = Mock()
+    api.get.return_value = None
+    monkeypatch.setattr(m, "headroom", lambda _: 6059001856)
+    with pytest.raises(m.PilotError, match="No eligible"):
+        op.storage_one("clone", origin="snap://example")
+    api.ensure.assert_not_called()
+    with pytest.raises(m.PilotError, match="Unsafe"):
+        op.release("restore", m.CLAIMS["booklore-data"]["source"])
+    api.remove.assert_not_called()
+
+
+def test_serial_proof_releases_clone_then_restores_and_rechecks_backup(modules, monkeypatch):
+    m, _ = modules
+    claim = "mosquitto-data"
+    c = m.CLAIMS[claim]
+    stamp = dt.datetime.now(dt.timezone.utc).isoformat()
+    rec = {
+        "source": c["source"],
+        "source-uid": c["volume_uid"],
+        "claim": claim,
+        "point": "daily-fixture",
+        "point-uid": "snap-uid",
+        "captured": stamp,
+    }
+    clone = "pvc-11111111-1111-4111-8111-111111111111"
+    handle = "pvc-22222222-2222-4222-8222-222222222222"
+    stats = {"sha256": "1" * 64, "files": "2", "bytes": "12", "entries": "4"}
+    api = Mock()
+    op = m.Durable(api, claim)
+    tickets = {}
+
+    def ticket(k, v=None):
+        if v is not None:
+            assert tickets.setdefault(k, v) == v
+        return tickets.get(k)
+
+    op.ticket = ticket
+    natives = {}
+    api.get.side_effect = lambda kind, name, ns="": natives.get((kind, name))
+    op.serial = op.isolate = Mock()
+    for k in ("target", "credentials", "space", "space_for_receiver"):
+        monkeypatch.setattr(m, k, lambda *args, **kwargs: None)
+    monkeypatch.setattr(m, "inspect", lambda a, b: rec)
+    op.lineage = Mock()
+    active = []
+    sequence = []
+
+    def storage(role, **kwargs):
+        assert not active
+        active.append(role)
+        sequence.append(role)
+        obj = clone if role == "clone" else handle
+        natives["Volume", obj] = {
+            "status": {
+                "cloneStatus": {
+                    "state": "completed",
+                    "sourceVolume": c["source"],
+                    "snapshot": rec["point"],
+                },
+                "restoreInitiated": True,
+                "restoreRequired": False,
+            }
+        }
+        return obj
+
+    def release(role, obj, **kwargs):
+        if active:
+            assert active == [role]
+            active.clear()
+            sequence.append("released-" + role)
+
+    def obj(kind, name, ns, **kw):
+        n = {"metadata": {"uid": "scratch-snapshot"}, "status": {"readyToUse": True}, **kw}
+        natives[kind, name] = n
+        return n
+
+    def ensure(kind, name, ns, labels, **kw):
+        assert (
+            kind == "Backup"
+            and labels["backup-target"] == m.TARGET
+            and labels["backup-volume"] == clone
+        )
+        natives[kind, name] = {
+            "metadata": {"uid": "backup-uid", "labels": labels},
+            **kw,
+            "status": {
+                "state": "Completed",
+                "progress": 100,
+                "backupTargetName": m.TARGET,
+                "url": m.URL + "?backup=" + name + "&volume=" + clone,
+                "volumeName": clone,
+                "labels": kw["spec"]["labels"],
+            },
+        }
+
+    op.storage_one = storage
+    op.release = release
+    op.object = obj
+    op.digest = lambda role, obj: stats
+    api.ensure.side_effect = ensure
+    assert op.run_proof()["application_verified"] is False
+    assert sequence == ["clone", "released-clone", "restore", "released-restore"]
+    assert tickets["restored"]["backup-uid"] == "backup-uid"
+    op.run_proof()
+    assert len(sequence) == 4
+    natives["Backup", op.point]["metadata"]["uid"] = "replacement"
+    with pytest.raises(AssertionError):
+        op.run_proof()
+
+
+def test_reader_only_scratch_no_token_no_network_policy_grants(modules):
+    m, _ = modules
+    spec = m.reader_spec("synthetic-restore", 100 * m.MIB)
+    assert spec["automountServiceAccountToken"] is False and not spec["enableServiceLinks"]
+    assert spec["volumes"] == [
+        {
+            "name": "scratch",
+            "persistentVolumeClaim": {"claimName": "synthetic-restore", "readOnly": True},
+        }
+    ]
+    assert spec["initContainers"][0]["name"] == "digest" and spec["containers"][0]["name"] == "hold"
+    assert all(
+        c["securityContext"]["readOnlyRootFilesystem"] and c["volumeMounts"][0]["readOnly"]
+        for c in spec["containers"] + spec["initContainers"]
+    )
