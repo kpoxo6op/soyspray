@@ -24,6 +24,8 @@ LANES = {
     "immich": ("immich-cnpg", 9446, "immich-db-daily-a", "0 47 4 * * *"),
 }
 CAP_GIB = 24
+CLASS = "cnpg-home-scratch-local-v1"
+GIB = 1024**3
 KUBE = ["kubectl", "--kubeconfig=/etc/kubernetes/admin.conf", "--request-timeout=20s"]
 SOURCES = {
     "authentik": (
@@ -126,6 +128,86 @@ def policy(api_peers, receiver_port, source=None):
     }
 
 
+def contains(actual, expected):
+    if isinstance(expected, dict):
+        return isinstance(actual, dict) and all(
+            k in actual and contains(actual[k], v) for k, v in expected.items()
+        )
+    if isinstance(expected, list):
+        return (
+            isinstance(actual, list)
+            and len(actual) == len(expected)
+            and all(contains(a, b) for a, b in zip(actual, expected, strict=True))
+        )
+    return actual == expected
+
+
+def room(node, ns="longhorn-system"):
+    obj = get("nodes.longhorn.io", ns, node)
+    require(obj["spec"]["allowScheduling"], f"{node} is not schedulable")
+    over = int(get("settings.longhorn.io", ns, "storage-over-provisioning-percentage")["value"])
+    minimum = int(get("settings.longhorn.io", ns, "storage-minimal-available-percentage")["value"])
+    disks = []
+    for key, d in obj["status"]["diskStatus"].items():
+        conf = obj["spec"]["disks"][key]
+        if conf["allowScheduling"] and any(
+            c["type"] == "Schedulable" and c["status"] == "True" for c in d["conditions"]
+        ):
+            disks.append(
+                min(
+                    (d["storageMaximum"] - conf["storageReserved"]) * over // 100
+                    - d["storageScheduled"],
+                    d["storageAvailable"] - d["storageMaximum"] * minimum // 100,
+                )
+            )
+    return max(disks, default=0)
+
+
+def application(body):
+    meta = body["metadata"]
+    ns, name = meta.get("namespace", ""), meta["name"]
+    group = body["apiVersion"].split("/")[0]
+    kind = body["kind"].lower() + "." + group
+    existing = get(kind, ns or "default", name)
+    if not existing:
+        kube("create", "-f", "-", "-o", "name", body=json.dumps(body))
+        existing = get(kind, ns or "default", name)
+    require(contains(existing, body), f"Refusing to adopt mismatched {kind}/{name}")
+    return existing
+
+
+def scratch_class():
+    application(
+        {
+            "apiVersion": "storage.k8s.io/v1",
+            "kind": "StorageClass",
+            "metadata": {"name": CLASS, "labels": {"soyspray.vip/cnpg-home-scratch": "true"}},
+            "provisioner": "driver.longhorn.io",
+            "reclaimPolicy": "Delete",
+            "volumeBindingMode": "WaitForFirstConsumer",
+            "parameters": {
+                "numberOfReplicas": "1",
+                "dataLocality": "strict-local",
+                "dataEngine": "v1",
+                "fsType": "ext4",
+                "recurringJobSelector": "[]",
+                "backupTargetName": "seagate-home",
+            },
+        }
+    )
+
+
+def pgdata_bytes(ns, pod, exclude_wal=False):
+    cmd = 'du -sx -B1 "$PGDATA" | cut -f1'
+    if exclude_wal:
+        cmd = 'du -sx -B1 --exclude=pg_wal "$PGDATA" | cut -f1'
+    return int(kube("exec", "-n", ns, pod, "-c", "postgres", "--", "sh", "-ec", cmd))
+
+
+def scratch_size(occupied):
+    return max(3, math.ceil((occupied + max(GIB, occupied // 4)) / GIB))
+
+
 class Pilot:
     def __init__(self, database, run):
         self.db = database
@@ -141,6 +223,7 @@ class Pilot:
         self.run = run
         self.labels = {"soyspray.vip/cnpg-home-source": database, "soyspray.vip/cnpg-home-run": run}
         self.server = self.replica
+        self.scratch_node = "node-2"
 
     def create(self, api, kind, ns, name, spec):
         metadata = {"name": name, "namespace": ns, "labels": self.labels}
@@ -191,22 +274,8 @@ class Pilot:
         require(
             not spec.get("walStorage") and not spec.get("tablespaces"), "Review non-default storage"
         )
-        occupied = int(
-            kube(
-                "exec",
-                "-n",
-                self.ns,
-                self.primary,
-                "-c",
-                "postgres",
-                "--",
-                "sh",
-                "-ec",
-                'du -sx -B1 "$PGDATA" | cut -f1',
-            )
-        )
-        unit = 1024**3
-        self.scratch = max(3, math.ceil((occupied + max(unit, occupied // 4)) / unit))
+        occupied = pgdata_bytes(self.ns, self.primary)
+        self.scratch = scratch_size(occupied)
         self.spec = spec
         self.certs = status["certificates"]
         print(
@@ -275,51 +344,67 @@ class Pilot:
         )
         return uid, spec, slots, latest
 
-    def scratch_capacity(self):
-        sc = get("storageclass", self.ns, "longhorn")
-        replicas = int(sc["parameters"]["numberOfReplicas"])
+    def verify_placement(self, ns, pod, node):
+        workload = get("pod", ns, pod)
+        claims = [
+            v["persistentVolumeClaim"]["claimName"]
+            for v in workload["spec"]["volumes"]
+            if "persistentVolumeClaim" in v
+        ]
         require(
-            not sc["parameters"].get("recurringJobSelector")
-            and replicas == 3
-            and sc["reclaimPolicy"] == "Delete",
-            "Review scratch storage class",
+            workload["spec"]["nodeName"] == node and len(claims) == 1,
+            "Unexpected scratch placement",
         )
-        ns = "longhorn-system"
-        jobs = json.loads(kube("get", "recurringjobs.longhorn.io", "-n", ns, "-o", "json"))["items"]
+        pvc = get("pvc", ns, claims[0])
+        handle = pvc["spec"]["volumeName"]
+        require(
+            pvc["spec"]["storageClassName"] == CLASS and handle == "pvc-" + pvc["metadata"]["uid"],
+            "Unexpected disposable claim identity",
+        )
+        volume = get("volumes.longhorn.io", "longhorn-system", handle)
+        require(
+            volume["spec"]["numberOfReplicas"] == 1
+            and volume["spec"]["dataLocality"] == "strict-local"
+            and volume["spec"]["nodeID"] == node,
+            "Unexpected scratch volume attachment",
+        )
+        replicas = json.loads(
+            kube(
+                "get",
+                "replicas.longhorn.io",
+                "-n",
+                "longhorn-system",
+                "-l",
+                "longhornvolume=" + handle,
+                "-o",
+                "json",
+            )
+        )["items"]
+        require(
+            len(replicas) == 1 and replicas[0]["spec"]["nodeID"] == node,
+            "Unexpected physical scratch replica",
+        )
+
+    def scratch_capacity(self):
+        jobs = json.loads(
+            kube("get", "recurringjobs.longhorn.io", "-n", "longhorn-system", "-o", "json")
+        )["items"]
         require(
             not any(
                 "default" in j["spec"].get("groups", []) and j["spec"]["task"].startswith("backup")
                 for j in jobs
             ),
-            "Scratch claims would join a default recurring backup group",
+            "Scratch claims would join a default backup group",
         )
-        over = int(get("settings.longhorn.io", ns, "storage-over-provisioning-percentage")["value"])
-        minimum = int(
-            get("settings.longhorn.io", ns, "storage-minimal-available-percentage")["value"]
-        )
-        nodes = json.loads(kube("get", "nodes.longhorn.io", "-n", ns, "-o", "json"))["items"]
-        needed = self.scratch * 1024**3
-        available = 0
-        for node in nodes:
-            if not node["spec"]["allowScheduling"]:
-                continue
-            for key, disk in node["status"].get("diskStatus", {}).items():
-                settings = node["spec"]["disks"][key]
-                if not settings["allowScheduling"] or not any(
-                    c["type"] == "Schedulable" and c["status"] == "True" for c in disk["conditions"]
-                ):
-                    continue
-                usable = disk["storageMaximum"] - settings.get("storageReserved", 0)
-                if (
-                    usable * over // 100 - disk["storageScheduled"] >= needed
-                    and disk["storageAvailable"] - needed > disk["storageMaximum"] * minimum // 100
-                ):
-                    available += 1
-                    break
+        available = room(self.scratch_node)
         require(
-            available >= replicas, "Insufficient schedulable Longhorn headroom for one scratch PVC"
+            available >= self.scratch * GIB,
+            f"{self.scratch_node} has {available} schedulable bytes for requested {self.scratch}Gi",
         )
-        print(f"Longhorn can schedule {self.scratch}Gi on {available} eligible nodes", flush=True)
+        print(
+            f"{self.scratch_node} has {available} schedulable bytes for one strict-local {self.scratch}Gi claim",
+            flush=True,
+        )
 
     def workspace(self, ns, cluster, writer):
         peers = ["192.168.20.10", "192.168.20.11", "192.168.20.12"]
@@ -346,7 +431,8 @@ class Pilot:
         return {
             "instances": 1,
             "imageName": self.spec["imageName"],
-            "storage": {"size": f"{self.scratch}Gi", "storageClass": "longhorn"},
+            "storage": {"size": f"{self.scratch}Gi", "storageClass": CLASS},
+            "affinity": {"nodeSelector": {"kubernetes.io/hostname": self.scratch_node}},
             "postgresql": {
                 "shared_preload_libraries": self.spec["postgresql"].get(
                     "shared_preload_libraries", []
@@ -506,9 +592,11 @@ class Pilot:
             == "t",
             "Insufficient WAL sender headroom",
         )
+        scratch_class()
         self.workspace(self.ns, self.replica, True)
         self.workspace(self.drill, self.restored, False)
         pod, backup = self.seed()
+        self.verify_placement(self.ns, pod, self.scratch_node)
         # Capture a replay point after the base and require the whole target WAL to be archived locally.
         end = backup["endLSN"]
         require(re.fullmatch("[0-9A-F]+/[0-9A-F]+", end), "Invalid base end LSN")
@@ -542,12 +630,17 @@ class Pilot:
 
         wait("completed target WAL in home archive", archived, 900)
         completion_delay = time.monotonic() - target_sampled
+        standby_gib = self.scratch
+        clone_bytes = pgdata_bytes(self.ns, pod)
+        self.scratch = scratch_size(clone_bytes)
         self.teardown(self.ns, self.replica)
+        self.scratch_node = "node-1" if room("node-1") >= self.scratch * GIB else "node-2"
         self.scratch_capacity()
         spec = self.restore_spec(backup["backupId"], lsn, int(wal[:8], 16))
         restore_started = time.monotonic()
         self.create(PG, "Cluster", self.drill, self.restored, spec)
         restored = self.ready(self.drill, self.restored)
+        self.verify_placement(self.drill, restored, self.scratch_node)
         proof = sql(
             self.drill,
             restored,
@@ -558,6 +651,7 @@ class Pilot:
         require(
             proof == "t", "Isolated recovery did not verify the WAL target and application data"
         )
+        restored_bytes = pgdata_bytes(self.drill, restored)
         restore_seconds = time.monotonic() - restore_started
         print(
             f"Sample to archived WAL {completion_delay:.1f}s, isolated SQL restore {restore_seconds:.1f}s. "
@@ -574,6 +668,10 @@ class Pilot:
             "target_lsn": lsn,
             "timeline": int(wal[:8], 16),
             "restore_seconds": restore_seconds,
+            "standby_gib": standby_gib,
+            "restore_bytes": restored_bytes,
+            "restore_gib": max(self.scratch, scratch_size(restored_bytes)),
+            "restore_node": self.scratch_node,
             "completed_at": int(time.time()),
         }
 

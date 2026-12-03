@@ -12,21 +12,27 @@ from pathlib import Path
 
 from pilot import (
     CAP_GIB,
+    CLASS,
+    GIB,
     PG,
     PLUGIN,
     SOURCES,
     Pilot,
+    application,
+    contains,
     get,
     kube,
+    pgdata_bytes,
     receiver_preflight,
     require,
+    room,
+    scratch_class,
+    scratch_size,
     sql,
     write_state,
 )
 
 ROOT = Path("/var/lib/soyspray-cnpg-home")
-CLASS = "cnpg-home-scratch-local-v1"
-GIB = 1024**3
 CLUSTER = "clusters.postgresql.cnpg.io"
 SCHEDULE = "scheduledbackups.postgresql.cnpg.io"
 
@@ -38,75 +44,6 @@ def load(path):
         "Unsafe recovery evidence",
     )
     return json.loads(path.read_text())
-
-
-def contains(actual, expected):
-    if isinstance(expected, dict):
-        return isinstance(actual, dict) and all(
-            k in actual and contains(actual[k], v) for k, v in expected.items()
-        )
-    if isinstance(expected, list):
-        return (
-            isinstance(actual, list)
-            and len(actual) == len(expected)
-            and all(contains(a, b) for a, b in zip(actual, expected, strict=True))
-        )
-    return actual == expected
-
-
-def room(node, ns="longhorn-system"):
-    obj = get("nodes.longhorn.io", ns, node)
-    require(obj["spec"]["allowScheduling"], f"{node} is not schedulable")
-    over = int(get("settings.longhorn.io", ns, "storage-over-provisioning-percentage")["value"])
-    minimum = int(get("settings.longhorn.io", ns, "storage-minimal-available-percentage")["value"])
-    disks = []
-    for key, d in obj["status"]["diskStatus"].items():
-        conf = obj["spec"]["disks"][key]
-        if conf["allowScheduling"] and any(
-            c["type"] == "Schedulable" and c["status"] == "True" for c in d["conditions"]
-        ):
-            disks.append(
-                min(
-                    (d["storageMaximum"] - conf["storageReserved"]) * over // 100
-                    - d["storageScheduled"],
-                    d["storageAvailable"] - d["storageMaximum"] * minimum // 100,
-                )
-            )
-    return max(disks, default=0)
-
-
-def application(body):
-    meta = body["metadata"]
-    ns, name = meta.get("namespace", ""), meta["name"]
-    group = body["apiVersion"].split("/")[0]
-    kind = body["kind"].lower() + "." + group
-    existing = get(kind, ns or "default", name)
-    if not existing:
-        kube("create", "-f", "-", "-o", "name", body=json.dumps(body))
-        existing = get(kind, ns or "default", name)
-    require(contains(existing, body), f"Refusing to adopt mismatched {kind}/{name}")
-    return existing
-
-
-def scratch_class():
-    application(
-        {
-            "apiVersion": "storage.k8s.io/v1",
-            "kind": "StorageClass",
-            "metadata": {"name": CLASS, "labels": {"soyspray.vip/cnpg-home-scratch": "true"}},
-            "provisioner": "driver.longhorn.io",
-            "reclaimPolicy": "Delete",
-            "volumeBindingMode": "WaitForFirstConsumer",
-            "parameters": {
-                "numberOfReplicas": "1",
-                "dataLocality": "strict-local",
-                "dataEngine": "v1",
-                "fsType": "ext4",
-                "recurringJobSelector": "[]",
-                "backupTargetName": "seagate-home",
-            },
-        }
-    )
 
 
 class Steady(Pilot):
@@ -135,47 +72,6 @@ class Steady(Pilot):
             "limits": {"cpu": "1", "memory": "1Gi"},
         }
         return spec
-
-    def verify_placement(self, ns, pod, node):
-        workload = get("pod", ns, pod)
-        claims = [
-            v["persistentVolumeClaim"]["claimName"]
-            for v in workload["spec"]["volumes"]
-            if "persistentVolumeClaim" in v
-        ]
-        require(
-            workload["spec"]["nodeName"] == node and len(claims) == 1,
-            "Unexpected scratch placement",
-        )
-        pvc = get("pvc", ns, claims[0])
-        handle = pvc["spec"]["volumeName"]
-        require(
-            pvc["spec"]["storageClassName"] == CLASS and handle == "pvc-" + pvc["metadata"]["uid"],
-            "Unexpected disposable claim identity",
-        )
-        volume = get("volumes.longhorn.io", "longhorn-system", handle)
-        require(
-            volume["spec"]["numberOfReplicas"] == 1
-            and volume["spec"]["dataLocality"] == "strict-local"
-            and volume["spec"]["nodeID"] == node,
-            "Unexpected scratch volume attachment",
-        )
-        replicas = json.loads(
-            kube(
-                "get",
-                "replicas.longhorn.io",
-                "-n",
-                "longhorn-system",
-                "-l",
-                "longhornvolume=" + handle,
-                "-o",
-                "json",
-            )
-        )["items"]
-        require(
-            len(replicas) == 1 and replicas[0]["spec"]["nodeID"] == node,
-            "Unexpected physical scratch replica",
-        )
 
     def capacity(self):
         mount = f"/run/soyspray-seagate-{self.lane}/data"
@@ -222,7 +118,13 @@ class Steady(Pilot):
                 "Existing unregistered standby or schedule",
             )
             require(
-                room("node-2") >= self.scratch * GIB and room("node-1") >= self.scratch * GIB,
+                room("node-2") >= self.scratch * GIB
+                and room("node-1")
+                >= max(
+                    evidence.get("restore_gib", self.scratch),
+                    scratch_size(pgdata_bytes(self.ns, self.primary, exclude_wal=True)),
+                )
+                * GIB,
                 "Insufficient schedulable space for a node-2 standby and independent node-1 restore",
             )
             sync = sql(self.ns, self.primary, "postgres", "SHOW synchronous_standby_names")
@@ -494,7 +396,10 @@ class Steady(Pilot):
         state = load(self.path)
         require(state["phase"] == "running", "Continuous archive is paused")
         self.inspect()
-        self.scratch = max(self.scratch, state["scratch"])
+        self.scratch = max(
+            state["proof"].get("restore_gib", state["scratch"]),
+            scratch_size(pgdata_bytes(self.ns, self.primary, exclude_wal=True)),
+        )
         require(
             room("node-1") >= self.scratch * GIB, "Independent node-1 restore space unavailable"
         )
