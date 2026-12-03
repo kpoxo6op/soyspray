@@ -201,8 +201,8 @@ def run(*, home_pilot=False) -> int:
             # Bound one initial copy on this already shared source disk.
             roots = [jellyfin_source / name for name in JELLYFIN_DIRS] + [books_source]
             source_bytes = sum(path.lstat().st_size for root in roots for path in root.rglob("*"))
-            if source_bytes > 2 * 1024**3:
-                raise ValueError("Source exceeds the 2 GiB one-shot pilot bound.")
+            if source_bytes > 2560 * 1024**2:
+                raise ValueError("Source exceeds the 2560 MiB home backup bound.")
         work.mkdir(parents=True, exist_ok=True)
         environment.setdefault("AWS_DEFAULT_REGION", environment["AWS_REGION"])
         environment.setdefault("RESTIC_CACHE_DIR", str(work / "cache"))

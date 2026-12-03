@@ -94,7 +94,7 @@ CronJob is enabled and idle. Provide a separately built and reviewed
 digest of this package supporting `run(home_pilot=True)`. Older images
 reject this call before backing up. The home path takes a SQLite shadow,
 hashes the selected books and Jellyfin inputs, and verifies the saved tree.
-It skips retention and pruning. It limits the initial source to 2 GiB and
+It skips retention and pruning. It limits the source to 2560 MiB (2.5 GiB). The live scope on 3 December measured 2,251,179,171 bytes including directory entries. The job uses a 3 GiB scratch limit and
 its temporary workspace to 3 GiB. Serialize the pilot with other backup
 work. Kubernetes retires its Job after a day.
 
