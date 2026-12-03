@@ -411,6 +411,72 @@
   ]
  },
  {
+  "slug": "rsa",
+  "title": "RSA в HTTPS",
+  "summary": "Путь одного байта от браузера до сервера и обратно. Сертификат, подпись и два ключа канала.",
+  "path": "/rsa/",
+  "store": "explain.rsa.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "byte",
+    "section": "Один байт",
+    "title": "Как отправить одну букву?"
+   },
+   {
+    "id": "clear",
+    "section": "Один байт",
+    "title": "В открытом канале A видна всем"
+   },
+   {
+    "id": "exchange",
+    "section": "Знакомство",
+    "title": "Как получить общий секрет?"
+   },
+   {
+    "id": "certificate",
+    "section": "Знакомство",
+    "title": "Кому принадлежит открытый ключ?"
+   },
+   {
+    "id": "signature",
+    "section": "Подпись RSA",
+    "title": "Сервер подписывает это знакомство"
+   },
+   {
+    "id": "primes",
+    "section": "Подпись RSA",
+    "title": "Откуда берутся два ключа?"
+   },
+   {
+    "id": "sign",
+    "section": "Подпись RSA",
+    "title": "Как сервер получает подпись?"
+   },
+   {
+    "id": "verify",
+    "section": "Подпись RSA",
+    "title": "Как браузер проверяет подпись?"
+   },
+   {
+    "id": "keys",
+    "section": "Защищённый канал",
+    "title": "Теперь можно отправлять A"
+   },
+   {
+    "id": "request",
+    "section": "Защищённый канал",
+    "title": "Что видно по дороге на сервер?"
+   },
+   {
+    "id": "reply",
+    "section": "Защищённый канал",
+    "title": "Та же A возвращается другим шифротекстом"
+   }
+  ]
+ },
+ {
   "slug": "network",
   "title": "Network, explained",
   "summary": "Your home network from zero: addresses, the router, the cluster, Tailscale and firewalls, then subnets and monitoring.",

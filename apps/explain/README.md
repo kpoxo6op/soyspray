@@ -27,6 +27,19 @@ an origin with the catalog, the catalog shows each guide's own Done ticks
 Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shares
 `pearl.stage0.kit` with Pearl.
 
+## RSA and HTTPS
+
+Open `/rsa/` for a Russian walkthrough of one byte in a full TLS 1.3 handshake
+using X25519 and an RSA server certificate. Left and Right step through the diagram. Down and Up move through the frame’s actions. Enter activates the focused action.
+Autoplay holds each frame for 30 seconds. The small-number signature comparison
+is a teaching model. The final button fetches the one-byte file `/rsa/A` from
+this origin and checks its actual body. The record diagrams are illustrative.
+
+The catalog reads the frame list from `app/rsa/story.js`. Use the Explain
+build and release checks below. The protocol references are
+[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-2) and
+[RFC 8017](https://www.rfc-editor.org/rfc/rfc8017#section-8.1).
+
 ## Four dimensions
 
 Open `/four-d/` for a 6 minute 24 second tour through the 120-cell, tesseract, 5-cell and 16-cell at 1080p60. Each flight crosses a face of a projected boundary cell. Reflections in its walls create the repeating corridors. A 30-second excursion then visits three vertices, edges or faces before two adjacent cells unfold around their shared gold face.
