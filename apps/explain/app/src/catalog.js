@@ -1,5 +1,7 @@
 // What both versions of the page share: ticks kept per guide in this browser, and the filter over the chapter list.
 // The guides live on the same site, so the Pearl guide's own Done ticks (pearl.stage0.done) show here too.
+import { languageAt, localeUrl, remember } from './language.js';
+import { chapterCount } from './catalog-labels.js';
 import guides from '../data/guides.json';
 
 export { guides };
@@ -21,6 +23,11 @@ export function saveTicks(key, set) {
 }
 
 export function createCatalog(root, { showMeter }) {
+  const lang = document.documentElement.lang;
+  if (languageAt(new URL(location.href), lang) !== lang) location.replace(localeUrl(lang === 'ru' ? 'en' : 'ru'));
+  const switcher = document.getElementById('language');
+  switcher.href = localeUrl(switcher.hreflang);
+  switcher.addEventListener('click', () => remember(switcher.hreflang));
   const ticks = new Map(guides.map((g) => [g.slug, loadTicks(g.store)]));
   const rows = [...root.querySelectorAll('li[data-id]')];
   const lists = [...root.querySelectorAll('section.list')];
@@ -51,7 +58,7 @@ export function createCatalog(root, { showMeter }) {
         h.hidden = !(el && el.querySelector('li:not([hidden])'));
       }
     }
-    count.textContent = `${shown} ${shown === 1 ? 'chapter' : 'chapters'}`;
+    count.textContent = chapterCount(shown, lang);
     empty.hidden = shown > 0;
   }
 

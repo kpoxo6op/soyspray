@@ -1,5 +1,7 @@
+import { tr, languageAt, localeUrl, remember } from '../src/language.js';
 import './style.css';
-import { frames, notes } from './story.js';
+import { edition } from './edition.js';
+import { ui } from './interface.js';
 import { draw } from './scenes.js';
 import { records } from './records.js';
 
@@ -8,6 +10,10 @@ const board = $('board'),
   menu = $('menu');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const state = { trusted: true, original: true, intact: true };
+let language = languageAt(new URL(location.href), 'ru');
+document.documentElement.lang = language;
+let { frames, notes } = edition(language);
+let replyStatus = '';
 const duration = 7600;
 let cues = [],
   index = 0,
@@ -51,12 +57,12 @@ function sample() {
   if ($('caption').textContent !== caption) $('caption').textContent = caption;
   const transportLabel =
     time === duration
-      ? '↻ Повтор'
+      ? tr('↻ Повтор', '↻ Replay')
       : reduced.matches
-        ? 'Следующая фаза'
+        ? tr('Следующая фаза', 'Next phase')
         : running
-          ? 'Ⅱ Пауза'
-          : '▷ Продолжить';
+          ? tr('Ⅱ Пауза', 'Ⅱ Pause')
+          : tr('▷ Продолжить', '▷ Resume');
   if ($('motion').textContent !== transportLabel) $('motion').textContent = transportLabel;
 }
 function pause() {
@@ -117,18 +123,33 @@ function paint() {
   $('back').disabled = index === 0;
   $('next').disabled = blocked();
   $('next').textContent = blocked()
-    ? 'Остановлено'
+    ? tr('Остановлено', 'Stopped')
     : index === frames.length - 1
-      ? 'К началу ↺'
-      : 'Дальше →';
+      ? tr('К началу ↺', 'Start again ↺')
+      : tr('Дальше →', 'Next →');
   const action = {
-    'trust-chain': state.trusted ? 'Убрать доверие к X1' : 'Вернуть доверие к X1',
-    verify: state.original ? 'Изменить подписанные данные' : 'Вернуть исходные данные',
-    integrity: state.intact ? 'Изменить байт в пути' : 'Вернуть целую запись',
-    reply: 'Запросить A у сервера'
+    'trust-chain': state.trusted
+      ? tr('Убрать доверие к X1', 'Remove trust in X1')
+      : tr('Вернуть доверие к X1', 'Trust X1 again'),
+    verify: state.original
+      ? tr('Изменить подписанные данные', 'Change the signed data')
+      : tr('Вернуть исходные данные', 'Restore the original data'),
+    integrity: state.intact
+      ? tr('Изменить байт в пути', 'Change a byte in transit')
+      : tr('Вернуть целую запись', 'Restore the intact record'),
+    reply: tr('Запросить A у сервера', 'Fetch A from the server')
   }[f.id];
   $('experiment').hidden = !action;
   $('experiment').textContent = action || '';
+}
+function updateText() {
+  const f = frame();
+  $('title').textContent = f.title;
+  $('section').textContent = f.section;
+  $('contents').textContent = tr('Сцены · ', 'Scenes · ') + (index + 1) + ' / ' + frames.length;
+  $('more').open = false;
+  $('more').hidden = !notes[f.id];
+  $('note').textContent = notes[f.id] || '';
 }
 function enter() {
   pause();
@@ -138,13 +159,8 @@ function enter() {
     0,
     frames.findIndex((f) => '#' + f.id === location.hash)
   );
-  const f = frame();
-  $('title').textContent = f.title;
-  $('section').textContent = f.section;
-  $('contents').textContent = 'Сцены · ' + (index + 1) + ' / ' + frames.length;
-  $('more').open = false;
-  $('more').hidden = !notes[f.id];
-  $('note').textContent = notes[f.id] || '';
+  updateText();
+  replyStatus = '';
   $('result').textContent = '';
   $('experiment').disabled = false;
   time = reduced.matches ? duration : 0;
@@ -158,12 +174,16 @@ async function liveByte() {
   request = active;
   $('experiment').disabled = true;
   try {
-    const r = await fetch('./A', { cache: 'no-store', signal: active.signal });
+    const r = await fetch('/rsa/A', { cache: 'no-store', signal: active.signal });
     const b = new Uint8Array(await r.arrayBuffer());
     if (!r.ok || b.length !== 1 || b[0] !== 65) throw new Error();
-    $('result').textContent = 'Сервер вернул A · 1 байт · 0x41';
+    replyStatus = 'ok';
+    renderReply();
   } catch {
-    if (!active.signal.aborted) $('result').textContent = 'Ответ не получен. Попробуй ещё раз.';
+    if (!active.signal.aborted) {
+      replyStatus = 'error';
+      renderReply();
+    }
   } finally {
     if (request === active) $('experiment').disabled = false;
   }
@@ -210,20 +230,74 @@ $('auto').addEventListener('keydown', (e) => {
     if (!e.repeat) $('auto').click();
   }
 });
-let section = '';
-for (const f of frames) {
-  if (section !== f.section) {
-    section = f.section;
-    const h = document.createElement('h3');
-    h.textContent = section;
-    $('list').append(h);
-  }
-  const a = document.createElement('a');
-  a.href = '#' + f.id;
-  a.textContent = f.title;
-  a.onclick = () => menu.close();
-  $('list').append(a);
+function renderReply() {
+  $('result').textContent =
+    replyStatus === 'ok'
+      ? tr('Сервер вернул A · 1 байт · 0x41', 'Server returned A · 1 byte · 0x41')
+      : replyStatus === 'error'
+        ? tr('Ответ не получен. Попробуй ещё раз.', 'No reply received. Try again.')
+        : '';
 }
+function updateShell() {
+  const labels = ui[language],
+    link = $('language');
+  document.title = labels.title;
+  $('home').textContent = labels.home;
+  $('home').href = '/' + language + '/';
+  link.textContent = labels.other.toUpperCase();
+  link.lang = labels.other;
+  link.hreflang = labels.other;
+  link.href = localeUrl(labels.other);
+  link.setAttribute('aria-label', labels.switchLabel);
+  $('menu-title').textContent = labels.scenes;
+  $('back').setAttribute('aria-label', labels.previous);
+  document.querySelector('nav').setAttribute('aria-label', labels.controls);
+  $('close').textContent = labels.close;
+  $('auto-label').textContent = labels.auto;
+  $('more-label').textContent = labels.more;
+  $('list').replaceChildren();
+  let section = '';
+  for (const f of frames) {
+    if (section !== f.section) {
+      section = f.section;
+      const h = document.createElement('h3');
+      h.textContent = section;
+      $('list').append(h);
+    }
+    const a = document.createElement('a');
+    a.href = '#' + f.id;
+    a.textContent = f.title;
+    a.onclick = () => menu.close();
+    $('list').append(a);
+  }
+}
+function switchEdition(next) {
+  if (next === language) return;
+  language = next;
+  document.documentElement.lang = language;
+  ({ frames, notes } = edition(language));
+  updateShell();
+  updateText();
+  paint();
+  renderReply();
+}
+$('language').addEventListener('click', (event) => {
+  if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const next = ui[language].other;
+  // Record both sides explicitly so Back also works from a legacy, language-neutral URL.
+  history.replaceState(history.state, '', localeUrl(language));
+  history.pushState(null, '', localeUrl(next));
+  remember(next);
+  switchEdition(next);
+});
+window.addEventListener('popstate', () => {
+  const next = languageAt(new URL(location.href), 'ru');
+  if (next !== language) {
+    remember(next);
+    switchEdition(next);
+  }
+});
 window.addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -231,7 +305,7 @@ window.addEventListener('keydown', (e) => {
     pause();
     const actions = menu.open
       ? [...menu.querySelectorAll('button,input,summary,a')]
-      : ['experiment', 'motion', 'next', 'contents', 'back'].map($);
+      : ['experiment', 'motion', 'next', 'contents', 'language', 'back'].map($);
     const nodes = actions.filter((n) => !n.disabled && n.getClientRects().length);
     const i = nodes.indexOf(document.activeElement),
       d = e.key === 'ArrowDown' ? 1 : -1;
@@ -250,7 +324,10 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) $('motion').click();
   }
 });
-window.addEventListener('hashchange', enter);
+window.addEventListener('hashchange', () => {
+  $('language').href = localeUrl(ui[language].other);
+  enter();
+});
 let small;
 new ResizeObserver(() => {
   const next = board.clientWidth < 570;
@@ -265,6 +342,7 @@ reduced.addEventListener('change', () => {
   time = duration;
   sample();
 });
+updateShell();
 enter();
 
 records()

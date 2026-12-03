@@ -1,3 +1,4 @@
+import { tr } from '../src/language.js';
 import { group, path, words, circle, ink, dim, gold, blue, green, red } from './art.js';
 import { ease, fraction } from './timeline.js';
 
@@ -12,7 +13,7 @@ function product({ svg, w, m }) {
     }
   const formula = words(svg, mid, 215, '3 × 11 = 33', 40, ink, 'display');
   m.reveal(formula, 0.55, 0.74);
-  const n = words(svg, mid, 251, '33 есть в обоих ключах', 17, dim);
+  const n = words(svg, mid, 251, tr('33 есть в обоих ключах', 'Both keys include 33'), 17, dim);
   m.reveal(n, 0.73, 0.85);
 }
 function factors({ svg, w, m }) {
@@ -69,7 +70,14 @@ function multiples({ svg, w, m }) {
   }
   const arc = path(svg, 'M' + x0 + ' 145 Q' + w * 0.5 + ' 219 ' + (x0 + 5 * step) + ' 145', gold, 3);
   m.trace(arc, 0.5, 0.8);
-  const last = words(svg, w / 2, 244, '10 делится и на 2, и на 10', 21, gold);
+  const last = words(
+    svg,
+    w / 2,
+    244,
+    tr('10 делится и на 2, и на 10', 'Both 2 and 10 divide 10'),
+    21,
+    gold
+  );
   m.reveal(last, 0.74, 0.88);
 }
 function exponents({ svg, w, m }) {
@@ -91,7 +99,14 @@ function exponents({ svg, w, m }) {
   });
   const ans = words(svg, mid, 243, '21 = 2 × 10 + 1', 28, gold, 'mono');
   m.reveal(ans, 0.6, 0.75);
-  const more = words(svg, mid, 276, 'После двух десятков осталась единица', 15, dim);
+  const more = words(
+    svg,
+    mid,
+    276,
+    tr('После двух десятков осталась единица', 'Two tens, with one left over'),
+    15,
+    dim
+  );
   m.reveal(more, 0.74, 0.86);
 }
 function power(c, verify) {
@@ -101,7 +116,14 @@ function power(c, verify) {
     value = verify ? '4 096' : '16 384',
     remainder = verify ? '4' : '16',
     q = verify ? '124' : '496';
-  words(svg, mid, 63, verify ? 'Открытая степень 3' : 'Закрытая степень 7', 18, verify ? blue : gold);
+  words(
+    svg,
+    mid,
+    63,
+    verify ? tr('Открытая степень 3', 'Public exponent 3') : tr('Закрытая степень 7', 'Private exponent 7'),
+    18,
+    verify ? blue : gold
+  );
   const x = w * 0.32;
   words(svg, x, 133, heading, 48, ink, 'display');
   const expand = words(svg, w * 0.64, 133, '= ' + value, 37, ink, 'display');
@@ -112,14 +134,26 @@ function power(c, verify) {
   m.reveal(result, 0.42, 0.66);
   const outcome = verify
     ? state.original
-      ? '4 = 4  ·  совпало'
-      : '4 ≠ 5  ·  отказ'
-    : 'Подпись: остаток 16';
+      ? tr('4 = 4  ·  совпало', '4 = 4  ·  match')
+      : tr('4 ≠ 5  ·  отказ', '4 ≠ 5  ·  rejected')
+    : tr('Подпись: остаток 16', 'Signature: remainder 16');
   const g = words(svg, mid, 269, outcome, 22, verify ? (state.original ? green : red) : gold);
   m.reveal(g, 0.66, 0.81);
   if (verify && !state.original) {
-    m.say(0, 'Браузер теперь ожидает 5. Подпись осталась прежней.');
-    m.say(0.66, 'Проверка подписи дала 4. Браузер получил другое число и остановился.');
+    m.say(
+      0,
+      tr(
+        'Браузер теперь ожидает 5. Подпись осталась прежней.',
+        'The browser now expects 5. The signature hasn’t changed.'
+      )
+    );
+    m.say(
+      0.66,
+      tr(
+        'Проверка подписи дала 4. Браузер получил другое число и остановился.',
+        'The signature check gave 4. The browser expected a different number and stopped.'
+      )
+    );
   }
 }
 function cycle({ svg, w, m }) {

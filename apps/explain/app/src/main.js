@@ -1,3 +1,4 @@
+import { progress } from './catalog-labels.js';
 // The catalog with UI SDK: web components for the search, guide picker, switch, meters and buttons, a custom
 // chapter primitive, and the agent bridge at window.agent so an agent can read and use the page without clicks.
 import './style.css';
@@ -15,7 +16,7 @@ const root = document.getElementById('app');
 const catalog = createCatalog(root, {
   showMeter(slug, done, total) {
     const meter = root.querySelector(`ui-meter[data-meter="${slug}"]`);
-    meter.format = (n) => `${n} of ${total}`;
+    meter.format = (n) => progress(n, total, document.documentElement.lang);
     meter.setAttribute('value', String(done));
   },
 });

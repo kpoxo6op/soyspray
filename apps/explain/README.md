@@ -29,7 +29,14 @@ Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shar
 
 ## RSA and HTTPS
 
-Open `/rsa/` for the Russian animated guide. Each scene plays once and holds
+The catalog and the RSA guide share a language preference. The RU or EN link
+in the header remembers the choice in this browser. Share `/en/rsa/` or
+`/ru/rsa/` with any scene hash to open that language directly. Switching
+during a scene keeps its position, playback and experiment state. The catalog
+has corresponding `/en/` and `/ru/` links. On a first visit the original
+`/` opens in English and `/rsa/` opens in Russian.
+
+Each scene plays once and holds
 its result. Left and Right change scenes, Down and Up select actions, and Enter
 activates them. Pause and replay are beneath the drawing. The scene menu offers
 chapter links, optional notes and automatic advance after a 12-second hold.
