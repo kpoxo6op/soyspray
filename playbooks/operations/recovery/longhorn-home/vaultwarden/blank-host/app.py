@@ -21,9 +21,7 @@ def checker(directory):
         # Ship precisely the functions used by the existing CSI proof, without its CLI.
         source = Path(__file__).with_name(file).read_text()
         functions = [
-            n
-            for n in ast.parse(source).body
-            if isinstance(n, ast.FunctionDef) and n.name == name
+            n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == name
         ]
         need(len(functions) == 1, "Checker definition missing")
         exec(ast.get_source_segment(source, functions[0]), scope)
@@ -34,9 +32,7 @@ def checker(directory):
         and receipt["encrypted_records"] > 0,
         "Application receipt incomplete",
     )
-    return {
-        k: receipt[k] for k in ("users", "encrypted_records", "encrypted_attachments")
-    }
+    return {k: receipt[k] for k in ("users", "encrypted_records", "encrypted_attachments")}
 
 
 def verify(source, destination):

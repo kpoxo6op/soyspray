@@ -83,10 +83,7 @@ def references(volume, backup):
         )
         offsets.add(offset)
         hashes.add(key)
-    return [
-        "blocks/" + key[:2] + "/" + key[2:4] + "/" + key + ".blk"
-        for key in sorted(hashes)
-    ]
+    return ["blocks/" + key[:2] + "/" + key[2:4] + "/" + key + ".blk" for key in sorted(hashes)]
 
 
 def private(path):
@@ -116,9 +113,7 @@ def reader():
             "-pkeyopt",
             "rsa_oaep_md:sha256",
         ],
-        input=base64.b64decode(
-            (ESCROW / "seed.oaep.b64").read_bytes().strip(), validate=True
-        ),
+        input=base64.b64decode((ESCROW / "seed.oaep.b64").read_bytes().strip(), validate=True),
         capture_output=True,
         check=True,
         timeout=10,
@@ -142,9 +137,7 @@ def reader():
         key = "longhorn-home/longhorn/" + PREFIX + suffix
         date = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         request = native.presign(authority, key, role, date)
-        conn = http.client.HTTPSConnection(
-            "192.168.20.10", 9444, context=tls, timeout=12
-        )
+        conn = http.client.HTTPSConnection("192.168.20.10", 9444, context=tls, timeout=12)
         try:
             conn.request("GET", request)
             response = conn.getresponse()
@@ -196,9 +189,7 @@ if __name__ == "__main__":
         target = Path(sys.argv[1])
         need(
             socket.gethostname().split(".")[0] == "node-1"
-            and re.fullmatch(
-                r"/run/soyspray-vw-r2\.[A-Za-z0-9]{10}/native/store", str(target)
-            ),
+            and re.fullmatch(r"/run/soyspray-vw-r2\.[A-Za-z0-9]{10}/native/store", str(target)),
             "Wrong scratch host or path",
         )
         mount = subprocess.check_output(
@@ -215,8 +206,7 @@ if __name__ == "__main__":
             "GET-only mirror failed:",
             (
                 str(error)
-                if type(error) is ValueError
-                and str(error).startswith("Exact object GET")
+                if type(error) is ValueError and str(error).startswith("Exact object GET")
                 else type(error).__name__
             ),
             file=sys.stderr,
