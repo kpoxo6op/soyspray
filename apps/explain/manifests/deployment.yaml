@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
       - name: web
-        image: ghcr.io/kpoxo6op/explain@sha256:314964dfc522924b1b4c60b54a56248d47d1a6a9c697d5f62aff509aa5c8150e
+        image: ghcr.io/kpoxo6op/explain@sha256:ae2842b61c3021f24e8b04a6cafcb282c8f6283e0c9fe3db462a0f157618a33d
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
