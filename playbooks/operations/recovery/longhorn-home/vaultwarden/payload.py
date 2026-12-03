@@ -34,7 +34,10 @@ def tree(root):
                     raise ValueError("Scratch proof bound exceeded")
                 digest.update(info.st_size.to_bytes(8, "big"))
                 with path.open("rb") as stream:
-                    digest.update(hashlib.file_digest(stream, "sha256").digest())
+                    file_hash = hashlib.sha256()
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        file_hash.update(chunk)
+                    digest.update(file_hash.digest())
     if count == 0 or total == 0:
         raise ValueError("Empty source tree")
     return {"tree": digest.hexdigest(), "files": str(count), "bytes": str(total)}
