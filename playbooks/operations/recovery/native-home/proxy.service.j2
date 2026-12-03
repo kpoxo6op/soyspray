@@ -1,0 +1,15 @@
+[Unit]
+Description=Forward TLS to private {{ native_lane }} receiver
+JoinsNamespaceOf={{ unit_prefix }}-s3.service
+BindsTo={{ unit_prefix }}-s3.service
+After={{ unit_prefix }}-s3.service
+Requires={{ unit_prefix }}-proxy.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:9443
+PrivateNetwork=true
+PrivateTmp=true
+DynamicUser=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true

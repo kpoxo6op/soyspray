@@ -122,6 +122,9 @@ status-page-check:
 
 test: ## Run the focused test suite
 	$(PYTEST) -q $(TEST_PATHS) --ignore=apps/immich-offsite-backup/tests/test_backup.py
+	for suite in seagate native-home longhorn-home cnpg-home; do \
+		$(PYTEST) -q "playbooks/operations/recovery/$$suite" || exit $$?; \
+	done
 
 render: ## Render all managed Kustomize packages
 	for path in $(KUSTOMIZATIONS); do \

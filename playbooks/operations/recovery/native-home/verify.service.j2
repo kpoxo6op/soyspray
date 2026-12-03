@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify {{ native_lane }} TLS endpoint and permissions before exposure
+BindsTo={{ unit_prefix }}-s3.service
+After={{ unit_prefix }}-s3.service
+JoinsNamespaceOf={{ unit_prefix }}-s3.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+PrivateNetwork=true
+ExecStart=/usr/bin/python3 /opt/soyspray-native-home/native.py private {{ native_lane }}
+TimeoutStartSec=4min

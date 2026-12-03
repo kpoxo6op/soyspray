@@ -1,0 +1,14 @@
+[Unit]
+Description=Listen on the {{ native_lane }} native Seagate TLS port
+DefaultDependencies=no
+BindsTo={{ unit_prefix }}-verify.service
+Conflicts=shutdown.target
+Before=shutdown.target
+After={{ unit_prefix }}-verify.service network-online.target
+Wants=network-online.target
+
+[Socket]
+ListenStream=192.168.20.10:{{ native_profile.port }}
+
+[Install]
+WantedBy=multi-user.target

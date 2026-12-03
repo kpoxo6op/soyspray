@@ -29,6 +29,21 @@
         owner: root
         group: root
         mode: '0600'
+    - name: Create the directory for public aggregate status
+      ansible.builtin.file:
+        path: /var/lib/soyspray-home-executor-public
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Initialize an unpublished restore result only when absent
+      ansible.builtin.copy:
+        dest: /var/lib/soyspray-home-executor-public/restore-status.json
+        content: '{"last_attempt":0,"last_success":0,"success":false}'
+        force: false
+        owner: root
+        group: root
+        mode: '0644'
     - name: Install the native restore service and timer
       ansible.builtin.copy:
         src: "{{ item }}"

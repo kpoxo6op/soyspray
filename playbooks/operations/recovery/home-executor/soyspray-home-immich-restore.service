@@ -9,7 +9,7 @@ StartLimitBurst=2
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/soyspray-home-executor-release
-ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /var/lib/soyspray-home-executor/accepted/playbooks/operations/recovery/home-executor/run.py ${RELEASE} latest
+ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /var/lib/soyspray-home-executor/accepted/playbooks/operations/recovery/home-executor/record.py ${RELEASE}
 TimeoutStartSec=75min
 TimeoutStopSec=5min
 Restart=on-failure
@@ -18,5 +18,5 @@ UMask=0077
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/soyspray-home-executor
+ReadWritePaths=/var/lib/soyspray-home-executor /var/lib/soyspray-home-executor-public
 NoNewPrivileges=true
