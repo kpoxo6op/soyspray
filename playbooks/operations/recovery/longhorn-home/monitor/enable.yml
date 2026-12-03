@@ -1,0 +1,47 @@
+---
+- name: Monitor the two explicitly enrolled native recovery feeds
+  hosts: node-0,node-1
+  become: true
+  gather_facts: false
+  serial: 1
+  vars:
+    watch_role: "{{ 'boys' if inventory_hostname == 'node-1' else 'mqtt' }}"
+    watch_unit: "soyspray-longhorn-watch@{{ watch_role }}"
+  tasks:
+    - name: Require deliberate monitoring enrollment for both native recovery feeds
+      ansible.builtin.assert:
+        that:
+          - home_watch_enable | default(false) | bool
+          - not ansible_check_mode
+
+    - name: Prepare private native monitor directory
+      ansible.builtin.file:
+        path: /opt/soyspray-longhorn-watch
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+
+    - name: Install the monitor and its native schedule
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - {src: watch.py, dest: /opt/soyspray-longhorn-watch/watch.py, mode: '0600'}
+        - {src: soyspray-longhorn-watch@.service, dest: /etc/systemd/system/soyspray-longhorn-watch@.service, mode: '0644'}
+        - {src: soyspray-longhorn-watch@.timer, dest: /etc/systemd/system/soyspray-longhorn-watch@.timer, mode: '0644'}
+
+    - name: Verify source identity and publish its current observation
+      ansible.builtin.systemd_service:
+        name: "{{ watch_unit }}.service"
+        daemon_reload: true
+        state: started
+
+    - name: Enable recurring native observation
+      ansible.builtin.systemd_service:
+        name: "{{ watch_unit }}.timer"
+        enabled: true
+        state: started

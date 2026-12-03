@@ -1,0 +1,11 @@
+[Unit]
+Description=Publish native Longhorn %i qualification evidence
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /opt/soyspray-longhorn-watch/watch.py %i
+TimeoutStartSec=150
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=yes

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the native %i recovery schedule every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:45 UTC
+Persistent=true
+AccuracySec=3s
+
+[Install]
+WantedBy=timers.target
