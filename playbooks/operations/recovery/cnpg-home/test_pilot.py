@@ -58,6 +58,24 @@ class PilotSafety(unittest.TestCase):
                 sealed_target("ns", "pod", "0/60", "000000070000000000000000", 7, 2**24)
             )
 
+    def test_head_discards_entity_headers_without_capping_advertised_size(self):
+        with patch(
+            "pilot.subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=b"\n200")
+        ) as run:
+            self.assertEqual(
+                signed_request(
+                    ("user", "scoped", "us-east-1"),
+                    "/ca",
+                    self.pilot.endpoint,
+                    "bucket/wal.gz",
+                    "--head",
+                ),
+                ("", "200"),
+            )
+        args = run.call_args.args[0]
+        self.assertNotIn("--max-filesize", args)
+        self.assertEqual(args[args.index("--output") + 1], "/dev/null")
+
     def test_conditional_put_keeps_wal_in_ram_and_credentials_off_command_line(self):
         def run(args, *, input, capture_output, pass_fds, timeout):
             self.assertIn("If-None-Match: *", args)

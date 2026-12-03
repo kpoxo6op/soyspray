@@ -1246,6 +1246,9 @@ def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=F
         "Unexpected archive endpoint",
     )
     maximum = 17 * 1024**2 if binary else 131072
+    # curl 7.81 checks --max-filesize against the advertised body length even on HEAD.
+    # The HEAD caller only consumes the status, so discard headers and don't limit that length.
+    output = ["--output", "/dev/null"] if "--head" in options else ["--max-filesize", str(maximum)]
     args = [
         "curl",
         "--silent",
@@ -1259,8 +1262,7 @@ def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=F
         f"{target.hostname}:443:{target.hostname}:{target.port}",
         "--header",
         "x-amz-content-sha256: " + hashlib.sha256(payload or b"").hexdigest(),
-        "--max-filesize",
-        str(maximum),
+        *output,
         "--aws-sigv4",
         f"aws:amz:{region}:s3",
         "--config",
@@ -1293,7 +1295,8 @@ def signed_request(signing, ca, endpoint, path, *options, payload=None, binary=F
             timeout=35,
         )
         require(
-            res.returncode == 0, "Receiver TLS/S3 request failed; inspect destination before retry"
+            res.returncode == 0,
+            f"Receiver TLS/S3 request failed (curl rc={res.returncode}); inspect destination before retry",
         )
         data, status = res.stdout.rsplit(b"\n", 1)
         return data if binary else data.decode(), status.decode()
