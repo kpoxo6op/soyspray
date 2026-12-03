@@ -1,0 +1,14 @@
+---
+- name: Prepare a private restore executor outside the laptop
+  hosts: node-1
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Require the tools stage or a full delivered Git revision
+      ansible.builtin.assert:
+        that:
+          - home_revision == 'tools' or home_revision is match('^[a-f0-9]{40}$')
+
+    - name: Install a private runtime and verify the supplied checkout
+      ansible.builtin.script: "{{ playbook_dir }}/prepare.sh {{ home_revision | quote }}"
+      changed_when: true
