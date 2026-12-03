@@ -7,6 +7,8 @@
     kubeconfig_path: /etc/kubernetes/admin.conf
     recovery_target: critical-s3
     recovery_secret: longhorn-recovery-s3
+    # Register a claim UID and a Longhorn volume UID only after its approved native cutover.
+    recovery_home_owners: {}
     recovery_claims:
       - {app: obsidian, namespace: obsidian, claim: obsidian-livesync-couchdb-rescue-longhorn, group: critical}
       - {app: vaultwarden, namespace: vaultwarden, claim: vaultwarden-data, group: critical}
@@ -67,6 +69,12 @@
           - recovery_store_checks.results[1].rc != 0
           - "'NoSuchLifecycleConfiguration' in recovery_store_checks.results[1].stderr"
         fail_msg: Cannot verify a store without versioning or lifecycle rules. Inspect AWS access and bucket settings first.
+
+    - name: Require home ownership records to name explicit managed applications
+      ansible.builtin.assert:
+        that:
+          - recovery_home_owners is mapping
+          - recovery_home_owners.keys() | difference(recovery_claims | map(attribute='app') | list) | length == 0
 
     - name: Read the explicitly selected durable claims
       kubernetes.core.k8s_info:
@@ -137,7 +145,13 @@
           - item.resources[0].status.state == 'attached'
           - item.resources[0].spec.numberOfReplicas == 3
           - item.resources[0].spec.dataEngine == 'v1'
-          - item.resources[0].spec.backupTargetName in ['default', recovery_target]
+          - >-
+            (item.item.item.app not in recovery_home_owners and
+             item.resources[0].spec.backupTargetName in ['default', recovery_target]) or
+            (item.item.item.app in recovery_home_owners and
+             item.resources[0].spec.backupTargetName == 'seagate-home' and
+             recovery_home_owners[item.item.item.app].volume_uid == item.resources[0].metadata.uid and
+             recovery_home_owners[item.item.item.app].claim_uid == item.item.resources[0].metadata.uid)
           - item.resources[0].status.kubernetesStatus.pvcName == item.item.item.claim
           - item.resources[0].status.kubernetesStatus.namespace == item.item.item.namespace
       loop: "{{ recovery_volumes.results }}"
@@ -206,7 +220,7 @@
             value: "{{ item.resources[0].spec }}"
           - op: add
             path: /spec/backupTargetName
-            value: "{{ recovery_target }}"
+            value: "{{ 'seagate-home' if item.item.item.app in recovery_home_owners else recovery_target }}"
           - op: add
             path: /spec/freezeFilesystemForSnapshot
             value: enabled
@@ -217,7 +231,7 @@
       loop_control:
         label: "{{ item.item.item.app }}"
       when: >-
-        item.resources[0].spec.backupTargetName != recovery_target or
+        item.resources[0].spec.backupTargetName == 'default' or
         item.resources[0].spec.freezeFilesystemForSnapshot != 'enabled' or
         item.resources[0].metadata.labels.get('recurring-job-group.longhorn.io/' ~ item.item.item.group) != 'enabled'
 

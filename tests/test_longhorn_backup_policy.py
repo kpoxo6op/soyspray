@@ -181,3 +181,58 @@ def test_daily_retry_allows_controller_labels_but_rejects_a_changed_template():
     assert evaluate(task["ansible.builtin.assert"]["that"], variables)
     template["spec"]["containers"][0]["image"] = "unexpected-image"
     assert not evaluate(task["ansible.builtin.assert"]["that"], variables)
+
+
+@pytest.mark.parametrize(
+    "target,owner,accepted",
+    [
+        ("critical-s3", None, True),
+        ("default", None, True),
+        ("seagate-home", None, False),
+        ("other", None, False),
+        ("seagate-home", {"claim_uid": "claim", "volume_uid": "vol"}, True),
+        ("critical-s3", {"claim_uid": "claim", "volume_uid": "vol"}, False),
+        ("default", {"claim_uid": "claim", "volume_uid": "vol"}, False),
+        ("seagate-home", {"claim_uid": "replacement", "volume_uid": "vol"}, False),
+        ("seagate-home", {"claim_uid": "claim", "volume_uid": "replacement"}, False),
+    ],
+)
+def test_general_reconcile_requires_already_promoted_home_owner(target, owner, accepted):
+    source = {"app": "boys", "namespace": "boys", "claim": "boys-data", "group": "critical"}
+    volume = {
+        "metadata": {
+            "uid": "vol",
+            "labels": {"recurring-job-group.longhorn.io/critical": "enabled"},
+        },
+        "spec": {
+            "backupTargetName": target,
+            "freezeFilesystemForSnapshot": "enabled",
+            "numberOfReplicas": 3,
+            "dataEngine": "v1",
+        },
+        "status": {
+            "robustness": "healthy",
+            "state": "attached",
+            "kubernetesStatus": {"pvcName": "boys-data", "namespace": "boys"},
+        },
+    }
+    item = {
+        "resources": [volume],
+        "item": {"resources": [{"metadata": {"uid": "claim"}}], "item": source},
+    }
+    variables = {
+        **CONFIGURE["vars"],
+        "item": item,
+        "recovery_home_owners": {"boys": owner} if owner else {},
+    }
+    check = next(t for t in CONFIGURE["tasks"] if t["name"].startswith("Require healthy volumes"))
+    assert evaluate(check["ansible.builtin.assert"]["that"], variables) is accepted
+    if target == "seagate-home" and accepted:
+        patch = next(t for t in CONFIGURE["tasks"] if "kubernetes.core.k8s_json_patch" in t)
+        assert not evaluate(patch["when"], variables)
+        volume["spec"]["freezeFilesystemForSnapshot"] = "ignored"
+        assert evaluate(patch["when"], variables)
+        ops = Templar(loader=DataLoader(), variables=variables).template(
+            patch["kubernetes.core.k8s_json_patch"]["patch"]
+        )
+        assert ops[2] == {"op": "add", "path": "/spec/backupTargetName", "value": "seagate-home"}
