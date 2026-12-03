@@ -1,0 +1,13 @@
+[Unit]
+Description=Check Boys replica capacity and pause its extra snapshot group when necessary
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/soyspray-home-source-schedule.py guard boys
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+TimeoutStartSec=90s

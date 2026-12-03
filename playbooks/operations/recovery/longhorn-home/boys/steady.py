@@ -128,7 +128,7 @@ class Stream(Boys):
 
     def cycle(self):
         active = self.api.get("ConfigMap", RECORD, self.ns)
-        rec = active["data"] if active else inspect(self.api)
+        rec = active["data"] if active else inspect(self.api, stream=True)
         validate_record(rec)
         token = hashlib.sha256(rec["snapshotUID"].encode()).hexdigest()[:16]
         point = "backup-boys-local-" + token
@@ -201,6 +201,7 @@ class Stream(Boys):
                         "soyspray-point": rec["snapshot"],
                         "soyspray-image": rec["image"],
                         "soyspray-source-time": rec["captured"],
+                        "soyspray-source-job": rec.get("sourceJob", "critical-recent"),
                         "soyspray-sha256": info["sha256"],
                         "soyspray-clone": clone,
                     },
@@ -218,6 +219,19 @@ class Stream(Boys):
         require(
             labels["soyspray-source"] == SOURCE and labels["soyspray-point"] == rec["snapshot"],
             "Wrong native archive",
+        )
+        # Server creationTimestamp conservatively bounds when the completed upload was observed.
+        self.api.ensure(
+            "ConfigMap",
+            "stored-" + token,
+            self.ns,
+            {**self.labels, "soyspray.vip/evidence": "local-availability"},
+            immutable=True,
+            data={
+                "backupUID": b["metadata"]["uid"],
+                "captured": rec["captured"],
+                "sourceJob": rec.get("sourceJob", "critical-recent"),
+            },
         )
         self.api.remove("Pod", "copy-" + token, self.ns, self.labels)
         self.release(role, labels["soyspray-clone"], clone_source=src)
@@ -404,7 +418,41 @@ def coverage(api):
             and matches({"backupUID": uid, "source": SOURCE, "sha256": digest}, r["data"])
         )
 
+    evidence = list_resources(
+        api,
+        "ConfigMap",
+        "lh-home-boys-parallel",
+        "soyspray.vip/evidence=local-availability,soyspray.vip/stream=boys-parallel",
+    )
+    by_uid = {c[2]: c[0] for c in captures}
+    available = sorted(
+        (r["metadata"]["creationTimestamp"], r["data"]["captured"])
+        for r in evidence
+        if r.get("immutable")
+        and r.get("data", {}).get("sourceJob") == "seagate-home-src"
+        and by_uid.get(r["data"].get("backupUID")) == r["data"].get("captured")
+    )
+    newest_capture = None
+    worst_age = 0
+    for observed, captured in available:
+        if newest_capture is not None:
+            worst_age = max(worst_age, age(newest_capture) - age(observed))
+        newest_capture = max(newest_capture or captured, captured)
+    if newest_capture:
+        worst_age = max(worst_age, age(newest_capture))
     return {
+        "independent_confirmed_points": len(available),
+        "worst_independent_recovery_age_seconds": round(worst_age) if available else None,
+        "independent_gap_at_least_one_hour": worst_age >= 3600 if available else None,
+        "first_independent_observation": available[0][0] if available else None,
+        "independent_observed_span_seconds": round(age(available[0][0]) - age(available[-1][0]))
+        if available
+        else 0,
+        "independent_seven_day_rpo_baseline": bool(
+            available
+            and age(available[0][0]) - age(available[-1][0]) >= 7 * 86400
+            and worst_age < 3600
+        ),
         "completed": len(captures),
         "oldest": oldest[1],
         "newest": newest[1],

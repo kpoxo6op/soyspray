@@ -86,8 +86,13 @@ def validate_record(record):
     )
 
 
-def inspect(api):
+def inspect(api, *, stream=False):
     scratch_capacity(api)
+    mode = (
+        api.get("ConfigMap", "independent-source-policy", "lh-home-boys-parallel")
+        if stream
+        else None
+    )
     src = api.get("Volume", SOURCE, LH)
     pvc = api.get("PersistentVolumeClaim", "boys-data", "boys")
     pv = api.get("PersistentVolume", SOURCE)
@@ -121,7 +126,6 @@ def inspect(api):
             {
                 "spec": {
                     "size": str(SIZE),
-                    "backupTargetName": "critical-s3",
                     "numberOfReplicas": 3,
                     "freezeFilesystemForSnapshot": "enabled",
                     "dataEngine": "v1",
@@ -129,6 +133,11 @@ def inspect(api):
                 "status": {"robustness": "healthy", "state": "attached"},
             },
             src,
+        )
+        and (
+            src["spec"]["backupTargetName"] in ("critical-s3", TARGET)
+            if mode
+            else src["spec"]["backupTargetName"] == "critical-s3"
         ),
         "Production volume guard failed",
     )
@@ -149,6 +158,37 @@ def inspect(api):
         and re.fullmatch(r"ghcr.io/kpoxo6op/boys@sha256:[a-f0-9]{64}", matches_app[0]),
         "Require one Ready Boys image with the expected source claim",
     )
+    selected = GROUP
+    if mode:
+        selected = "seagate-home-src"
+        schedule = api.request(
+            "GET", f"/apis/longhorn.io/v1beta2/namespaces/{LH}/recurringjobs/{selected}"
+        )
+        require(
+            matches(
+                {
+                    "immutable": True,
+                    "metadata": {"labels": {"soyspray.vip/home-source-schedule": "v1"}},
+                    "data": {"source": SOURCE, "job": selected},
+                },
+                mode,
+            )
+            and schedule
+            and mode["data"]["jobUID"] == schedule["metadata"]["uid"]
+            and matches(
+                {
+                    "task": "snapshot-force-create",
+                    "cron": "10,40 * * * *",
+                    "retain": 2,
+                    "groups": [selected],
+                    "labels": {"soyspray-home-source": selected},
+                },
+                schedule["spec"],
+            )
+            and src["metadata"]["labels"].get("recurring-job-group.longhorn.io/" + selected)
+            == "enabled",
+            "Independent source is paused or differs from the qualified policy",
+        )
     snaps = list_resources(api, "Snapshot", LH, "longhornvolume=" + SOURCE)
     candidates = [
         s
@@ -157,7 +197,8 @@ def inspect(api):
         and s.get("status", {}).get("readyToUse")
         and not s["metadata"].get("deletionTimestamp")
         and not s["status"].get("markRemoved")
-        and s["status"].get("labels", {}).get("RecurringJob") == GROUP
+        and s["status"].get("labels", {}).get("RecurringJob") == selected
+        and (selected == GROUP or s["status"]["labels"].get("soyspray-home-source") == selected)
         and s["status"].get("creationTime")
     ]
     require(candidates, "No ready native recent point")
@@ -169,6 +210,7 @@ def inspect(api):
     return {
         "source": SOURCE,
         "sourceUID": src["metadata"]["uid"],
+        "sourceJob": selected,
         "snapshot": snap["metadata"]["name"],
         "snapshotUID": snap["metadata"]["uid"],
         "captured": snap["status"]["creationTime"],
