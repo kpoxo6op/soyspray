@@ -12,7 +12,14 @@ here=$(cd -- "$(dirname -- "$0")" && pwd -P)
 cli=(nerdctl --namespace k8s.io)
 engine='docker.io/longhornio/longhorn-engine@sha256:2a07655fbb4ebc8cd7a5949e97b7f35ffc23f7f9217ce34fb8da68f366021fcf'
 vault='ghcr.io/dani-garcia/vaultwarden@sha256:93a29083d81bab3b29a34252662cd50d8191eeb248e2d9f9573ba455b4367934'
-for image in "$engine" "$vault"; do "${cli[@]}" image inspect "$image" >/dev/null; done
+# nerdctl 2.2.2 enumerates CRI repo@digest aliases but its name lookup
+# rejects them. Resolve the full OCI index digest, then verify its repository.
+for image in "$engine" "$vault"; do
+    "${cli[@]}" image inspect --format '{{json .RepoDigests}}' "${image##*@sha256:}" |
+        python3 -I -c 'import json,sys; assert sys.argv[1].removeprefix("docker.io/") in json.load(sys.stdin)' "$image"
+done
+engine=${engine##*@sha256:}
+vault=${vault##*@sha256:}
 work=$(mktemp -d /run/soyspray-vw-r2.XXXXXXXXXX)
 name=vw-r2-${work##*.}
 volume=pvc-814c6934-efcf-4ae3-94ab-2a5c575c9296
@@ -45,7 +52,7 @@ opts=(--pull=never --network=none --read-only --user=1000:1000 --cap-drop=ALL
       --pids-limit=128 --ulimit core=0:0 --log-driver=none)
 url="vfs:///work/store/?backup=$backup&volume=$volume"
 timeout 300 "${cli[@]}" run --name "$name-engine" "${opts[@]}" -w /work \
-    -v "$work/native:/work:rw" --entrypoint longhorn "$engine" backup restore-to-file \
+    -v "$work/native:/work:rw" --entrypoint /usr/local/bin/longhorn "$engine" backup restore-to-file \
     --output-file=/work/result.raw --output-format=raw --concurrent-limit=1 "$url" >/dev/null 2>&1
 [[ -f $work/native/result.raw && ! -L $work/native/result.raw && $(stat -c %s "$work/native/result.raw") == 1073741824 ]]
 mount -t ext4 -o loop,ro,noload,nosuid,nodev,noexec "$work/native/result.raw" "$work/fs"
