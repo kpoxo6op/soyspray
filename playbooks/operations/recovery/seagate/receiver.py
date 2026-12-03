@@ -1,14 +1,14 @@
-import os
-import sys
 import fcntl
 import hashlib
 import hmac
 import json
+import os
 import pwd
 import re
 import secrets
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -31,7 +31,9 @@ CLIENT = ETC / "immich-home-pilot.json"
 
 
 def run(*args, input=None):
-    return subprocess.run([str(a) for a in args], input=input, check=True, stdout=subprocess.PIPE).stdout
+    return subprocess.run(
+        [str(a) for a in args], input=input, check=True, stdout=subprocess.PIPE
+    ).stdout
 
 
 def need(condition, message):
@@ -42,8 +44,10 @@ def need(condition, message):
 def exact_dir(path):
     path.mkdir(mode=0o700, exist_ok=True)
     s = path.lstat()
-    need(stat.S_ISDIR(s.st_mode) and s.st_uid == 0 and stat.S_IMODE(s.st_mode) == 0o700,
-         f"Unowned, linked or permissive directory: {path}")
+    need(
+        stat.S_ISDIR(s.st_mode) and s.st_uid == 0 and stat.S_IMODE(s.st_mode) == 0o700,
+        f"Unowned, linked or permissive directory: {path}",
+    )
 
 
 def atomic_new(path, value):
@@ -62,18 +66,31 @@ def atomic_new(path, value):
 def match_or_write(path, value):
     if path.exists():
         s = path.lstat()
-        need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1
-             and not (s.st_mode & 0o077) and path.read_bytes() == value, f"Existing state differs: {path}")
+        need(
+            stat.S_ISREG(s.st_mode)
+            and s.st_uid == 0
+            and s.st_nlink == 1
+            and not (s.st_mode & 0o077)
+            and path.read_bytes() == value,
+            f"Existing state differs: {path}",
+        )
     else:
         atomic_new(path, value)
 
 
 def select_media():
     need(not MEDIA.is_symlink(), "Media mount is a symlink")
-    device, fs, identity, root = run("findmnt", "-rnM", MEDIA, "-o", "SOURCE,FSTYPE,UUID,FSROOT").decode().split()
+    device, fs, identity, root = (
+        run("findmnt", "-rnM", MEDIA, "-o", "SOURCE,FSTYPE,UUID,FSROOT").decode().split()
+    )
     expected = FS_ID.read_text().strip()
-    need(str(uuid.UUID(expected)) == expected and fs == "ext4" and identity == expected and root == "/",
-         "Unexpected Seagate filesystem")
+    need(
+        str(uuid.UUID(expected)) == expected
+        and fs == "ext4"
+        and identity == expected
+        and root == "/",
+        "Unexpected Seagate filesystem",
+    )
     parent = run("lsblk", "-ndo", "PKNAME", device).decode().strip()
     need(re.fullmatch(r"[a-zA-Z0-9_-]+", parent), "Unexpected block parent")
     model = run("lsblk", "-ndo", "MODEL", "/dev/" + parent).decode().strip()
@@ -81,13 +98,17 @@ def select_media():
     need(model == "One Touch w/PW" and transport == "usb", "Not the approved Seagate")
     # Pin the mounted filesystem as the CWD before using any relative data path.
     os.chdir(MEDIA)
-    need(Path(".").stat().st_dev == Path(device).stat().st_rdev, "Mount changed during verification")
+    need(
+        Path(".").stat().st_dev == Path(device).stat().st_rdev, "Mount changed during verification"
+    )
 
 
 def seed():
     s = SEED.lstat()
-    need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1 and not (s.st_mode & 0o077),
-         "Unsafe seed ownership or mode")
+    need(
+        stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1 and not (s.st_mode & 0o077),
+        "Unsafe seed ownership or mode",
+    )
     value = SEED.read_bytes()
     need(len(value) == 32, "Invalid seed")
     return value
@@ -101,31 +122,61 @@ def policy(readonly=False):
     bucket = "arn:aws:s3:::" + BUCKET
     object_actions = ["s3:GetObject"]
     if not readonly:
-        object_actions += ["s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
-    return {"Version": "2012-10-17", "Statement": [
-        {"Effect": "Allow", "Action": ["s3:GetBucketLocation"], "Resource": [bucket]},
-        {"Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": [bucket],
-         "Condition": {"StringLike": {"s3:prefix": ["immich/*"]}}},
-        {"Effect": "Allow", "Action": object_actions,
-         "Resource": [bucket + "/immich/*"]}]}
+        object_actions += [
+            "s3:PutObject",
+            "s3:DeleteObject",
+            "s3:AbortMultipartUpload",
+            "s3:ListMultipartUploadParts",
+        ]
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {"Effect": "Allow", "Action": ["s3:GetBucketLocation"], "Resource": [bucket]},
+            {
+                "Effect": "Allow",
+                "Action": ["s3:ListBucket"],
+                "Resource": [bucket],
+                "Condition": {"StringLike": {"s3:prefix": ["immich/*"]}},
+            },
+            {"Effect": "Allow", "Action": object_actions, "Resource": [bucket + "/immich/*"]},
+        ],
+    }
 
 
 def prepare():
     select_media()
     exact_dir(ETC)
     if not SEED.exists():
-        need(not OWNED.exists() and not CLIENT.exists() and not (ETC / "tls").exists()
-             and not any(ETC.glob("*.oaep")), "Refusing to regenerate lost pilot identity")
+        need(
+            not OWNED.exists()
+            and not CLIENT.exists()
+            and not (ETC / "tls").exists()
+            and not any(ETC.glob("*.oaep")),
+            "Refusing to regenerate lost pilot identity",
+        )
         atomic_new(SEED, secrets.token_bytes(32))
     material = seed()
     for recipient in ("node-1", "node-2", "operator"):
         public = ETC / (recipient + ".pem")
         fingerprint = run("openssl", "pkey", "-pubin", "-in", public, "-outform", "DER")
-        match_or_write(ETC / (recipient + ".fingerprint"), hashlib.sha256(fingerprint).hexdigest().encode())
+        match_or_write(
+            ETC / (recipient + ".fingerprint"), hashlib.sha256(fingerprint).hexdigest().encode()
+        )
         envelope = ETC / (recipient + ".oaep")
         if not envelope.exists():
-            wrapped = run("openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", public, "-pkeyopt",
-                          "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256", input=material)
+            wrapped = run(
+                "openssl",
+                "pkeyutl",
+                "-encrypt",
+                "-pubin",
+                "-inkey",
+                public,
+                "-pkeyopt",
+                "rsa_padding_mode:oaep",
+                "-pkeyopt",
+                "rsa_oaep_md:sha256",
+                input=material,
+            )
             atomic_new(envelope, wrapped)
     print(hashlib.sha256(material).hexdigest())
 
@@ -135,21 +186,80 @@ def setup_tls():
     if directory.exists():
         for name in ("ca.pem", "server.pem", "server.key"):
             need((directory / name).is_file(), "Incomplete TLS identity")
-        run("openssl", "verify", "-CAfile", directory / "ca.pem", "-verify_ip", IP, directory / "server.pem")
+        run(
+            "openssl",
+            "verify",
+            "-CAfile",
+            directory / "ca.pem",
+            "-verify_ip",
+            IP,
+            directory / "server.pem",
+        )
         return
     with tempfile.TemporaryDirectory(dir=ETC) as tmp:
         t = Path(tmp)
         # The private CA key is ephemeral. Disaster recovery may establish new TLS trust.
-        run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-            "-keyout", t / "ca.key", "-out", t / "ca.pem", "-subj", "/CN=Soyspray Seagate pilot CA",
-            "-days", "1825", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign")
-        run("openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-            "-keyout", t / "server.key", "-out", t / "server.csr", "-subj", "/CN=" + IP)
-        (t / "extensions").write_text("basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
-                                      "subjectAltName=IP:" + IP + "\n")
-        run("openssl", "x509", "-req", "-in", t / "server.csr", "-CA", t / "ca.pem", "-CAkey", t / "ca.key",
-            "-set_serial", "0x" + secrets.token_hex(12), "-days", "825", "-extfile", t / "extensions",
-            "-out", t / "server.pem")
+        run(
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            t / "ca.key",
+            "-out",
+            t / "ca.pem",
+            "-subj",
+            "/CN=Soyspray Seagate pilot CA",
+            "-days",
+            "1825",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-addext",
+            "keyUsage=critical,keyCertSign",
+        )
+        run(
+            "openssl",
+            "req",
+            "-new",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            t / "server.key",
+            "-out",
+            t / "server.csr",
+            "-subj",
+            "/CN=" + IP,
+        )
+        (t / "extensions").write_text(
+            "basicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n"
+            "subjectAltName=IP:" + IP + "\n"
+        )
+        run(
+            "openssl",
+            "x509",
+            "-req",
+            "-in",
+            t / "server.csr",
+            "-CA",
+            t / "ca.pem",
+            "-CAkey",
+            t / "ca.key",
+            "-set_serial",
+            "0x" + secrets.token_hex(12),
+            "-days",
+            "825",
+            "-extfile",
+            t / "extensions",
+            "-out",
+            t / "server.pem",
+        )
         publish = t / "publish"
         publish.mkdir(mode=0o700)
         for name in ("ca.pem", "server.pem", "server.key"):
@@ -159,9 +269,12 @@ def setup_tls():
 
 def client_config(material, ca, readonly=False):
     identity = "immich-read" if readonly else "immich"
-    return {"access_key": derive(material, identity + "-id").hex()[:20],
-            "secret_key": derive(material, identity + "-secret").hex(),
-            "restic_password": derive(material, "immich-restic").hex(), "ca_cert": ca}
+    return {
+        "access_key": derive(material, identity + "-id").hex()[:20],
+        "secret_key": derive(material, identity + "-secret").hex(),
+        "restic_password": derive(material, "immich-restic").hex(),
+        "ca_cert": ca,
+    }
 
 
 def credentials():
@@ -174,21 +287,40 @@ def credentials():
         if not readonly:
             match_or_write(CLIENT, json.dumps(client, sort_keys=True).encode())
         name = "immich-reader" if readonly else "immich-writer"
-        conf["identities"].append({"name": name, "credentials": [
-            {"accessKey": client["access_key"], "secretKey": client["secret_key"]}], "policyNames": [name]})
+        conf["identities"].append(
+            {
+                "name": name,
+                "credentials": [
+                    {"accessKey": client["access_key"], "secretKey": client["secret_key"]}
+                ],
+                "policyNames": [name],
+            }
+        )
         conf["policies"].append({"name": name, "content": json.dumps(policy(readonly))})
     match_or_write(ETC / "s3.json", json.dumps(conf).encode())
 
 
 def reader():
     import base64
+
     directory = Path("/etc/soyspray-seagate-escrow")
-    material = run("openssl", "pkeyutl", "-decrypt", "-inkey", directory / "recipient.key", "-pkeyopt",
-                   "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256",
-                   input=base64.b64decode((directory / "seed.oaep.b64").read_text().strip(), validate=True))
+    material = run(
+        "openssl",
+        "pkeyutl",
+        "-decrypt",
+        "-inkey",
+        directory / "recipient.key",
+        "-pkeyopt",
+        "rsa_padding_mode:oaep",
+        "-pkeyopt",
+        "rsa_oaep_md:sha256",
+        input=base64.b64decode((directory / "seed.oaep.b64").read_text().strip(), validate=True),
+    )
     need(len(material) == 32, "Invalid recovery seed")
     client = client_config(material, (directory / "ca.pem").read_text(), readonly=True)
-    match_or_write(directory / "immich-home-reader.json", json.dumps(client, sort_keys=True).encode())
+    match_or_write(
+        directory / "immich-home-reader.json", json.dumps(client, sort_keys=True).encode()
+    )
 
 
 def expected_uuid():
@@ -202,9 +334,22 @@ def device_matches(image):
 
 
 def open_volume(image):
-    need(run("cryptsetup", "luksUUID", image).decode().strip() == expected_uuid(), "Unexpected LUKS UUID")
+    need(
+        run("cryptsetup", "luksUUID", image).decode().strip() == expected_uuid(),
+        "Unexpected LUKS UUID",
+    )
     if not DM.exists():
-        run("cryptsetup", "open", "--type", "luks", "--key-file", "-", image, MAP, input=derive(seed(), "disk-key"))
+        run(
+            "cryptsetup",
+            "open",
+            "--type",
+            "luks",
+            "--key-file",
+            "-",
+            image,
+            MAP,
+            input=derive(seed(), "disk-key"),
+        )
     device_matches(image)
 
 
@@ -212,10 +357,15 @@ def storage(initialize=False):
     select_media()
     marker = derive(seed(), "owner").hex().encode()
     if OWNED.exists():
-        need((OWNED / ".owner").is_file() and (OWNED / ".owner").read_bytes() == marker,
-             "Unrecognized or missing Seagate state")
+        need(
+            (OWNED / ".owner").is_file() and (OWNED / ".owner").read_bytes() == marker,
+            "Unrecognized or missing Seagate state",
+        )
     else:
-        need(initialize and not (ETC / "image-ready").exists(), "Pilot directory missing; recovery required")
+        need(
+            initialize and not (ETC / "image-ready").exists(),
+            "Pilot directory missing; recovery required",
+        )
         exact_dir(OWNED)
         atomic_new(OWNED / ".owner", marker)
     exact_dir(OWNED)
@@ -223,18 +373,37 @@ def storage(initialize=False):
     match_or_write(Path("operator-seed.oaep"), (ETC / "operator.oaep").read_bytes())
     match_or_write(Path("operator-key.sha256"), (ETC / "operator.fingerprint").read_bytes())
     if not IMAGE.exists():
-        need(initialize and not (ETC / "image-ready").exists(), "Pilot image missing; recovery required")
+        need(
+            initialize and not (ETC / "image-ready").exists(),
+            "Pilot image missing; recovery required",
+        )
         need(not DM.exists(), "Conflicting mapper; inspect interrupted pilot")
-        need(not Path(".building").exists(), "Interrupted image creation; inspect before proceeding")
+        need(
+            not Path(".building").exists(), "Interrupted image creation; inspect before proceeding"
+        )
         usage = os.statvfs(".")
         reserve = (usage.f_blocks * usage.f_frsize * RESERVE_PERCENT + 99) // 100
-        need(usage.f_bavail * usage.f_frsize >= SIZE + reserve, "Insufficient 20% free reserve on Seagate")
+        need(
+            usage.f_bavail * usage.f_frsize >= SIZE + reserve,
+            "Insufficient 20% free reserve on Seagate",
+        )
         staging = Path(".building")
         with staging.open("xb") as new:
             os.posix_fallocate(new.fileno(), 0, SIZE)
             os.fsync(new.fileno())
-        run("cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--uuid", expected_uuid(),
-            "--key-file", "-", staging, input=derive(seed(), "disk-key"))
+        run(
+            "cryptsetup",
+            "luksFormat",
+            "--type",
+            "luks2",
+            "--batch-mode",
+            "--uuid",
+            expected_uuid(),
+            "--key-file",
+            "-",
+            staging,
+            input=derive(seed(), "disk-key"),
+        )
         open_volume(staging)
         try:
             run("mkfs.ext4", "-q", "-E", "nodiscard", "-m", "1", "-L", "soyspray-pilot", DM)
@@ -243,11 +412,20 @@ def storage(initialize=False):
         os.link(staging, IMAGE)
         staging.unlink()
     s = IMAGE.lstat()
-    need(stat.S_ISREG(s.st_mode) and s.st_uid == 0 and not(s.st_mode & 0o077) and s.st_nlink == 1
-         and s.st_size == SIZE, "Unexpected image type, owner, links or size")
+    need(
+        stat.S_ISREG(s.st_mode)
+        and s.st_uid == 0
+        and not (s.st_mode & 0o077)
+        and s.st_nlink == 1
+        and s.st_size == SIZE,
+        "Unexpected image type, owner, links or size",
+    )
     open_volume(IMAGE)
     DATA.parent.mkdir(mode=0o755, exist_ok=True)
-    need(not DATA.parent.is_symlink() and DATA.parent.stat().st_uid == 0, "Unsafe runtime mount parent")
+    need(
+        not DATA.parent.is_symlink() and DATA.parent.stat().st_uid == 0,
+        "Unsafe runtime mount parent",
+    )
     DATA.parent.chmod(0o711)
     DATA.mkdir(mode=0o755, exist_ok=True)
     if not os.path.ismount(DATA):
@@ -273,20 +451,42 @@ def check_client(private=False):
     reader_key = client_config(seed(), writer["ca_cert"], readonly=True)
     bucket = f"https://{IP}:9443/{BUCKET}"
     inside = bucket + "?list-type=2&prefix=immich%2F"
-    checks = [(writer, "GET", inside, "200"), (reader_key, "GET", inside, "200"),
-              (writer, "GET", bucket + "?list-type=2&prefix=outside%2F", "403"),
-              (writer, "GET", bucket + "?list-type=2", "403"), (writer, "GET", bucket + "/outside-bounds", "403"),
-              (reader_key, "PUT", bucket + "/immich/.pilot-boundary-" + secrets.token_hex(12), "403"),
-              (None, "GET", inside, "403")]
+    checks = [
+        (writer, "GET", inside, "200"),
+        (reader_key, "GET", inside, "200"),
+        (writer, "GET", bucket + "?list-type=2&prefix=outside%2F", "403"),
+        (writer, "GET", bucket + "?list-type=2", "403"),
+        (writer, "GET", bucket + "/outside-bounds", "403"),
+        (reader_key, "PUT", bucket + "/immich/.pilot-boundary-" + secrets.token_hex(12), "403"),
+        (None, "GET", inside, "403"),
+    ]
     connect = ["--connect-to", f"{IP}:9443:127.0.0.1:9443"] if private else []
     for auth, method, url, expected in checks:
         signing, config = [], b""
         if auth:
             signing = ["--aws-sigv4", "aws:amz:us-east-1:s3", "--config", "-"]
             config = f'user = "{auth["access_key"]}:{auth["secret_key"]}"\n'.encode()
-        received = run("curl", *connect, "--silent", "--show-error", "--max-time", "8", "--noproxy", "*",
-                       "--cacert", ETC / "tls/ca.pem", *signing, "-X", method, "-o", "/dev/null", "-w",
-                       "%{http_code}", url, input=config).decode()
+        received = run(
+            "curl",
+            *connect,
+            "--silent",
+            "--show-error",
+            "--max-time",
+            "8",
+            "--noproxy",
+            "*",
+            "--cacert",
+            ETC / "tls/ca.pem",
+            *signing,
+            "-X",
+            method,
+            "-o",
+            "/dev/null",
+            "-w",
+            "%{http_code}",
+            url,
+            input=config,
+        ).decode()
         need(received == expected, f"{method} {url}: expected {expected}, received {received}")
 
 
@@ -303,9 +503,17 @@ def await_private():
 
 if __name__ == "__main__":
     os.umask(0o077)
-    actions = {"preflight": select_media, "prepare": prepare, "credentials": credentials, "storage": storage,
-               "reader": reader, "initialize": lambda: storage(initialize=True),
-               "await-private": await_private, "private-check": lambda: check_client(private=True), "check": check_client}
+    actions = {
+        "preflight": select_media,
+        "prepare": prepare,
+        "credentials": credentials,
+        "storage": storage,
+        "reader": reader,
+        "initialize": lambda: storage(initialize=True),
+        "await-private": await_private,
+        "private-check": lambda: check_client(private=True),
+        "check": check_client,
+    }
     exact_dir(Path("/run/soyspray-seagate-control"))
     with open("/run/soyspray-seagate-control/lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

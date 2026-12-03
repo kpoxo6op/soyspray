@@ -10,7 +10,9 @@ The paired backup runs every 30 minutes through the existing
 `immich-offsite-backup` Application. It replaces the nightly media-only copy.
 Run `make restore-check APP=immich` for an isolated recovery check. The initial
 real source has zero assets, zero albums, and one user. Its ten historical files
-were restored and verified; this does not establish photo recovery.
+were restored and verified. The Seagate pilot checks one restored original through
+the isolated application API, streaming it inside the test namespace and
+reporting only aggregate results. See the [home restore procedure](recovery/README.md#seagate-pilot).
 
 The operation exports a database snapshot and its required original-file paths,
 then backs up the dump with `upload`, `library`, and `profile`. The path list and

@@ -3,16 +3,15 @@
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import socket
 import ssl
 import stat
 import sys
+from pathlib import Path
 
 from ansible.parsing.vault import VaultLib, VaultSecret
-
 
 BASE = Path("/var/lib/soyspray-home-executor")
 IDENTITY = Path("/etc/soyspray-seagate-escrow/immich-home-reader.json")
@@ -34,12 +33,8 @@ def local_private_file(path):
 def main(revision, snapshot):
     if socket.gethostname().split(".")[0] != "node-1" or os.geteuid() != 0:
         raise ValueError("Use the dedicated node-1 executor.")
-    if not re.fullmatch("[a-f0-9]{40}", revision) or not re.fullmatch(
-        "[a-f0-9]{64}", snapshot
-    ):
-        raise ValueError(
-            "Expected a delivered Git revision and the full candidate snapshot ID."
-        )
+    if not re.fullmatch("[a-f0-9]{40}", revision) or not re.fullmatch("[a-f0-9]{64}", snapshot):
+        raise ValueError("Expected a delivered Git revision and the full candidate snapshot ID.")
     os.umask(0o077)
     checkout = BASE / "releases" / revision
     home = BASE / "home"
@@ -49,9 +44,7 @@ def main(revision, snapshot):
     certificate = identity["ca_cert"]
     vault_data = {
         "home_ca_pem": certificate,
-        "home_ca_sha256": hashlib.sha256(
-            ssl.PEM_cert_to_DER_cert(certificate)
-        ).hexdigest(),
+        "home_ca_sha256": hashlib.sha256(ssl.PEM_cert_to_DER_cert(certificate)).hexdigest(),
         "immich_home_restic_credentials": {
             "AWS_ACCESS_KEY_ID": identity["access_key"],
             "AWS_SECRET_ACCESS_KEY": identity["secret_key"],

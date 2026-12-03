@@ -24,6 +24,9 @@ spec:
           command: [/bin/sh, -ec]
           args:
             - |
+{% if recovery_profile == 'home-pilot' %}
+              exec 2>/dev/null
+{% endif %}
               export PGPASSWORD="$(cat /run/secrets/db-password/password)"
               export PGHOST=immich-db-restore-rw PGPORT=5432 PGUSER={{ recovery_db_username }} PGDATABASE=immich
               pg_restore --exit-on-error --no-owner --no-acl --clean --if-exists --dbname immich /restore/backup/database/immich.dump
@@ -40,6 +43,7 @@ spec:
               cmp /tmp/restored-required.sorted /tmp/backup-required.sorted
               xargs -0 -r -I{} sh -ec 'test -f "/restore$1"' -- {} < /tmp/restored-required.raw
               counts="$(psql -XAt -v ON_ERROR_STOP=1 --command 'SELECT (SELECT count(*) FROM asset) || chr(44) || (SELECT count(*) FROM album) || chr(44) || (SELECT count(*) FROM public."user");')"
+
               psql -X -v ON_ERROR_STOP=1 --command 'ALTER ROLE {{ recovery_db_username }} NOSUPERUSER'
               printf 'database_counts=%s\n' "$counts"
           volumeMounts:

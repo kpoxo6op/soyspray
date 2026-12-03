@@ -25,10 +25,14 @@ spec:
             - >-
               set -eu;
               mkdir -p /restore/backup;
-              snapshot="$(restic snapshots --json --host {{ recovery_snapshot_host }} --tag {{ recovery_snapshot_tag }} | jq -ec '[.[] | select((.tags | index("pending")) == null)] | sort_by(.time) | last | select(. != null)')";
+{% if recovery_profile == 'home-pilot' %}
+              exec 2>/dev/null;
+              restic() { command restic --no-lock --cacert /run/secrets/restic-password/home-ca.pem "$@"; };
+{% endif %}
+              snapshot="$(restic snapshots --json --host {{ recovery_snapshot_host }} --tag {{ recovery_snapshot_tag }} | jq -ec '[.[] | select((.tags | index("pending")) == null)]{% if recovery_profile == 'home-pilot' %} | map(select(.id == "{{ recovery_requested_snapshot }}")){% endif %} | sort_by(.time) | last | select(. != null)')";
               id="$(printf '%s' "$snapshot" | jq -er .id)";
               snapshot_time="$(printf '%s' "$snapshot" | jq -er .time)";
-              restic restore --verify "$id" --target /restore;
+              restic restore --verify "$id" --target /restore{% if recovery_profile == 'home-pilot' %} >/dev/null{% endif %};
               test -s /restore/backup/database/immich.dump;
               test -s /restore/backup/database/started-at;
               for path in upload library profile; do test -d "/restore/usr/src/app/upload/$path"; done;
@@ -38,7 +42,11 @@ spec:
               done;
               dump_time="$(cat /restore/backup/database/started-at | tr ' ' T)Z";
               test "$snapshot_time" = "$dump_time";
+{% if recovery_profile == 'home-pilot' %}
+              printf 'snapshot_verified=true snapshot_time=%s\n' "$snapshot_time"
+{% else %}
               printf 'snapshot_id=%s snapshot_time=%s\n' "$id" "$snapshot_time"
+{% endif %}
           env:
             - {name: AWS_ACCESS_KEY_ID, valueFrom: {secretKeyRef: {name: immich-restore-inputs, key: AWS_ACCESS_KEY_ID}}}
             - {name: AWS_SECRET_ACCESS_KEY, valueFrom: {secretKeyRef: {name: immich-restore-inputs, key: AWS_SECRET_ACCESS_KEY}}}
@@ -54,4 +62,8 @@ spec:
         - name: restic-password
           secret:
             secretName: immich-restore-inputs
-            items: [{key: RESTIC_PASSWORD, path: RESTIC_PASSWORD}]
+            items:
+              - {key: RESTIC_PASSWORD, path: RESTIC_PASSWORD}
+{% if recovery_profile == 'home-pilot' %}
+              - {key: home-ca.pem, path: home-ca.pem}
+{% endif %}

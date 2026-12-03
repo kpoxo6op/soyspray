@@ -2,9 +2,11 @@
 - name: Verify one isolated Immich Restic restore
   hosts: kube_control_plane[0]
   gather_facts: false
+  no_log: "{{ recovery_profile == 'home-pilot' }}"
   become: true
   vars:
     kubeconfig_path: /etc/kubernetes/admin.conf
+    recovery_profile: aws
     recovery_check_id: ""
     recovery_namespace: "immich-recovery-{{ recovery_check_id }}"
     recovery_storage_size: 5Gi
@@ -19,12 +21,34 @@
     recovery_db_username: recovery_immich
     recovery_db_password: ""
     recovery_restic_credentials: {}
+    recovery_requested_snapshot: ""
+    recovery_original_probe_script: "{{ lookup('file', playbook_dir + '/original-stream.sh') }}"
+    recovery_home_ca: ""
+    recovery_report_directory: "{{ lookup('env', 'HOME') }}/.local/state/soyspray/restores/immich/{{ recovery_check_id }}"
     recovery_labels:
       soyspray.vip/purpose: immich-restore-check
       soyspray.vip/app: immich
       soyspray.vip/check-id: "{{ recovery_check_id }}"
 
   tasks:
+    - name: Match the home restore inventory to the explicitly selected cluster
+      when: recovery_profile == 'home-pilot'
+      block:
+        - name: Read the control plane identity
+          kubernetes.core.k8s_info:
+            api_version: v1
+            kind: Namespace
+            name: kube-system
+            kubeconfig: "{{ kubeconfig_path }}"
+          register: recovery_control_identity
+
+        - name: Require the same cluster UID for inspection and recovery
+          ansible.builtin.assert:
+            that:
+              - recovery_cluster_uid | default('') | length > 0
+              - recovery_control_identity.resources | length == 1
+              - recovery_control_identity.resources[0].metadata.uid == recovery_cluster_uid
+
     - name: Record the restore start time
       ansible.builtin.set_fact:
         recovery_started_at: "{{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}"
@@ -34,7 +58,13 @@
       ansible.builtin.assert:
         that:
           - recovery_check_id is match('^[a-z0-9][a-z0-9-]{0,23}$')
-          - recovery_namespace != 'immich'
+          - recovery_profile in ['aws', 'home-pilot']
+          - recovery_profile != 'home-pilot' or recovery_restic_credentials.RESTIC_REPOSITORY == 's3:https://192.168.20.10:9443/soyspray-home-pilot/immich'
+          - recovery_profile != 'home-pilot' or recovery_requested_snapshot is match('^[0-9a-f]{64}$')
+          - recovery_profile != 'home-pilot' or recovery_home_ca is match('^-----BEGIN CERTIFICATE-----')
+          - recovery_snapshot_host == 'immich'
+          - recovery_snapshot_tag == 'restore-candidate'
+          - recovery_namespace == 'immich-recovery-' ~ recovery_check_id
           - recovery_database_image is match('^ghcr.io/tensorchord/cloudnative-pgvecto.rs:16-v0\.3\.0@sha256:[0-9a-f]{64}$')
           - recovery_server_image_digest is match('^ghcr.io/immich-app/immich-server:v2\.3\.1@sha256:[0-9a-f]{64}$')
           - recovery_redis_image is match('^docker.io/bitnamilegacy/redis@sha256:[0-9a-f]{64}$')
@@ -135,7 +165,9 @@
         - name: Require a non-empty verified recovery point
           ansible.builtin.assert:
             that:
-              - recovery_snapshot_id | length > 0
+              - >-
+                ('snapshot_verified=true' in recovery_restic_log.log) if recovery_profile == 'home-pilot'
+                else (recovery_snapshot_id | length > 0)
               - recovery_snapshot_time is match('^20[0-9]{2}-[0-9]{2}-[0-9]{2}T')
           when: not ansible_check_mode
 
@@ -268,6 +300,35 @@
           delay: 10
           when: not ansible_check_mode
 
+        - name: Record the aggregate result from the home HTTP probe
+          when: recovery_profile == 'home-pilot' and not ansible_check_mode
+          block:
+            - name: Locate the succeeded health pod
+              kubernetes.core.k8s_info:
+                api_version: v1
+                kind: Pod
+                namespace: "{{ recovery_namespace }}"
+                label_selectors: [job-name=app-health]
+                kubeconfig: "{{ kubeconfig_path }}"
+              register: recovery_health_pods
+
+            - name: Read only the stream verifier result
+              kubernetes.core.k8s_log:
+                namespace: "{{ recovery_namespace }}"
+                name: "{{ recovery_health_pods.resources[0].metadata.name }}"
+                container: original-stream
+                kubeconfig: "{{ kubeconfig_path }}"
+              register: recovery_original_result
+              no_log: true
+
+            - name: Require a positive verified byte count
+              ansible.builtin.assert:
+                that: recovery_original_result.log | trim is match('^original_verified=true bytes=[1-9][0-9]*$')
+
+            - name: Preserve only the verified byte count
+              ansible.builtin.set_fact:
+                recovery_original_bytes: "{{ (recovery_original_result.log | trim).split('bytes=')[1] | int }}"
+
         - name: Mark the isolated restore passed
           ansible.builtin.set_fact:
             recovery_status: passed
@@ -341,6 +402,7 @@
               status: "{{ recovery_status }}"
               started_at: "{{ recovery_started_at }}"
               finished_at: "{{ lookup('pipe', 'date -u +%Y-%m-%dT%H:%M:%SZ') }}"
+              profile: "{{ recovery_profile }}"
               backup:
                 snapshot_id: "{{ recovery_snapshot_id | default('') }}"
                 recovery_point: "{{ recovery_snapshot_time | default('') }}"
@@ -353,11 +415,24 @@
               image: "{{ recovery_server_image_digest }}"
               production_inputs: not read
               cleanup: completed
-          when: not ansible_check_mode
+          when: recovery_profile == 'aws' and not ansible_check_mode
+
+        - name: Limit the home report to aggregate evidence
+          ansible.builtin.set_fact:
+            recovery_report:
+              profile: home-pilot
+              status: "{{ recovery_status }}"
+              data: >-
+                {{ dict(asset_count=(recovery_counts[0] | int if recovery_counts is defined else none),
+                        album_count=(recovery_counts[1] | int if recovery_counts is defined else none),
+                        user_count=(recovery_counts[2] | int if recovery_counts is defined else none),
+                        original_verified=(recovery_status == 'passed' and (recovery_original_bytes | default(0) | int) > 0),
+                        original_bytes=(recovery_original_bytes | default(0) | int)) }}
+          when: recovery_profile == 'home-pilot' and not ansible_check_mode
 
         - name: Create the private report directory
           ansible.builtin.file:
-            path: "{{ lookup('env', 'HOME') }}/.local/state/soyspray/restores/immich/{{ recovery_check_id }}"
+            path: "{{ recovery_report_directory }}"
             state: directory
             mode: '0700'
           delegate_to: localhost
@@ -367,7 +442,7 @@
         - name: Write the private validated restore report
           ansible.builtin.copy:
             content: "{{ recovery_report | to_nice_json }}\n"
-            dest: "{{ lookup('env', 'HOME') }}/.local/state/soyspray/restores/immich/{{ recovery_check_id }}/report.json"
+            dest: "{{ recovery_report_directory }}/report.json"
             mode: '0600'
             directory_mode: '0700'
           delegate_to: localhost

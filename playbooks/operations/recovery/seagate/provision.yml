@@ -118,7 +118,9 @@
       loop_control:
         label: "{{ item.name }}"
       register: seagate_verify_pem
-      failed_when: seagate_verify_pem.rc != 0 or seagate_verify_pem.stdout_lines | length != 2 or seagate_verify_pem.stdout_lines[0] != seagate_verify_pem.stdout_lines[1]
+      failed_when: >-
+        seagate_verify_pem.rc != 0 or seagate_verify_pem.stdout_lines | length != 2 or
+        seagate_verify_pem.stdout_lines[0] != seagate_verify_pem.stdout_lines[1]
       changed_when: false
     - name: Generate or verify pilot seed and wrap individually for each recipient
       ansible.builtin.command: python3 /usr/local/sbin/soyspray-seagate-receiver.py prepare

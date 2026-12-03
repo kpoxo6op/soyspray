@@ -17,6 +17,40 @@ spec:
     spec:
       automountServiceAccountToken: false
       restartPolicy: Never
+{% if recovery_profile == 'home-pilot' %}
+      securityContext: {fsGroup: 1000}
+      initContainers:
+        - name: select-restored-original
+          image: {{ recovery_database_image }}
+          securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              umask 027
+              exec 2>/dev/null
+              psql -XqAt -F ' ' -v ON_ERROR_STOP=1 > /probe/input <<'SQL'
+              WITH candidate AS MATERIALIZED (
+                SELECT id, "ownerId", checksum, gen_random_uuid()::text || gen_random_uuid()::text AS token
+                FROM public.asset
+                WHERE "deletedAt" IS NULL AND type IN ('IMAGE','VIDEO') AND octet_length(checksum) = 20
+                ORDER BY (type = 'IMAGE') DESC, id LIMIT 1
+              ), issued AS (
+                INSERT INTO public.api_key(name, key, "userId", permissions)
+                SELECT 'isolated-original-check', encode(sha256(convert_to(token,'UTF8')),'base64'),
+                       "ownerId", ARRAY['asset.download'] FROM candidate
+                RETURNING "userId"
+              )
+              SELECT id, encode(checksum,'hex'), token FROM candidate JOIN issued ON "ownerId" = "userId";
+              SQL
+              test -s /probe/input
+          env:
+            - {name: PGHOST, value: immich-db-restore-rw}
+            - {name: PGDATABASE, value: immich}
+            - {name: PGUSER, value: {{ recovery_db_username | quote }}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: immich-db-credentials, key: password}}}
+          volumeMounts:
+            - {name: probe-memory, mountPath: /probe}
+{% endif %}
       containers:
         - name: curl
           image: {{ recovery_probe_image }}
@@ -27,7 +61,26 @@ spec:
               grep -F '"res":"pong"';
               version="$(curl --fail --silent --show-error http://immich-server:2283/api/server/version | tr -d '[:space:]')";
               test "$version" = '{"major":2,"minor":3,"patch":1}';
+
               for endpoint in http://immich-db-active.postgresql.svc.cluster.local:5432 https://1.1.1.1; do
                 peer="$(curl --silent --connect-timeout 3 --max-time 3 --output /dev/null --write-out '%{remote_ip}' "$endpoint" || true)";
                 test -z "$peer";
               done
+{% if recovery_profile == 'home-pilot' %}
+        - name: original-stream
+          image: {{ recovery_probe_image }}
+          securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+{{ recovery_original_probe_script | indent(14, true) }}
+            - verify-original
+            - /probe/input
+            - /probe/stream
+            - http://immich-server:2283
+          volumeMounts:
+            - {name: probe-memory, mountPath: /probe}
+      volumes:
+        - name: probe-memory
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+{% endif %}

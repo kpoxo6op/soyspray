@@ -1,4 +1,3 @@
-import json
 import os
 import tempfile
 import unittest
@@ -18,8 +17,13 @@ class PilotTest(unittest.TestCase):
                 self.assertEqual(s["Effect"], "Allow")
                 self.assertNotIn("*", s["Action"])
                 for resource in s["Resource"]:
-                    self.assertIn(resource, ["arn:aws:s3:::soyspray-home-pilot",
-                                             "arn:aws:s3:::soyspray-home-pilot/immich/*"])
+                    self.assertIn(
+                        resource,
+                        [
+                            "arn:aws:s3:::soyspray-home-pilot",
+                            "arn:aws:s3:::soyspray-home-pilot/immich/*",
+                        ],
+                    )
                 if "s3:GetObject" in s["Action"]:
                     self.assertEqual(s["Resource"], ["arn:aws:s3:::soyspray-home-pilot/immich/*"])
         self.assertEqual(reader["Statement"][-1]["Action"], ["s3:GetObject"])
@@ -41,7 +45,10 @@ class PilotTest(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
                 os.chdir(tmp)
-                with patch.object(receiver, "select_media"), patch.object(receiver, "seed", return_value=bytes(32)):
+                with (
+                    patch.object(receiver, "select_media"),
+                    patch.object(receiver, "seed", return_value=bytes(32)),
+                ):
                     with self.assertRaisesRegex(RuntimeError, "Pilot directory missing"):
                         receiver.storage()
                     self.assertFalse(receiver.OWNED.exists())
@@ -52,9 +59,20 @@ class PilotTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir="/dev/shm") as tmp:
             identity = Path(tmp) / "id"
             identity.write_text("e74fcbd2-d5e9-46d1-b0a7-65b03a7da504")
-            with patch.object(receiver, "FS_ID", identity), patch.object(receiver, "run", side_effect=[
-                b"/dev/example ext4 e74fcbd2-d5e9-46d1-b0a7-65b03a7da504 /", b"sda", b"Other", b"usb"
-            ]), patch.object(receiver.os, "chdir") as chdir:
+            with (
+                patch.object(receiver, "FS_ID", identity),
+                patch.object(
+                    receiver,
+                    "run",
+                    side_effect=[
+                        b"/dev/example ext4 e74fcbd2-d5e9-46d1-b0a7-65b03a7da504 /",
+                        b"sda",
+                        b"Other",
+                        b"usb",
+                    ],
+                ),
+                patch.object(receiver.os, "chdir") as chdir,
+            ):
                 with self.assertRaisesRegex(RuntimeError, "approved Seagate"):
                     receiver.select_media()
                 chdir.assert_not_called()

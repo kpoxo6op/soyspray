@@ -60,8 +60,7 @@ def verify(job, name, fingerprint, expected_spec, uid):
         and meta.get("uid") == uid
         and uid
         and not meta.get("deletionTimestamp")
-        and meta.get("labels", {}).get("soyspray.vip/purpose")
-        == LABELS["soyspray.vip/purpose"]
+        and meta.get("labels", {}).get("soyspray.vip/purpose") == LABELS["soyspray.vip/purpose"]
         and meta.get("annotations", {}).get(ATTESTATION) == fingerprint
         and semantic_spec(job) == expected_spec
     ):
@@ -72,9 +71,7 @@ def run(inputs):
     name, desired = inputs["name"], inputs["spec"]
     if not (name == "immich-home-prepare" or name.startswith("immich-home-first-")):
         raise ValueError("Invalid pilot Job name")
-    secret_uid = kubectl(
-        "get", "secret", "immich-home-pilot", "-o", "jsonpath={.metadata.uid}"
-    )
+    secret_uid = kubectl("get", "secret", "immich-home-pilot", "-o", "jsonpath={.metadata.uid}")
     if not secret_uid or not inputs["cron_uid"]:
         raise ValueError("Missing secret or CronJob identity")
     digest = hashlib.sha256(
@@ -97,32 +94,24 @@ def run(inputs):
     # Use the same API server and admission chain to normalize the desired spec.
     resource["metadata"]["generateName"] = "immich-home-review-"
     normalized = json.loads(
-        kubectl(
-            "create", "--dry-run=server", "-f", "-", "-o", "json", resource=resource
-        )
+        kubectl("create", "--dry-run=server", "-f", "-", "-o", "json", resource=resource)
     )
     expected = semantic_spec(normalized)
     del resource["metadata"]["generateName"]
     resource["metadata"]["name"] = name
     existing = kubectl("get", "job", name, "--ignore-not-found", "-o", "json")
-    job = json.loads(
-        existing or kubectl("create", "-f", "-", "-o", "json", resource=resource)
-    )
+    job = json.loads(existing or kubectl("create", "-f", "-", "-o", "json", resource=resource))
     uid = job["metadata"]["uid"]
     deadline = time.monotonic() + desired["activeDeadlineSeconds"] + 120
     while True:
         verify(job, name, digest, expected, uid)
         conditions = {
-            c["type"]
-            for c in job.get("status", {}).get("conditions", [])
-            if c["status"] == "True"
+            c["type"] for c in job.get("status", {}).get("conditions", []) if c["status"] == "True"
         }
         if "Failed" in conditions:
             raise ValueError("Pilot Job failed")
         if "Complete" in conditions:
-            print(
-                ("resumed" if existing else "created") + " verified " + name + " " + uid
-            )
+            print(("resumed" if existing else "created") + " verified " + name + " " + uid)
             return
         if time.monotonic() >= deadline:
             raise ValueError("Pilot Job exceeded its deadline")
@@ -134,8 +123,4 @@ if __name__ == "__main__":
     try:
         run(json.load(sys.stdin))
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        sys.exit(
-            str(error)
-            if isinstance(error, ValueError)
-            else "Pilot API operation failed."
-        )
+        sys.exit(str(error) if isinstance(error, ValueError) else "Pilot API operation failed.")

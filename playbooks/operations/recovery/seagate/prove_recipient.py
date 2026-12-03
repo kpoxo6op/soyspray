@@ -1,4 +1,5 @@
 """Prove the supplied RSA recipient matches an accessible SSH signer using a fresh public nonce."""
+
 import os
 import secrets
 import subprocess
@@ -8,7 +9,9 @@ from pathlib import Path
 
 
 def command(*args, data=None):
-    return subprocess.run([str(a) for a in args], input=data, stdout=subprocess.PIPE, check=True).stdout
+    return subprocess.run(
+        [str(a) for a in args], input=data, stdout=subprocess.PIPE, check=True
+    ).stdout
 
 
 def prove(pem, identity):
@@ -26,11 +29,25 @@ def prove(pem, identity):
         allowed.write_text(f"operator {key[0]} {key[1]}\n")
         challenge = secrets.token_bytes(32)
         namespace = "soyspray-seagate-recovery"
-        signature = command("ssh-keygen", "-Y", "sign", "-n", namespace, "-f", identity, data=challenge)
+        signature = command(
+            "ssh-keygen", "-Y", "sign", "-n", namespace, "-f", identity, data=challenge
+        )
         sigfile = Path(tmp) / "challenge.sig"
         sigfile.write_bytes(signature)
-        command("ssh-keygen", "-Y", "verify", "-n", namespace, "-I", "operator", "-f",
-                allowed, "-s", sigfile, data=challenge)
+        command(
+            "ssh-keygen",
+            "-Y",
+            "verify",
+            "-n",
+            namespace,
+            "-I",
+            "operator",
+            "-f",
+            allowed,
+            "-s",
+            sigfile,
+            data=challenge,
+        )
 
 
 if __name__ == "__main__":

@@ -25,3 +25,10 @@ spec:
         - ALTER DATABASE immich SET search_path TO "$user", public, vectors;
   postgresql:
     shared_preload_libraries: [vectors.so]
+{% if recovery_profile == 'home-pilot' %}
+    parameters:
+      log_statement: "none"
+      log_min_messages: "panic"
+      log_min_error_statement: "panic"
+      log_min_duration_statement: "-1"
+{% endif %}

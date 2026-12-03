@@ -24,12 +24,9 @@ def secret_data(values):
         isinstance(value, str) and value.strip() for value in values.values()
     ):
         raise ValueError("Incomplete receiver identity")
-    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(
-        cadata=values["ca_cert"]
-    )
+    ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=values["ca_cert"])
     return {
-        name: base64.b64encode(values[field].encode()).decode()
-        for field, name in fields.items()
+        name: base64.b64encode(values[field].encode()).decode() for field, name in fields.items()
     }
 
 

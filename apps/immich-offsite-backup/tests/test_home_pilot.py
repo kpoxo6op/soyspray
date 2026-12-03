@@ -12,15 +12,11 @@ REPO = "s3:https://192.168.20.10:9443/soyspray-home-pilot/immich"
 def test_parallel_writer_isolated_from_aws_and_keeps_paired_dump():
     rendered = list(
         yaml.safe_load_all(
-            subprocess.check_output(
-                ["kubectl", "kustomize", str(APP / "manifests")], text=True
-            )
+            subprocess.check_output(["kubectl", "kustomize", str(APP / "manifests")], text=True)
         )
     )
     jobs = {
-        item["metadata"]["name"]: item["spec"]
-        for item in rendered
-        if item["kind"] == "CronJob"
+        item["metadata"]["name"]: item["spec"] for item in rendered if item["kind"] == "CronJob"
     }
     aws = jobs["immich-paired-backup"]
     home = jobs["immich-paired-backup-home"]
@@ -28,9 +24,7 @@ def test_parallel_writer_isolated_from_aws_and_keeps_paired_dump():
     # Suspension may be lifted by an explicit Git promotion.
     assert isinstance(home["suspend"], bool)
     assert (home["concurrencyPolicy"], home["schedule"]) == ("Forbid", "7,37 * * * *")
-    source, pilot = [
-        job["jobTemplate"]["spec"]["template"]["spec"] for job in [aws, home]
-    ]
+    source, pilot = [job["jobTemplate"]["spec"]["template"]["spec"] for job in [aws, home]]
     assert pilot["automountServiceAccountToken"] is False
     assert pilot["affinity"] == source["affinity"]
     assert [c["name"] for c in pilot["initContainers"]] == ["script-bundle", "pg-dump"]
@@ -117,9 +111,7 @@ def test_pilot_inputs_are_loaded_on_the_seagate_node():
     assert play["become"] is True
 
 
-@pytest.mark.parametrize(
-    "change", ["none", "replaced", "extra-container", "old-inputs"]
-)
+@pytest.mark.parametrize("change", ["none", "replaced", "extra-container", "old-inputs"])
 def test_resume_accepts_only_the_matching_job_until_completion(monkeypatch, change):
     import copy
     import json
@@ -143,9 +135,7 @@ def test_resume_accepts_only_the_matching_job_until_completion(monkeypatch, chan
             "batch.kubernetes.io/job-name": actual_name,
         }
         job["spec"]["template"]["metadata"] = {"labels": dict(generated)}
-        job["spec"]["selector"] = {
-            "matchLabels": {"batch.kubernetes.io/controller-uid": uid}
-        }
+        job["spec"]["selector"] = {"matchLabels": {"batch.kubernetes.io/controller-uid": uid}}
         job["spec"]["template"]["spec"]["restartPolicy"] = "Never"
         return job
 
@@ -164,9 +154,7 @@ def test_resume_accepts_only_the_matching_job_until_completion(monkeypatch, chan
         if terminal:
             job["status"] = {"conditions": [{"type": "Complete", "status": "True"}]}
             if change == "extra-container":
-                job["spec"]["template"]["spec"]["containers"].append(
-                    {"name": "untrusted"}
-                )
+                job["spec"]["template"]["spec"]["containers"].append({"name": "untrusted"})
         return json.dumps(job)
 
     monkeypatch.setitem(runner.__globals__, "kubectl", api)
@@ -175,7 +163,5 @@ def test_resume_accepts_only_the_matching_job_until_completion(monkeypatch, chan
     if change == "none":
         runner(inputs)
     else:
-        with pytest.raises(
-            ValueError, match="identity or admitted specification changed"
-        ):
+        with pytest.raises(ValueError, match="identity or admitted specification changed"):
             runner(inputs)
