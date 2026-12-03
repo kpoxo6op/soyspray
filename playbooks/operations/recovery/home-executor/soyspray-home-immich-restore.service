@@ -8,6 +8,8 @@ StartLimitBurst=2
 
 [Service]
 Type=oneshot
+Environment=HOME=/var/lib/soyspray-home-executor/home
+Environment=ANSIBLE_HOME=/var/lib/soyspray-home-executor/home/.ansible
 EnvironmentFile=/etc/soyspray-home-executor-release
 ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /usr/local/lib/soyspray-home-executor/record.py ${RELEASE}
 TimeoutStartSec=75min

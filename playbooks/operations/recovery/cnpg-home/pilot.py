@@ -486,7 +486,8 @@ class Pilot:
         prod_policies = json.loads(kube("get", "networkpolicies", "-n", self.ns, "-o", "json"))
         require(
             all(
-                p["spec"]["podSelector"].get("matchLabels", {}).get("cnpg.io/cluster") == self.src
+                p["spec"]["podSelector"].get("matchLabels", {}).get("cnpg.io/cluster")
+                not in (None, self.replica)
                 for p in prod_policies["items"]
             ),
             "Review ingress/egress policies selecting pilot pods",
@@ -562,6 +563,19 @@ class Pilot:
             f"Sample to archived WAL {completion_delay:.1f}s, isolated SQL restore {restore_seconds:.1f}s. "
             f"PITR passed: {self.db}, base {backup['backupId']}, target {lsn}, timeline {int(wal[:8], 16)}"
         )
+
+        return {
+            "source": self.uid,
+            "system_id": self.system,
+            "bucket": self.bucket,
+            "endpoint": self.endpoint,
+            "run": self.run,
+            "base": backup["backupId"],
+            "target_lsn": lsn,
+            "timeline": int(wal[:8], 16),
+            "restore_seconds": restore_seconds,
+            "completed_at": int(time.time()),
+        }
 
     def teardown(self, ns, cluster):
         from kubernetes import client, config
@@ -856,6 +870,22 @@ def receiver_preflight(pilot, budget):
     stage_inputs(pilot, records)
 
 
+def write_state(path, value):
+    import tempfile
+
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    owner = path.parent.lstat()
+    require(
+        stat.S_ISDIR(owner.st_mode) and owner.st_uid == 0 and not owner.st_mode & 0o077,
+        "Unsafe CNPG recovery evidence directory",
+    )
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
+        json.dump(value, output)
+        output.flush()
+        os.fsync(output.fileno())
+    os.replace(output.name, path)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("database", choices=SOURCES)
@@ -906,7 +936,7 @@ def main():
                 )
             receiver_preflight(pilot, args.budget)
             try:
-                pilot.prove(args.budget)
+                receipt = pilot.prove(args.budget)
             finally:
                 try:
                     pilot.cleanup()
@@ -916,6 +946,7 @@ def main():
                         after[:3] == before[:3] and after[3] >= before[3],
                         "Production schedule, permanent slots or completed AWS backup regressed",
                     )
+            write_state(Path("/var/lib/soyspray-cnpg-home") / f"{pilot.db}-proof.json", receipt)
 
 
 if __name__ == "__main__":
