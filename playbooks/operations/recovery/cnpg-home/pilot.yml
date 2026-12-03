@@ -8,16 +8,18 @@
       ansible.builtin.assert:
         that:
           - cnpg_database | default('') in ['authentik', 'immich']
-          - cnpg_action | default('inspect') in ['inspect', 'prove', 'cleanup']
+          - cnpg_action | default('inspect') in ['inspect', 'prove', 'prove-existing', 'cleanup']
           - cnpg_run | default('pilot') is match('^[a-z][a-z0-9]{0,11}$')
+          - cnpg_action | default('inspect') != 'prove-existing' or cnpg_base | default('') is match('^[0-9]{8}T[0-9]{6}$')
           - inventory_hostname == 'node-0'
     - name: Inspect source or run a bounded native recovery proof on the node
       ansible.builtin.script:
         cmd: >-
           pilot.py {{ cnpg_database }}
-          {{ 'inspect' if ansible_check_mode else cnpg_action | default('inspect') }}
+          {{ ('inspect-existing' if cnpg_action | default('inspect') == 'prove-existing' else 'inspect') if ansible_check_mode else cnpg_action | default('inspect') }}
           {{ cnpg_run | default('pilot') }}
           {{ cnpg_verified_budget_gib | default(24) | int }}
+          {{ cnpg_base if cnpg_action | default('inspect') == 'prove-existing' else '' }}
         executable: /usr/bin/python3
       register: proof
       check_mode: false

@@ -208,6 +208,95 @@ def scratch_size(occupied):
     return max(3, math.ceil((occupied + max(GIB, occupied // 4)) / GIB))
 
 
+def lsn_number(lsn):
+    require(re.fullmatch(r"[0-9A-F]{1,8}/[0-9A-F]{1,8}", lsn), "Invalid WAL LSN")
+    hi, lo = lsn.split("/")
+    return (int(hi, 16) << 32) + int(lo, 16)
+
+
+def lsn_text(number):
+    return f"{number >> 32:X}/{number & 0xFFFFFFFF:X}"
+
+
+def wal_bounds(wal, size):
+    require(
+        re.fullmatch("[0-9A-F]{24}", wal)
+        and size > 0
+        and (1 << 32) % size == 0
+        and int(wal[16:], 16) < (1 << 32) // size,
+        "Invalid WAL segment geometry",
+    )
+    start = (int(wal[8:16], 16) << 32) + int(wal[16:], 16) * size
+    return start, start + size
+
+
+def wal_records(ns, pod, timeline, start, stop):
+    # Decode inside the local postgres pod. Only record coordinates, lengths and
+    # an allowlisted classification leave it. Unknown record types fail closed.
+    script = r"""set -eo pipefail
+"$(pg_config --bindir)/pg_waldump" --path="$PGDATA/pg_wal" --timeline="$1" --start="$2" --end="$3" --limit=18 |
+awk '/^rmgr:/ {
+    mgr=$2; d=$0; sub(/^.*desc: /,"",d); split(d,n," ");
+    l=$0; sub(/^.*lsn: /,"",l); sub(/,.*/,"",l);
+    size=$0; sub(/^.*len \(rec\/tot\): *[0-9]+\/ */,"",size); sub(/,.*/,"",size);
+    safe=(mgr=="Standby" && n[1]=="RUNNING_XACTS") || (mgr=="XLOG" && n[1]=="CHECKPOINT_ONLINE");
+    print l, size, (safe ? "metadata" : "other")
+}'"""
+    out = kube(
+        "exec",
+        "-n",
+        ns,
+        pod,
+        "-c",
+        "postgres",
+        "--",
+        "bash",
+        "-c",
+        script,
+        "wal",
+        str(timeline),
+        lsn_text(start),
+        lsn_text(stop),
+    )
+    rows = []
+    for line in out.splitlines():
+        lsn, size, kind = line.split()
+        rows.append((lsn_number(lsn), int(size), kind))
+    return rows
+
+
+def sealed_target(ns, pod, base_end, archived, timeline, size):
+    if not re.fullmatch("[0-9A-F]{24}", archived) or int(archived[:8], 16) != timeline:
+        return None
+    end = lsn_number(base_end)
+    _, complete_end = wal_bounds(archived, size)
+    if complete_end <= end:
+        return None
+    rows = wal_records(ns, pod, timeline, end, min(complete_end, end + size * 2))
+    for i, (lsn, length, _) in enumerate(rows):
+        # A following decoded record or a complete same-page record proves that
+        # recovery need not fetch an unsealed next segment to replay this one.
+        if lsn > end and (
+            i + 1 < len(rows)
+            or (length > 0 and lsn % 8192 + length <= 8192 and lsn + length <= complete_end)
+        ):
+            return lsn_text(lsn)
+    return None
+
+
+def metadata_tail(rows, boundary, flush):
+    # Require an unbroken set of complete same-page records, from immediately
+    # after the long WAL header to the exact flush LSN on these 64-bit instances.
+    cursor = boundary + 40
+    if not rows or len(rows) >= 18:
+        return False
+    for begin, length, kind in rows:
+        if kind != "metadata" or begin != cursor or length <= 0 or begin % 8192 + length > 8192:
+            return False
+        cursor += (length + 7) & ~7
+    return cursor == flush
+
+
 class Pilot:
     def __init__(self, database, run):
         self.db = database
@@ -597,46 +686,125 @@ class Pilot:
         self.workspace(self.ns, self.replica, True)
         self.workspace(self.drill, self.restored, False)
         pod, backup = self.seed()
-        # Capture a replay point after the base and require the whole target WAL to be archived locally.
         end = backup["endLSN"]
-        require(re.fullmatch("[0-9A-F]+/[0-9A-F]+", end), "Invalid base end LSN")
-
-        def target():
-            return sql(
+        timeline = int(backup["endWal"][:8], 16)
+        size = int(
+            sql(
                 self.ns,
                 self.primary,
                 "postgres",
-                f"SELECT lsn, pg_walfile_name(lsn) FROM pg_current_wal_flush_lsn() lsn WHERE lsn > '{end}'",
+                "SELECT pg_size_bytes(current_setting('wal_segment_size'))",
             )
-
-        lsn, wal = wait("post-base replay point", target, 600).split("|")
-        target_sampled = time.monotonic()
-        require(
-            re.fullmatch("[0-9A-F]{24}", wal) and wal[:8] == backup["endWal"][:8],
-            "Source changed timeline; repeat the proof",
         )
+        started = time.monotonic()
+        previous = None
 
-        def archived():
-            return (
-                sql(
-                    self.ns,
-                    pod,
-                    "postgres",
-                    f"SELECT left(last_archived_wal,8) = '{wal[:8]}' AND last_archived_wal ~ '^[0-9A-F]{{24}}$' "
-                    f"AND last_archived_wal >= '{wal}' FROM pg_stat_archiver",
-                )
-                == "t"
+        def target():
+            nonlocal previous
+            archived = sql(
+                self.ns,
+                pod,
+                "postgres",
+                "SELECT coalesce(last_archived_wal,'') FROM pg_stat_archiver",
             )
+            if archived == previous:
+                return None
+            previous = archived
+            return sealed_target(self.ns, pod, end, archived, timeline, size)
 
-        wait("completed target WAL in home archive", archived, 900)
-        completion_delay = time.monotonic() - target_sampled
+        lsn = wait("actual post-base WAL record in a completed local segment", target, 1800)
+        completion_delay = time.monotonic() - started
         standby_gib = self.scratch
         clone_bytes = pgdata_bytes(self.ns, pod)
         self.scratch = scratch_size(clone_bytes)
         self.teardown(self.ns, self.replica)
+        return self.restore_proof(backup, lsn, timeline, standby_gib, completion_delay)
+
+    def existing_target(self, base_id):
+        require(re.fullmatch(r"\d{8}T\d{6}", base_id), "Explicit complete Barman base ID required")
+        namespace = get("namespace", self.drill, self.drill)
+        require(
+            namespace["metadata"].get("labels", {}).get("soyspray.vip/cnpg-home-lane") == self.db,
+            "Restore namespace is not owned by this source",
+        )
+        for resource in ("pods", "services", "networkpolicies", "rolebindings"):
+            require(
+                not kube("get", resource, "-n", self.drill, "-o", "name"),
+                "Clean drill namespace required",
+            )
+        reader, trust = [get("secret", self.drill, n) for n in ("cnpg-home-reader", "cnpg-home-ca")]
+        for obj in (reader, trust):
+            require(
+                obj.get("immutable")
+                and obj["metadata"].get("labels", {}).get("soyspray.vip/cnpg-home-lane") == self.db,
+                "Unowned local reader configuration",
+            )
+        signing = [
+            base64.b64decode(reader["data"][n], validate=True).decode()
+            for n in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION")
+        ]
+        require(
+            all(re.fullmatch("[a-zA-Z0-9+/=_-]+", x) for x in signing)
+            and signing[2] == "us-east-1",
+            "Invalid local reader configuration",
+        )
+        ca = Path("/etc/soyspray-seagate/tls/ca.pem")
+        require(
+            ca.read_bytes() == base64.b64decode(trust["data"]["ca.crt"], validate=True),
+            "Local CA mismatch",
+        )
+        root = f"{self.bucket}/archive/{self.server}/"
+        info, code = signed_request(
+            signing, str(ca), self.endpoint, root + f"base/{base_id}/backup.info"
+        )
+        require(code == "200", "Specified local Barman base metadata is unavailable")
+        values = dict(row.split("=", 1) for row in info.splitlines() if "=" in row)
+        segment = values.get("end_wal", "")
+        endpoint = values.get("end_xlog", "")
+        end = lsn_number(endpoint)
+        require(
+            values.get("status") == "DONE"
+            and values.get("systemid") == self.system
+            and re.fullmatch("[0-9A-F]{24}", segment),
+            "Barman base is incomplete or belongs to another system",
+        )
+        timeline = int(segment[:8], 16)
+        require(str(timeline) == values.get("timeline"), "Barman timeline mismatch")
+        size = int(
+            sql(
+                self.ns,
+                self.primary,
+                "postgres",
+                "SELECT pg_size_bytes(current_setting('wal_segment_size'))",
+            )
+        )
+        lo, hi = wal_bounds(segment, size)
+        require(lo <= end <= hi, "Base end LSN does not match its WAL segment")
+        for offset in range(3):
+            start = lo + offset * size
+            wal = f"{timeline:08X}{start >> 32:08X}{(start & 0xFFFFFFFF) // size:08X}"
+            _, code = signed_request(
+                signing, str(ca), self.endpoint, root + f"wals/{wal[:16]}/{wal}.gz", "--head"
+            )
+            if code == "404":
+                break
+            require(code == "200", "Scoped reader cannot access expected complete home WAL")
+            target = sealed_target(self.ns, self.primary, endpoint, wal, timeline, size)
+            if target:
+                print(
+                    f"Verified existing local catalog: {self.server} base {base_id}, system {self.system}, "
+                    f"timeline {timeline}, completed post-base record {target}",
+                    flush=True,
+                )
+                return {"backupId": base_id}, target, timeline
+        raise RuntimeError(
+            "No verified complete post-base record in the bounded local archive range"
+        )
+
+    def restore_proof(self, backup, lsn, timeline, standby_gib=None, completion_delay=None):
         self.scratch_node = "node-1" if room("node-1") >= self.scratch * GIB else "node-2"
         self.scratch_capacity()
-        spec = self.restore_spec(backup["backupId"], lsn, int(wal[:8], 16))
+        spec = self.restore_spec(backup["backupId"], lsn, timeline)
         restore_started = time.monotonic()
         self.create(PG, "Cluster", self.drill, self.restored, spec)
         restored = self.ready(self.drill, self.restored)
@@ -654,8 +822,8 @@ class Pilot:
         restored_bytes = pgdata_bytes(self.drill, restored)
         restore_seconds = time.monotonic() - restore_started
         print(
-            f"Sample to archived WAL {completion_delay:.1f}s, isolated SQL restore {restore_seconds:.1f}s. "
-            f"PITR passed: {self.db}, base {backup['backupId']}, target {lsn}, timeline {int(wal[:8], 16)}"
+            f"Isolated SQL restore {restore_seconds:.1f}s. "
+            f"PITR passed: {self.db}, base {backup['backupId']}, target {lsn}, timeline {timeline}"
         )
 
         return {
@@ -666,7 +834,8 @@ class Pilot:
             "run": self.run,
             "base": backup["backupId"],
             "target_lsn": lsn,
-            "timeline": int(wal[:8], 16),
+            "timeline": timeline,
+            "sealed_target_wait_seconds": completion_delay,
             "restore_seconds": restore_seconds,
             "standby_gib": standby_gib,
             "restore_bytes": restored_bytes,
@@ -828,6 +997,50 @@ def denied(response, codes=("AccessDenied",)):
         return False
 
 
+def signed_request(signing, ca, endpoint, path, *options):
+    access, password, region = signing
+    # curl 7.81 needs canonical port 443 for SigV4, then routes to the
+    # real receiver. SDKs still use the advertised endpoint unmodified.
+    target = urlsplit(endpoint)
+    require(
+        target.scheme == "https"
+        and target.hostname == "192.168.20.10"
+        and target.port in (9443, 9445, 9446),
+        "Unexpected receiver endpoint",
+    )
+    res = subprocess.run(
+        [
+            "curl",
+            "--silent",
+            "--max-time",
+            "10",
+            "--noproxy",
+            "*",
+            "--cacert",
+            ca,
+            "--connect-to",
+            f"{target.hostname}:443:{target.hostname}:{target.port}",
+            "--header",
+            "x-amz-content-sha256: " + hashlib.sha256(b"").hexdigest(),
+            "--max-filesize",
+            "131072",
+            "--aws-sigv4",
+            f"aws:amz:{region}:s3",
+            "--config",
+            "-",
+            "-w",
+            "\n%{http_code}",
+            *options,
+            f"https://{target.hostname}/{path}",
+        ],
+        input=f'user = "{access}:{password}"\n',
+        capture_output=True,
+        text=True,
+    )
+    require(res.returncode == 0, "Receiver TLS/S3 request failed")
+    return res.stdout.rsplit("\n", 1)
+
+
 def receiver_preflight(pilot, budget):
     import tempfile
 
@@ -885,47 +1098,7 @@ def receiver_preflight(pilot, budget):
             fh.flush()
 
             def request(endpoint, path, *options, signing=(access, password, region)):
-                access, password, region = signing
-                # curl 7.81 needs canonical port 443 for SigV4, then routes to the
-                # real receiver. SDKs still use the advertised endpoint unmodified.
-                target = urlsplit(endpoint)
-                require(
-                    target.scheme == "https"
-                    and target.hostname == "192.168.20.10"
-                    and target.port in (9443, 9445, 9446),
-                    "Unexpected receiver endpoint",
-                )
-                res = subprocess.run(
-                    [
-                        "curl",
-                        "--silent",
-                        "--max-time",
-                        "10",
-                        "--noproxy",
-                        "*",
-                        "--cacert",
-                        fh.name,
-                        "--connect-to",
-                        f"{target.hostname}:443:{target.hostname}:{target.port}",
-                        "--header",
-                        "x-amz-content-sha256: " + hashlib.sha256(b"").hexdigest(),
-                        "--max-filesize",
-                        "131072",
-                        "--aws-sigv4",
-                        f"aws:amz:{region}:s3",
-                        "--config",
-                        "-",
-                        "-w",
-                        "\n%{http_code}",
-                        *options,
-                        f"https://{target.hostname}/{path}",
-                    ],
-                    input=f'user = "{access}:{password}"\n',
-                    capture_output=True,
-                    text=True,
-                )
-                require(res.returncode == 0, "Receiver TLS/S3 request failed")
-                return res.stdout.rsplit("\n", 1)
+                return signed_request(signing, fh.name, endpoint, path, *options)
 
             require(
                 request(pilot.endpoint, pilot.bucket, "--head")[1] == "200", "Bucket HEAD failed"
@@ -998,16 +1171,22 @@ def write_state(path, value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("database", choices=SOURCES)
-    parser.add_argument("action", choices=["inspect", "prove", "cleanup"])
+    parser.add_argument(
+        "action", choices=["inspect", "prove", "cleanup", "prove-existing", "inspect-existing"]
+    )
     parser.add_argument("run")
     parser.add_argument("budget", type=int)
+    parser.add_argument("base", nargs="?", default="")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", args.run), "Invalid run identifier")
     pilot = Pilot(args.database, args.run)
     if args.action != "cleanup":
         before = pilot.inspect()
+        if args.action in ("prove-existing", "inspect-existing"):
+            existing = pilot.existing_target(args.base)
+            pilot.scratch_node = "node-1" if room("node-1") >= pilot.scratch * GIB else "node-2"
         pilot.scratch_capacity()
-    if args.action != "inspect":
+    if args.action not in ("inspect", "inspect-existing"):
         import fcntl
 
         # One bounded load test across both sources. Interrupted runs need scoped cleanup.
@@ -1043,12 +1222,21 @@ def main():
                     not kube("get", "pvc", "-n", ns, "-l", f"cnpg.io/cluster={name}", "-o", "name"),
                     "A previous scratch claim exists",
                 )
-            receiver_preflight(pilot, args.budget)
+            if args.action == "prove":
+                receiver_preflight(pilot, args.budget)
             try:
-                receipt = pilot.prove(args.budget)
+                if args.action == "prove-existing":
+                    scratch_class()
+                    pilot.workspace(pilot.drill, pilot.restored, False)
+                    receipt = pilot.restore_proof(*existing)
+                else:
+                    receipt = pilot.prove(args.budget)
             finally:
                 try:
-                    pilot.cleanup()
+                    if args.action == "prove-existing":
+                        pilot.teardown(pilot.drill, pilot.restored)
+                    else:
+                        pilot.cleanup()
                 finally:
                     after = pilot.inspect()
                     require(
