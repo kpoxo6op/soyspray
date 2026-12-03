@@ -1,54 +1,48 @@
 <!doctype html>
 <html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f6f3eb">
-<meta name="robots" content="noindex">
-<title>Один байт через HTTPS · RSA · Explain</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="app.css">
-<script src="app.js" defer></script>
-</head>
-<body>
-<main>
-  <header><a href="/">← Все гайды</a><span>RSA в HTTPS</span></header>
-  <section id="frame" tabindex="-1" aria-labelledby="title">
-    <div class="position"><span id="section"></span><span id="count"></span></div>
-    <h1 id="title"></h1>
-    <figure id="figure">
-      <div class="route">
-        <div class="endpoint"><strong>Браузер</strong><div class="monitor"><b id="left"></b></div></div>
-        <div class="connection"><span id="wire"></span></div>
-        <div class="endpoint"><strong>Сервер</strong><div class="rack"><b id="right"></b><i></i><i></i></div></div>
-      </div>
-      <figcaption>
-        <span id="label"></span><div id="readout"></div>
-        <dl id="sheet" hidden></dl>
-        <div id="chain" hidden>
-          <p class="origin">Прислал сервер</p>
-          <ol class="chain-list">
-            <li><b>explain.soyspray.vip</b><span>Проверяем ключом YR1</span></li>
-            <li><b>YR1</b><span>Проверяем ключом Root YR</span></li>
-            <li><b>Root YR</b><span>Проверяем ключом X1</span></li>
-          </ol>
-          <p class="origin">Хранилище доверия клиента</p>
-          <div class="anchor"><b>ISRG Root X1</b><span id="anchor-state"></span></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101b26" />
+    <meta name="robots" content="noindex" />
+    <title>Один байт через HTTPS · RSA · Explain</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="app.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/">← Все гайды</a><button id="contents" aria-haspopup="dialog">Сцены</button>
+      </header>
+      <article id="frame" tabindex="-1">
+        <div class="intro">
+          <p id="section"></p>
+          <h1 id="title" aria-live="polite"></h1>
         </div>
-        <div id="note"></div>
-      </figcaption>
-    </figure>
-    <p id="text"></p>
-    <div id="experiment" hidden><output id="result" aria-live="polite"></output><button id="try"></button></div>
-    <details hidden><summary></summary><p id="detail"></p></details>
-  </section>
-  <nav aria-label="Управление показом">
-    <button id="back" aria-label="Предыдущий шаг">←</button>
-    <button id="next"></button>
-    <button id="play" aria-pressed="false">▷ Автопоказ</button>
-  </nav>
-  <div id="announcer" class="sr" role="status"></div>
-  <noscript>Чтобы пройти интерактивный гид, включи JavaScript.</noscript>
-</main>
-</body>
+        <svg id="board" role="img" aria-labelledby="drawing-title drawing-description"></svg>
+        <div class="narration">
+          <p id="caption"></p>
+          <button id="experiment" hidden></button><output id="result" aria-live="polite"></output>
+        </div>
+      </article>
+      <nav aria-label="Управление сценой">
+        <button id="back" aria-label="Предыдущая сцена">←</button><button id="motion"></button
+        ><button id="next">Дальше →</button>
+      </nav>
+      <dialog id="menu" aria-labelledby="menu-title">
+        <div class="menu-top">
+          <h2 id="menu-title">Сцены</h2>
+          <button id="close">Закрыть</button>
+        </div>
+        <label class="auto"><input id="auto" type="checkbox" /> Переходить дальше автоматически</label>
+        <details id="more" hidden>
+          <summary>Подробнее об этой сцене</summary>
+          <p id="note"></p>
+        </details>
+        <div id="list"></div>
+      </dialog>
+      <noscript>Для анимации включи JavaScript.</noscript>
+    </main>
+  </body>
 </html>

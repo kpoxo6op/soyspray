@@ -29,18 +29,24 @@ Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shar
 
 ## RSA and HTTPS
 
-Open `/rsa/` for a Russian walkthrough of one byte in a full TLS 1.3 handshake
-using X25519 and an RSA server certificate. Left and Right step through the diagram. Down and Up move through the frame’s actions. Enter activates the focused action.
-Autoplay holds each frame for 30 seconds. The small-number signature comparison
-is a teaching model. The final button fetches the one-byte file `/rsa/A` from
-this origin and checks its actual body. The record diagrams are illustrative.
+Open `/rsa/` for the Russian animated guide. Each scene plays once and holds
+its result. Left and Right change scenes, Down and Up select actions, and Enter
+activates them. Pause and replay are beneath the drawing. The scene menu offers
+chapter links, optional notes and automatic advance after a 12-second hold.
+Reduced motion shows the result immediately and offers a manual replay in phases.
 
-The certificate chapters start at `/rsa/#root-ca`. They follow issuance, the
-chain delivered by the server, and verification against a local trust anchor.
-The captured site chain is dated. Removing trust in the interactive example
-only affects that model. The workplace chapters cover a managed root,
-TLS inspection and mutual TLS. See [PKIX path validation](https://www.rfc-editor.org/rfc/rfc5280#section-6)
-and [Let's Encrypt's certificate chains](https://letsencrypt.org/certificates/).
+The guide follows a full TLS 1.3 connection with X25519 and an RSA server
+certificate. Small numbers illustrate the RSA signature and key exchange. The
+certificate chapter at `/rsa/#root-ca` follows the server chain observed on
+4 December 2026. The model's trust switch changes page state. Workplace scenes
+show managed roots, TLS inspection and mutual TLS.
+
+The traffic scenes use Web Crypto AES-GCM with fresh local keys to illustrate
+a one-byte record. The integrity experiment decrypts the original and a
+one-bit modification with the same key and tag. The button on `/rsa/#reply`
+fetches `/rsa/A` over the actual connection and checks its response body.
+See [PKIX path validation](https://www.rfc-editor.org/rfc/rfc5280#section-6)
+and [Let’s Encrypt’s chains](https://letsencrypt.org/certificates/).
 
 The catalog reads the frame list from `app/rsa/story.js`. Use the Explain
 build and release checks below. The protocol references are
