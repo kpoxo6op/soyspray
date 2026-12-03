@@ -77,6 +77,12 @@ class Tests(unittest.TestCase):
                     steady.capacity(lane, dict(s, **{key: value}), T)
             steady.capacity(lane, s, T)
 
+    def test_node_full_write_and_reserve_threshold(self):
+        sample = dict(space("node"), free=4_670_776_934)
+        steady.capacity("node", sample, T)
+        with self.assertRaisesRegex(steady.Halt, "receiver byte reserve"):
+            steady.capacity("node", dict(sample, free=sample["free"] - 1), T)
+
     def test_capacity_blocks_writer_completely_and_caps_attempts(self):
         self.space.side_effect = None
         self.space.return_value = {"data": {"report": json.dumps(dict(space("obsidian"), free=10))}}

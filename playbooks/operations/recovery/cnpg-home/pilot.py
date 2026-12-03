@@ -484,6 +484,7 @@ class Pilot:
     def seed(self):
         self.create(PG, "Cluster", self.ns, self.replica, self.replica_spec())
         pod = self.ready(self.ns, self.replica)
+        self.verify_placement(self.ns, pod, self.scratch_node)
         state = sql(
             self.ns,
             pod,
@@ -596,7 +597,6 @@ class Pilot:
         self.workspace(self.ns, self.replica, True)
         self.workspace(self.drill, self.restored, False)
         pod, backup = self.seed()
-        self.verify_placement(self.ns, pod, self.scratch_node)
         # Capture a replay point after the base and require the whole target WAL to be archived locally.
         end = backup["endLSN"]
         require(re.fullmatch("[0-9A-F]+/[0-9A-F]+", end), "Invalid base end LSN")

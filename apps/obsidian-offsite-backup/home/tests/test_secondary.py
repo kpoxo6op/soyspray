@@ -148,15 +148,22 @@ def test_insert_retry_verifies_exact_object_and_restore_without_a_second_write(
     class Client:
         puts = 0
 
-        def list_objects_v2(self, **kwargs):
-            return {"Contents": [{"Key": key}]} if preexisting else {}
-
         def put_object(self, **kwargs):
             assert kwargs["IfNoneMatch"] == "*"
             self.puts += 1
             raise Race()
 
         def get_object(self, **kwargs):
+            if kwargs.get("Range"):
+                assert kwargs == {"Bucket": pilot.BUCKET, "Key": key, "Range": "bytes=0-0"}
+                if not preexisting:
+                    missing = Exception("synthetic missing key")
+                    missing.response = {
+                        "ResponseMetadata": {"HTTPStatusCode": 404},
+                        "Error": {"Code": "NoSuchKey"},
+                    }
+                    raise missing
+                return {"Body": io.BytesIO(body[:1]), "ResponseMetadata": {"HTTPStatusCode": 206}}
             return {
                 "Body": io.BytesIO(body),
                 "ContentLength": len(body),
@@ -182,6 +189,26 @@ def test_insert_retry_verifies_exact_object_and_restore_without_a_second_write(
     with pytest.raises(pilot.PilotError, match="different content"):
         pilot.publish(client, client, key, "test", b"other body", {})
     assert checked == [body]
+
+
+@pytest.mark.parametrize(
+    "status,code", [(403, "AccessDenied"), (404, "NoSuchBucket"), (503, "SlowDown")]
+)
+def test_exact_key_probe_never_treats_access_or_receiver_failure_as_absence(status, code):
+    class BackendFailure(Exception):
+        response = {"ResponseMetadata": {"HTTPStatusCode": status}, "Error": {"Code": code}}
+
+    class Reader:
+        def get_object(self, **kwargs):
+            assert kwargs["Range"] == "bytes=0-0"
+            raise BackendFailure()
+
+    class Writer:
+        def put_object(self, **kwargs):
+            pytest.fail("The writer ran without a verified absence result")
+
+    with pytest.raises(BackendFailure):
+        pilot.publish(Writer(), Reader(), "pilot/test/obsidian-main.json", "test", b"test", {})
 
 
 @pytest.mark.parametrize("phase", ["create", "start"])

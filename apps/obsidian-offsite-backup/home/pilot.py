@@ -500,8 +500,20 @@ def credentials(role):
 
 
 def previous(reader, key):
-    listing = reader.list_objects_v2(Bucket=BUCKET, Prefix=key, MaxKeys=1)
-    return any(obj["Key"] == key for obj in listing.get("Contents", []))
+    # This identity can read one known key but has no ListBucket permission.
+    try:
+        response = reader.get_object(Bucket=BUCKET, Key=key, Range="bytes=0-0")
+    except Exception as error:
+        detail = getattr(error, "response", {})
+        if (
+            detail.get("ResponseMetadata", {}).get("HTTPStatusCode") == 404
+            and detail.get("Error", {}).get("Code") == "NoSuchKey"
+        ):
+            return False
+        raise
+    response["Body"].close()
+    need(response["ResponseMetadata"]["HTTPStatusCode"] == 206, "Unexpected exact-key probe.")
+    return True
 
 
 def saved(reader, key, run):
