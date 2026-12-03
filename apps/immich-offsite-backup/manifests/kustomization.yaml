@@ -6,3 +6,4 @@ namespace: immich
 resources:
   - sa.yaml
   - runtime
+  - home-pilot

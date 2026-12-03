@@ -1,0 +1,76 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: immich-home-prepare
+  namespace: immich
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      volumes:
+        - name: state
+          emptyDir: {}
+        - name: identity
+          secret:
+            secretName: immich-home-pilot
+            items:
+              - key: ca.crt
+                path: ca.crt
+              - key: RESTIC_PASSWORD
+                path: password
+      initContainers:
+        - name: inspect-prefix
+          image: public.ecr.aws/aws-cli/aws-cli:2.15.0@sha256:e2a778146a45cb7cdcc55e3051c0de38ea9f180ed88383447f7ead6b0ba5e9a4
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              aws --endpoint-url https://192.168.20.10:9443 --ca-bundle /identity/ca.crt \
+                s3api list-objects-v2 --bucket soyspray-home-pilot --prefix immich/ \
+                --max-keys 1 --no-paginate --query KeyCount --output text > /state/key-count
+          env: &s3env
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: {name: immich-home-pilot, key: AWS_ACCESS_KEY_ID}
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: {name: immich-home-pilot, key: AWS_SECRET_ACCESS_KEY}
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+            - name: AWS_EC2_METADATA_DISABLED
+              value: "true"
+          volumeMounts:
+            - name: identity
+              mountPath: /identity/ca.crt
+              subPath: ca.crt
+              readOnly: true
+            - name: state
+              mountPath: /state
+      containers:
+        - name: prepare
+          image: restic/restic:0.18.1@sha256:39d9072fb5651c80d75c7a811612eb60b4c06b32ffe87c2e9f3c7222e1797e76
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              export RESTIC_REPOSITORY=s3:https://192.168.20.10:9443/soyspray-home-pilot/immich
+              export RESTIC_PASSWORD_FILE=/identity/password RESTIC_CACERT=/identity/ca.crt
+              if restic --no-cache cat config --no-lock >/dev/null; then exit 0; else code=$?; fi
+              [ "$code" -eq 10 ] && [ "$(cat /state/key-count)" = 0 ] || exit 1
+              restic --no-cache init --repository-version 2
+              restic --no-cache cat config --no-lock >/dev/null
+          env: *s3env
+          volumeMounts:
+            - name: identity
+              mountPath: /identity
+              readOnly: true
+            - name: state
+              mountPath: /state
+              readOnly: true

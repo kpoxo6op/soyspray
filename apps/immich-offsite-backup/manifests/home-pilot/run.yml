@@ -1,0 +1,60 @@
+---
+- name: Initialize and run the parallel Immich home backup
+  hosts: node-0
+  gather_facts: false
+  become: true
+  vars:
+    kubeconfig_path: /etc/kubernetes/admin.conf
+    home_template: "{{ lookup('ansible.builtin.pipe', 'kubectl kustomize ' ~ (playbook_dir | quote)) | from_yaml }}"
+  tasks:
+    - name: Require the receiver node and an explicit pilot run identifier
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - immich_home_run_id | default('') is match('^[a-z0-9][a-z0-9-]{0,23}$')
+
+    - name: Read the delivered home schedule
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ kubeconfig_path }}"
+        api_version: batch/v1
+        kind: CronJob
+        namespace: immich
+        name: immich-paired-backup-home
+      register: home_cron
+
+    - name: Require a suspended, idle pilot delivered through Argo
+      ansible.builtin.assert:
+        that:
+          - home_cron.resources | length == 1
+          - home_cron.resources[0].spec.suspend | bool
+          - home_cron.resources[0].status.active | default([]) | length == 0
+          - home_cron.resources[0].spec.schedule == home_template.spec.schedule
+          - home_cron.resources[0].spec.jobTemplate.spec.template.spec.containers[0].env ==
+            home_template.spec.jobTemplate.spec.template.spec.containers[0].env
+          - home_cron.resources[0].spec.jobTemplate.spec.template.spec.containers[0].image ==
+            home_template.spec.jobTemplate.spec.template.spec.containers[0].image
+
+    - name: Validate and create the separate pilot Secret entirely on node-0
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir + '/secret.py') }}"
+          - "{{ '--check' if ansible_check_mode else '--create' }}"
+      check_mode: false
+      register: home_secret
+      changed_when: home_secret.stdout == 'created'
+
+    - name: Open or safely initialize the pilot repository
+      ansible.builtin.include_tasks: tasks/wait-job.yml
+      vars:
+        home_job_name: immich-home-prepare
+        home_job_spec: "{{ (lookup('ansible.builtin.file', playbook_dir + '/initialize.yaml') | from_yaml).spec }}"
+      when: not ansible_check_mode
+
+    - name: Back up the database and originals together
+      ansible.builtin.include_tasks: tasks/wait-job.yml
+      vars:
+        home_job_name: "immich-home-first-{{ immich_home_run_id }}"
+        home_job_spec: "{{ home_template.spec.jobTemplate.spec }}"
+      when: not ansible_check_mode
