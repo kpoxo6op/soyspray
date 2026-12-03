@@ -238,3 +238,36 @@ def test_stability_restarts_after_replica_turnover_or_gap(modules, monkeypatch):
     monkeypatch.setattr(m, "stable_identity", lambda *a: None)
     with pytest.raises(m.PilotError, match="continuously stable"):
         m.settled_clone(None, "pvc-11111111-1111-4111-8111-111111111111")
+
+
+def test_independent_daily_source_and_receiver_capacity(modules, monkeypatch):
+    m, _ = modules
+    c = m.CLAIMS["mosquitto-data"]
+    point = {
+        "metadata": {"name": "s"},
+        "spec": {"volume": c["source"]},
+        "status": {
+            "readyToUse": True,
+            "labels": {
+                "RecurringJob": "seagate-mqtt-src",
+                "soyspray-home-source": "seagate-mqtt-src",
+            },
+        },
+    }
+    assert m.ready_point(point, c["source"], "seagate-mqtt-src")
+    assert not m.ready_point(point, c["source"])
+    del point["status"]["labels"]["soyspray-home-source"]
+    assert not m.ready_point(point, c["source"], "seagate-mqtt-src")
+    with pytest.raises(m.PilotError, match="Unregistered"):
+        m.inspect(Mock(), "booklore-data", "seagate-mqtt-src")
+    api = Mock()
+    api.get.return_value = {
+        "immutable": True,
+        "metadata": {"creationTimestamp": dt.datetime.now(dt.timezone.utc).isoformat()},
+        "data": {"source": c["source"], "source-uid": c["volume_uid"], "maximum-points": "32"},
+    }
+    monkeypatch.setattr(m, "list_resources", lambda *args: [{}, {}])
+    assert m.mqtt_reservation(api) == 30 * 174 * m.MIB
+    api.get.return_value["data"]["source-uid"] = "foreign"
+    with pytest.raises(m.PilotError, match="reservation"):
+        m.mqtt_reservation(api)

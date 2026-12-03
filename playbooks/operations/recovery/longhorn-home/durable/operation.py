@@ -41,9 +41,10 @@ TAG = "soyspray.vip/durable-source"
 MIB = 1024**2
 
 
-def original(api, claim):
+def original(api, claim, *, independent=False):
     c = CLAIMS[claim]
     source, ns = c["source"], c["namespace"]
+    require(not independent or claim == "mosquitto-data", "Unsupported independent source")
     vol = api.get("Volume", source, LH)
     pvc = api.get("PersistentVolumeClaim", claim, ns)
     pv = api.get("PersistentVolume", source)
@@ -57,10 +58,19 @@ def original(api, claim):
     require(
         matches(
             {
-                "metadata": {"uid": c["volume_uid"], "labels": {GROUP: "enabled"}},
+                "metadata": {
+                    "uid": c["volume_uid"],
+                    "labels": {
+                        (
+                            "recurring-job-group.longhorn.io/seagate-mqtt-src"
+                            if independent
+                            else GROUP
+                        ): "enabled"
+                    },
+                },
                 "spec": {
                     "size": str(c["mib"] * MIB),
-                    "backupTargetName": "critical-s3",
+                    **({} if independent else {"backupTargetName": "critical-s3"}),
                     "numberOfReplicas": 3,
                     "freezeFilesystemForSnapshot": "enabled",
                     "dataEngine": "v1",
@@ -68,7 +78,8 @@ def original(api, claim):
                 "status": {"robustness": "healthy", "state": "attached"},
             },
             vol,
-        ),
+        )
+        and (not independent or vol["spec"].get("backupTargetName") in ("critical-s3", TARGET)),
         "Production volume or policy differs",
     )
     require(
@@ -93,17 +104,18 @@ def original(api, claim):
     )
 
 
-def ready_point(obj, source):
+def ready_point(obj, source, job=DAILY):
     return bool(
         obj
         and not obj["metadata"].get("deletionTimestamp")
         and matches(
             {
                 "spec": {"volume": source},
-                "status": {"readyToUse": True, "labels": {"RecurringJob": DAILY}},
+                "status": {"readyToUse": True, "labels": {"RecurringJob": job}},
             },
             obj,
         )
+        and (job == DAILY or obj["status"]["labels"].get("soyspray-home-source") == job)
         and not obj["status"].get("markRemoved")
     )
 
@@ -180,25 +192,55 @@ def space(api, c, write):
         space_for_receiver(api, c)
 
 
+def mqtt_reservation(api):
+    claim = CLAIMS["mosquitto-data"]
+    ns = "lh-home-ds-" + claim["source"][4:12]
+    marker = api.get("ConfigMap", "mosquitto-daily-enrollment", ns)
+    if not marker:
+        return 0
+    require(
+        marker.get("immutable")
+        and matches(
+            {"source": claim["source"], "source-uid": claim["volume_uid"], "maximum-points": "32"},
+            marker.get("data", {}),
+        ),
+        "Invalid Mosquitto daily reservation",
+    )
+    if age(marker["metadata"]["creationTimestamp"]) > 32 * 86400:
+        return 0
+    backups = list_resources(
+        api, "Backup", LH, "soyspray.vip/durable-stream=mosquitto-data,backup-target=" + TARGET
+    )
+    return max(0, 32 - len(backups)) * 174 * MIB
+
+
 def space_for_receiver(api, c):
     size = c["mib"] * MIB
     projected = capacity.check(api)["projected_additional_bytes"]
     free = capacity.metric(api, "avail", capacity.LANE)
     maximum = capacity.metric(api, "size", capacity.LANE)
     # Extra 10% + 64 MiB allows metadata per fresh backup. Protect the Boys lane and Vaultwarden rehearsal.
+    mqtt = mqtt_reservation(api) if c["source"] != CLAIMS["mosquitto-data"]["source"] else 0
     require(
-        free >= maximum / 5 + projected + 1280 * MIB + size * 1.10 + 64 * MIB,
+        free >= maximum / 5 + projected + mqtt + 1280 * MIB + size * 1.10 + 64 * MIB,
         "Insufficient receiver space after existing reservations",
     )
 
 
-def inspect(api, claim):
-    original(api, claim)
+def inspect(api, claim, job=DAILY):
+    require(
+        job == DAILY or (job == "seagate-mqtt-src" and claim == "mosquitto-data"),
+        "Unregistered recurring source",
+    )
+    if job == DAILY:
+        original(api, claim)
+    else:
+        original(api, claim, independent=True)
     c = CLAIMS[claim]
     points = [
         p
         for p in list_resources(api, "Snapshot", LH, "longhornvolume=" + c["source"])
-        if ready_point(p, c["source"])
+        if ready_point(p, c["source"], job)
     ]
     require(points, "No Ready durable-small-daily source snapshot")
     p = max(points, key=lambda o: o["status"]["creationTime"])
@@ -211,6 +253,7 @@ def inspect(api, claim):
         "point-uid": p["metadata"]["uid"],
         "captured": stamp,
         "claim": claim,
+        **({"source-job": job} if job != DAILY else {}),
     }
 
 
@@ -345,10 +388,20 @@ class Durable(Pilot):
             "Pinned source record differs",
         )
         if require_point:
-            original(self.api, self.claim)
+            if rec.get("source-job") == "seagate-mqtt-src":
+                original(self.api, self.claim, independent=True)
+            else:
+                original(self.api, self.claim)
             p = self.api.get("Snapshot", rec["point"], LH)
             require(
-                ready_point(p, rec["source"])
+                (
+                    rec.get("source-job", DAILY) == DAILY
+                    or (
+                        self.claim == "mosquitto-data"
+                        and rec.get("source-job") == "seagate-mqtt-src"
+                    )
+                )
+                and ready_point(p, rec["source"], rec.get("source-job", DAILY))
                 and p["metadata"]["uid"] == rec["point-uid"]
                 and p["status"]["creationTime"] == rec["captured"]
                 and 0 <= age(rec["captured"]) <= 86400,
@@ -534,7 +587,7 @@ class Durable(Pilot):
         )
         return archived
 
-    def run_proof(self):
+    def run_proof(self, *, selected_point=None, verify_application=None):
         target(self.api)
         credentials(self.api)
         self.isolate()
@@ -542,7 +595,11 @@ class Durable(Pilot):
         rec = self.ticket("source-point")
         if not rec:
             space(self.api, self.c, write=True)
-            rec = self.ticket("source-point", inspect(self.api, self.claim))
+            rec = self.ticket("source-point", selected_point or inspect(self.api, self.claim))
+        require(
+            selected_point is None or selected_point == rec,
+            "Selected point differs from immutable record",
+        )
         self.lineage(rec, False)
         origin = "snap://" + rec["source"] + "/" + rec["point"]
         tree = self.ticket("source-tree")
@@ -644,6 +701,8 @@ class Durable(Pilot):
                 observed == {k: v for k, v in tree.items() if k != "clone"},
                 "Recovered filesystem digest differs",
             )
+            if verify_application:
+                verify_application(self, handle, archived, rec, tree)
             verified = self.ticket(
                 "restored", {**observed, "handle": handle, "backup-uid": archived["uid"]}
             )
