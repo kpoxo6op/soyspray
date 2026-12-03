@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 
-def tree(root, limit):
+def tree(root, limit, qbit_ipc=False):
     digest = hashlib.sha256(b"soyspray-durable-tree-v1\x00")
     canonical = hashlib.sha256(b"soyspray-longhorn-v110-csi-root-mtime-v1\x00")
     links = {}
@@ -61,6 +61,15 @@ def tree(root, limit):
             field(str(st.st_size).encode())
             with path.open("rb") as stream:
                 field(hashlib.file_digest(stream, "sha256").digest())
+        elif (
+            qbit_ipc
+            and relative == b"/qBittorrent/ipc-socket"
+            and stat.S_ISSOCK(st.st_mode)
+            and st.st_nlink == 1
+        ):
+            # Unix sockets have no persistent message payload. Hash a distinct inode
+            # type after all path, mode, owner, timestamp and xattr evidence.
+            field(b"single-link-qbittorrent-unix-socket")
         else:
             raise ValueError("Special entry requires separate recovery contract")
 
@@ -76,7 +85,7 @@ def tree(root, limit):
 
 if __name__ == "__main__":
     try:
-        evidence = tree(Path("/data"), int(sys.argv[1]))
+        evidence = tree(Path("/data"), int(sys.argv[1]), sys.argv[2:] == ["qbit-ipc"])
         Path("/dev/termination-log").write_text(json.dumps(evidence))
     except Exception:
         sys.exit(1)

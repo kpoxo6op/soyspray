@@ -342,3 +342,27 @@ def test_recognize_exact_legacy_reader_spec(modules, monkeypatch):
     assert m.legacy_reader(pod, name, size)
     pod["spec"]["automountServiceAccountToken"] = True
     assert not m.legacy_reader(pod, name, size)
+
+
+def test_hash_only_known_qbittorrent_socket(tmp_path, modules):
+    import socket
+
+    _, payload = modules
+    d = tmp_path / "qBittorrent"
+    d.mkdir()
+    path = d / "ipc-socket"
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind(str(path))
+        with pytest.raises(ValueError, match="Special entry"):
+            payload.tree(tmp_path, 100)
+        first = payload.tree(tmp_path, 100, True)
+        assert first["files"] == first["bytes"] == "0" and first["entries"] == "3"
+        path.chmod(0o600)
+        assert first["csi-sha256"] != payload.tree(tmp_path, 100, True)["csi-sha256"]
+        os.link(path, d / "other")
+        with pytest.raises(ValueError, match="Special entry"):
+            payload.tree(tmp_path, 100, True)
+        (d / "other").unlink()
+        path.rename(d / "another-socket")
+        with pytest.raises(ValueError, match="Special entry"):
+            payload.tree(tmp_path, 100, True)
