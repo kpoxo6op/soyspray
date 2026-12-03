@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-home
+spec:
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            soyspray.vip/purpose: immich-home-restore-status
+        spec:
+          nodeSelector:
+            kubernetes.io/hostname: node-1
+          containers:
+            - name: aggregate-status
+              args:
+                - |
+                  import json
+                  import os
+                  import sys
+                  import time
+                  with open("/status.json") as source:
+                      report = json.load(source)
+                      initialized = os.fstat(source.fileno()).st_mtime
+                  now = time.time()
+                  last, good, success = (report[k] for k in ("last_attempt", "last_success", "success"))
+                  sane = type(last) is int and type(good) is int and type(success) is bool and 0 <= good <= last <= now
+                  due = 8 * 86400
+                  if last == 0:
+                      ok = good == 0 and not success and 0 <= now - initialized < due
+                  elif success:
+                      ok = good == last and now - good <= due
+                  else:
+                      # Retry waits 20 min and can take 75 min to complete.
+                      ok = now - last < 100 * 60 and (good == 0 or now - good <= due)
+                  print("clock_and_schema_valid=%s last_attempt_succeeded=%s last_success_at=%s" % (sane, success, good))
+                  sys.exit(0 if sane and ok else 1)
+          volumes:
+            - name: aggregate
+              hostPath:
+                path: /var/lib/soyspray-home-executor-public/restore-status.json
+                type: File

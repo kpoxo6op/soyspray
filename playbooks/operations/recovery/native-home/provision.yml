@@ -1,0 +1,115 @@
+---
+- name: Provision one independently bounded native Seagate receiver
+  hosts: node-0
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    native_profiles: "{{ lookup('ansible.builtin.file', playbook_dir + '/profiles.json') | from_json }}"
+    native_profile: "{{ native_profiles[native_lane] }}"
+    unit_prefix: "soyspray-native-{{ native_lane }}"
+    service_account: "soyspray-n-{{ native_lane }}"
+    config_dir: "/etc/soyspray-seagate-{{ native_lane }}"
+    mount_dir: "/run/soyspray-seagate-{{ native_lane }}/data"
+  tasks:
+    - name: Require an explicit pilot lane and forecast allowance
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - native_lane | default('') in native_profiles
+          - native_media_growth_gib | default('') | string is match('^[1-9][0-9]{0,3}$')
+    - name: Check capacity, existing resource use and stage-one ownership before changing anything
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir + '/preflight.py') }}"
+          - "{{ native_lane }}"
+          - "{{ native_profile.port }}"
+          - "{{ native_media_growth_gib }}"
+        stdin: "{{ native_profiles | to_json }}"
+      check_mode: false
+      changed_when: false
+      register: native_preflight
+    - name: Report current capacity and budgets
+      ansible.builtin.debug:
+        var: native_preflight.stdout_lines
+    - name: Prepare only the selected native receiver
+      when: not ansible_check_mode
+      block:
+        - name: Establish the root-owned helper directory
+          ansible.builtin.file:
+            state: directory
+            path: /opt/soyspray-native-home
+            owner: root
+            group: root
+            mode: '0700'
+        - name: Install operator code separately from the active Restic receiver
+          ansible.builtin.copy:
+            src: "{{ item.src }}"
+            dest: "/opt/soyspray-native-home/{{ item.dest }}"
+            owner: root
+            group: root
+            mode: '0600'
+          loop:
+            - {src: ../seagate/receiver.py, dest: receiver_common.py}
+            - {src: native.py, dest: native.py}
+            - {src: secondary.py, dest: secondary.py}
+            - {src: preflight.py, dest: preflight.py}
+            - {src: profiles.json, dest: profiles.json}
+        - name: Create a Unix group for the selected receiver
+          ansible.builtin.group:
+            name: "{{ service_account }}"
+            system: true
+        - name: Create a dedicated unprivileged service account
+          ansible.builtin.user:
+            name: "{{ service_account }}"
+            group: "{{ service_account }}"
+            shell: /usr/sbin/nologin
+            create_home: false
+            system: true
+        - name: Verify escrow lineage, reserve disk headroom and prepare one lane
+          ansible.builtin.command:
+            argv: [python3, /opt/soyspray-native-home/native.py, prepare, "{{ native_lane }}", --growth-gib, "{{ native_media_growth_gib }}"]
+          changed_when: false
+        - name: Install scoped startup and fail-closed verification units
+          ansible.builtin.template:
+            src: "{{ item }}.j2"
+            dest: "/etc/systemd/system/{{ unit_prefix }}-{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop: [storage.service, s3.service, verify.service, proxy.socket, proxy.service]
+        - name: Start the verified listener for this source only
+          ansible.builtin.systemd_service:
+            name: "{{ unit_prefix }}-proxy.socket"
+            daemon_reload: true
+            enabled: true
+            state: started
+        - name: Verify positive and negative S3 operations through the LAN endpoint
+          ansible.builtin.command:
+            argv: [python3, /opt/soyspray-native-home/native.py, lan, "{{ native_lane }}"]
+          changed_when: false
+        - name: Install only the verified v2 Longhorn target Secret
+          ansible.builtin.script:
+            cmd: ../longhorn-home/target_secret.py
+            executable: /usr/bin/python3
+          register: native_longhorn_key
+          changed_when: native_longhorn_key.stdout | trim == 'created'
+          when: native_lane == 'longhorn'
+        - name: Authenticate or initialize the separate node Restic repository
+          ansible.builtin.command:
+            argv: [python3, /opt/soyspray-native-home/native.py, client, node]
+          changed_when: false
+          when: native_lane == 'node'
+        - name: Derive scoped credentials from the existing independent escrow and prove access
+          ansible.builtin.include_tasks: secondary-handoff.yml
+          when: native_lane in ['node', 'obsidian']
+        - name: Measure receiver memory after its startup probes
+          ansible.builtin.command:
+            argv: [systemctl, show, "{{ unit_prefix }}-s3.service", -p, MemoryCurrent, -p, MemoryMax, -p, ActiveState]
+          register: native_memory
+          changed_when: false
+        - name: Report live memory consumption
+          ansible.builtin.debug:
+            var: native_memory.stdout_lines

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check %i home archive on the receiver
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

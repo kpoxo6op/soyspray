@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the %i standby, home archive capacity and recovery lag
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/soyspray-cnpg-home/steady.py %i monitor
+TimeoutStartSec=110
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes

@@ -1,0 +1,82 @@
+---
+- name: Install the local paired backup freshness check
+  hosts: node-0
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Verify the intended receiver node
+      ansible.builtin.command: hostname -s
+      changed_when: false
+      check_mode: false
+      register: home_feed_host
+      failed_when: home_feed_host.stdout != 'node-0'
+
+    - name: Run the read-only readiness check before installation
+      ansible.builtin.command:
+        argv: [python3, -I, -B, '-', register]
+        stdin: "{{ lookup('file', playbook_dir + '/check.py') }}"
+      check_mode: false
+      changed_when: false
+      register: home_feed_preflight
+      failed_when: >-
+        home_feed_preflight.rc != 0 and
+        ((home_feed_preflight.stdout | from_json).reason | default('')) not in
+        ['home CronJob absent', 'home CronJob suspended', 'no fresh completed scheduled home Job observed yet']
+
+    - name: Inspect the approved Seagate mount and encrypted receiver allocation
+      ansible.builtin.command:
+        argv: [python3, -I, -B, '-']
+        stdin: "{{ lookup('file', playbook_dir + '/space.py') }}"
+      check_mode: false
+      changed_when: false
+      register: home_feed_space
+      failed_when: home_feed_space.rc != 0
+
+    - name: Report capacity evidence
+      ansible.builtin.debug:
+        var: home_feed_space.stdout
+
+    - name: Report read-only pilot readiness
+      ansible.builtin.debug:
+        var: home_feed_preflight.stdout
+
+    - name: Install and enable the timer on the receiver
+      when: not ansible_check_mode
+      block:
+        - name: Create the root-owned executable directory
+          ansible.builtin.file:
+            path: /usr/local/lib/soyspray-home-feed
+            state: directory
+            owner: root
+            group: root
+            mode: '0755'
+
+        - name: Deploy the deterministic collector and its checker
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "/usr/local/lib/soyspray-home-feed/{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop: [check.py, tick.py, space.py]
+
+        - name: Deploy the systemd service and timer
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "/etc/systemd/system/{{ item }}"
+            owner: root
+            group: root
+            mode: '0644'
+          loop: [soyspray-home-feed.service, soyspray-home-feed.timer]
+
+        - name: Verify the installed units
+          ansible.builtin.command:
+            argv: [systemd-analyze, verify, soyspray-home-feed.service, soyspray-home-feed.timer]
+          changed_when: false
+
+        - name: Enable the recurring local checks
+          ansible.builtin.systemd_service:
+            name: soyspray-home-feed.timer
+            daemon_reload: true
+            enabled: true
+            state: started

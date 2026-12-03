@@ -50,3 +50,37 @@ class NodeBackupManifest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HomePilotManifest(unittest.TestCase):
+    def test_home_job_uses_only_its_separate_credentials_and_fail_closed_image_entry(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("node_home_job", ROOT / "home_job.py")
+        home = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(home)
+        job = home.resource(
+            "test", "ghcr.io/kpoxo6op/node-backup@sha256:" + "a" * 64, "b" * 64, "source", "reader"
+        )
+        competing = home.resource(
+            "other", "ghcr.io/kpoxo6op/node-backup@sha256:" + "a" * 64, "b" * 64, "source", "reader"
+        )
+        self.assertEqual(job["metadata"]["name"], competing["metadata"]["name"])
+        self.assertNotEqual(job["metadata"]["annotations"], competing["metadata"]["annotations"])
+        template = job["spec"]["template"]["spec"]
+        ctl = template["containers"][0]
+        self.assertIn("run(home_pilot=True)", ctl["command"][-1])
+        self.assertEqual(job["spec"]["backoffLimit"], 0)
+        self.assertFalse(template["automountServiceAccountToken"])
+        self.assertTrue(
+            all(item["readOnly"] for item in ctl["volumeMounts"] if item["name"] != "work")
+        )
+        for var in ctl["env"]:
+            if "valueFrom" in var:
+                self.assertEqual(
+                    var["valueFrom"]["secretKeyRef"]["name"], "node-backup-home-writer"
+                )
+        self.assertEqual(
+            next(v for v in template["volumes"] if v["name"] == "work")["emptyDir"]["sizeLimit"],
+            "3Gi",
+        )

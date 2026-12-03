@@ -1,0 +1,27 @@
+---
+- name: Prove one database can recover from the home receiver
+  hosts: node-0
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Validate the source and explicit operation
+      ansible.builtin.assert:
+        that:
+          - cnpg_database | default('') in ['authentik', 'immich']
+          - cnpg_action | default('inspect') in ['inspect', 'prove', 'cleanup']
+          - cnpg_run | default('pilot') is match('^[a-z][a-z0-9]{0,11}$')
+          - inventory_hostname == 'node-0'
+    - name: Inspect source or run a bounded native recovery proof on the node
+      ansible.builtin.script:
+        cmd: >-
+          pilot.py {{ cnpg_database }}
+          {{ 'inspect' if ansible_check_mode else cnpg_action | default('inspect') }}
+          {{ cnpg_run | default('pilot') }}
+          {{ cnpg_verified_budget_gib | default(24) | int }}
+        executable: /usr/bin/python3
+      register: proof
+      check_mode: false
+      changed_when: not ansible_check_mode and cnpg_action | default('inspect') != 'inspect'
+    - name: Report aggregate proof evidence
+      ansible.builtin.debug:
+        var: proof.stdout_lines

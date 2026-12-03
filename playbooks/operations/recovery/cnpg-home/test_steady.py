@@ -1,0 +1,61 @@
+import json
+import unittest
+from unittest.mock import Mock, patch
+
+from steady import CLASS, CLUSTER, SCHEDULE, Steady
+
+
+class ContinuousArchiveSafety(unittest.TestCase):
+    def setUp(self):
+        self.worker = Steady("authentik")
+        self.worker.scratch = 5
+        self.worker.spec = {"imageName": "postgres", "postgresql": {}}
+        self.worker.certs = {"replicationTLSSecret": "replication", "serverCASecret": "ca"}
+
+    def test_standby_and_restore_can_be_separated_from_production_ssds(self):
+        spec = self.worker.replica_spec()
+        self.assertEqual(spec["storage"], {"storageClass": CLASS, "size": "5Gi"})
+        self.assertEqual(spec["affinity"]["nodeSelector"]["kubernetes.io/hostname"], "node-2")
+        self.assertTrue(spec["replica"]["enabled"])
+        self.assertEqual(spec["plugins"][0]["parameters"]["barmanObjectName"], self.worker.replica)
+        self.assertNotIn("slot", spec["externalClusters"][0]["connectionParameters"])
+
+    def test_latched_stop_only_targets_owned_home_resources_and_uses_version_tests(self):
+        state = {"cluster_uid": "local-uid"}
+        local = {
+            "metadata": {"uid": "local-uid", "labels": self.worker.labels, "resourceVersion": "42"},
+            "spec": {"replica": {"enabled": True}},
+        }
+        schedule = {
+            "metadata": {"labels": self.worker.labels, "resourceVersion": "41"},
+            "spec": {"cluster": {"name": self.worker.replica}},
+        }
+        api = Mock(side_effect=[local, schedule])
+        with (
+            patch("steady.get", api),
+            patch("steady.write_state") as record,
+            patch("steady.kube") as patch_api,
+        ):
+            self.worker.stop(state, "test", alert=False)
+            record.assert_called_once()
+        self.assertEqual(state["phase"], "paused")
+        self.assertEqual(
+            [c.args[1:3] for c in patch_api.call_args_list],
+            [(CLUSTER, self.worker.replica), (SCHEDULE, self.worker.daily)],
+        )
+        for call in patch_api.call_args_list:
+            self.assertEqual(json.loads(call.args[-1])[0]["path"], "/metadata/resourceVersion")
+
+    def test_foreign_standby_cannot_be_hibernated(self):
+        wrong = {
+            "metadata": {"labels": self.worker.labels, "uid": "foreign"},
+            "spec": {"replica": {"enabled": True}},
+        }
+        with (
+            patch("steady.get", side_effect=[wrong]),
+            patch("steady.write_state"),
+            patch("steady.kube") as api,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "identity"):
+                self.worker.stop({"cluster_uid": "local"}, "guard")
+            api.assert_not_called()

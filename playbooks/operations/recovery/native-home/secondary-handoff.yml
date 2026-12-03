@@ -1,0 +1,44 @@
+---
+- name: Read public CA and seed fingerprints and the active CouchDB digest where required
+  ansible.builtin.command:
+    argv: [python3, /opt/soyspray-native-home/secondary.py, metadata, "{{ native_lane }}"]
+  register: secondary_public
+  changed_when: false
+- name: Verify selected secondary profile directly on the independent node
+  delegate_to: node-1
+  become: true
+  block:
+    - name: Establish a root-only helper directory
+      ansible.builtin.file:
+        path: /opt/soyspray-native-home
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install only reviewed helper code and public profile definitions
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/opt/soyspray-native-home/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: ../seagate/receiver.py, dest: receiver_common.py}
+        - {src: secondary.py, dest: secondary.py}
+        - {src: native.py, dest: native.py}
+        - {src: preflight.py, dest: preflight.py}
+        - {src: profiles.json, dest: profiles.json}
+    - name: Verify existing escrow, actual reader access and root-owned application records
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /opt/soyspray-native-home/secondary.py
+          - handoff
+          - "{{ native_lane }}"
+          - --ca-pin
+          - "{{ (secondary_public.stdout | from_json).ca_pin }}"
+          - --seed-pin
+          - "{{ (secondary_public.stdout | from_json).seed_pin }}"
+          - --image
+          - "{{ (secondary_public.stdout | from_json).image | default('') }}"
+      changed_when: false

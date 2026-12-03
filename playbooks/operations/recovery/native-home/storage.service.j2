@@ -1,0 +1,11 @@
+[Unit]
+Description=Verified Seagate filesystem for {{ native_lane }}
+RequiresMountsFor=/srv/media
+BindsTo=srv-media.mount
+After=srv-media.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/soyspray-native-home/native.py mount {{ native_lane }}
+TimeoutStartSec=15min

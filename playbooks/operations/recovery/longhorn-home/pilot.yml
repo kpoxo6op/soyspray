@@ -1,0 +1,33 @@
+---
+- name: Prove a native Longhorn backup and restore on Seagate
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  vars:
+    longhorn_home_action: pilot
+  tasks:
+    - name: Require an explicit scratch identifier and supported action
+      ansible.builtin.assert:
+        that:
+          - longhorn_home_run | default('') is match('^[a-z0-9]([a-z0-9-]{0,16}[a-z0-9])?$')
+          - longhorn_home_action in ['inspect', 'pilot', 'cleanup']
+          - not ansible_check_mode or longhorn_home_action == 'inspect'
+    - name: Publish the admission-compatible immutable pilot credential without exposing its inputs
+      ansible.builtin.script:
+        cmd: target_secret.py
+        executable: /usr/bin/python3
+      delegate_to: node-0
+      become: true
+      when: longhorn_home_action == 'pilot'
+      register: longhorn_target_secret
+      changed_when: longhorn_target_secret.stdout | trim == 'created'
+    - name: Run the scoped native controller operation on the control plane
+      ansible.builtin.script:
+        cmd: "pilot.py {{ longhorn_home_action }} {{ longhorn_home_run }}"
+        executable: /usr/bin/python3
+      register: home_longhorn
+      check_mode: false
+      changed_when: "'CHANGED ' in home_longhorn.stdout"
+    - name: Report pilot evidence
+      ansible.builtin.debug:
+        var: home_longhorn.stdout_lines

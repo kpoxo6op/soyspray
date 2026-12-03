@@ -7,3 +7,20 @@ resources:
   - sa.yaml
   - runtime
   - home-pilot
+  - status/feed
+  - status/restore
+
+replacements:
+  - source:
+      kind: CronJob
+      name: immich-paired-backup-home
+      fieldPath: spec.suspend
+    targets:
+      - select:
+          kind: CronJob
+          name: immich-home-feed-status
+        fieldPaths: [spec.suspend]
+      - select:
+          kind: CronJob
+          name: immich-home-restore-status
+        fieldPaths: [spec.suspend]

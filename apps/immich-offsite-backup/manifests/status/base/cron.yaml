@@ -1,0 +1,63 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: immich-home
+spec:
+  schedule: "3,13,23,33,43,53 * * * *"
+  timeZone: UTC
+  suspend: true
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 90
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            soyspray.vip/purpose: immich-home-feed-status
+        spec:
+          nodeSelector:
+            kubernetes.io/hostname: node-0
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: aggregate-status
+              image: python:3.13-alpine@sha256:399babc8b49529dabfd9c922f2b5eea81d611e4512e3ed250d75bd2e7683f4b0
+              command: [python3, -IB, -c]
+              args:
+                - |
+                  import json
+                  import sys
+                  import time
+                  with open("/status.json") as source:
+                      report = json.load(source)
+                  now = time.time()
+                  fresh = 0 <= now - report["updated_at"] <= 15 * 60
+                  passed = report.get("registered") is True and report.get("week_ready") is True
+                  due = report.get("due_at")
+                  on_time = due is None or now < due + 10 * 60 or passed
+                  ok = fresh and on_time and report["clock_ok"] is True and report["healthy"] is True
+                  print("fresh=%s healthy=%s week_ready=%s" % (fresh, ok, passed))
+                  sys.exit(0 if ok else 1)
+              volumeMounts:
+                - {name: aggregate, mountPath: /status.json, readOnly: true}
+              resources:
+                requests: {cpu: 5m, memory: 16Mi}
+                limits: {cpu: 100m, memory: 48Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+          volumes:
+            - name: aggregate
+              hostPath: {path: /var/lib/soyspray-home-feed/published.json, type: File}

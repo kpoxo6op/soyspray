@@ -1,0 +1,77 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: secondary-{{ secondary_lane }}-status
+  namespace: monitoring
+  labels: {soyspray.vip/secondary-steady: "{{ secondary_lane }}"}
+spec:
+  schedule: "*/15 * * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 90
+      backoffLimit: 0
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: check
+              image: python:3.13-alpine@sha256:399babc8b49529dabfd9c922f2b5eea81d611e4512e3ed250d75bd2e7683f4b0
+              imagePullPolicy: IfNotPresent
+              command:
+                - python
+                - -I
+                - -B
+                - -c
+                - |
+{{ lookup('file', playbook_dir + '/health.py') | indent(18, true) }}
+              resources:
+                requests: {cpu: 5m, memory: 16Mi}
+                limits: {cpu: 100m, memory: 48Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: reports, mountPath: /evidence, readOnly: true}
+          volumes:
+            - name: reports
+              projected:
+                sources:
+{% for kind in ['capacity', 'proof', 'audit'] %}
+                  - configMap:
+                      name: secondary-{{ secondary_lane }}-{{ kind }}
+                      optional: true
+                      items: [{key: report, path: {{ kind }}/report}]
+{% endfor %}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: secondary-{{ secondary_lane }}-status
+  namespace: monitoring
+  labels: {release: kube-prometheus-stack, soyspray.vip/secondary-steady: "{{ secondary_lane }}"}
+spec:
+  groups:
+    - name: secondary-{{ secondary_lane }}-status
+      rules:
+        - alert: SecondaryBackupWatchMissing
+          expr: |
+            absent(kube_cronjob_status_last_schedule_time{namespace="monitoring",cronjob="secondary-{{ secondary_lane }}-status"})
+            or time() - kube_cronjob_status_last_schedule_time{namespace="monitoring",cronjob="secondary-{{ secondary_lane }}-status"} > 1800
+            or absent(soyspray:job_family:successful_start_time{namespace="monitoring",family="cron:secondary-{{ secondary_lane }}-status"})
+            or time() - soyspray:job_family:successful_start_time{namespace="monitoring",family="cron:secondary-{{ secondary_lane }}-status"} > 3600
+          for: 15m
+          labels: {severity: warning, secondary_lane: "{{ secondary_lane }}"}
+          annotations:
+            summary: "Home {{ secondary_lane }} backup monitor has no recent successful check."
+            description: "Check the receiver sample, daily independent restore and historical audit on node-1."

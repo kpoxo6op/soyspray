@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly isolated Immich original-file verification
+
+[Timer]
+OnCalendar=Mon *-*-* 04:12:00 UTC
+Persistent=true
+Unit=soyspray-home-immich-restore.service
+
+[Install]
+WantedBy=timers.target

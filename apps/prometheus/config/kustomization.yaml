@@ -89,6 +89,7 @@ resources:
   - alerts/longhorn.yaml
   - alerts/node-hardware.yaml
   - alerts/job-failures.yaml
+  - alerts/home-feed.yaml
   - alerts/runtime-signals.yaml
   - alerts/voice-health.yaml
 

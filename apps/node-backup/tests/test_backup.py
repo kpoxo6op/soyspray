@@ -97,6 +97,54 @@ else:
     def report(self) -> dict:
         return json.loads((self.work / "reports" / "report.json").read_text())
 
+    def test_home_pilot_never_invokes_retention_or_lists_filenames_in_stdout(self):
+        import contextlib
+        import hashlib
+        import importlib.util
+        import io
+        import ssl
+        import sys
+        from unittest.mock import patch
+
+        self.install_fake_success_restic()
+        fake = self.root / "restic"
+        fake.write_text(fake.read_text().replace("    pass", "    raise SystemExit(88)"))
+        der = b"test"
+        cert = self.root / "test-ca.pem"
+        cert.write_text(ssl.DER_cert_to_PEM_cert(der))
+        environment = self.environment(self.root)
+        environment.update(
+            RESTIC_REPOSITORY="s3:https://192.168.20.10:9447/node-backup-home-pilot/node",
+            RESTIC_CACERT=str(cert),
+            NODE_HOME_CA_SHA256=hashlib.sha256(der).hexdigest(),
+            PATH=str(self.root) + os.pathsep + os.environ["PATH"],
+        )
+        spec = importlib.util.spec_from_file_location("backup", SCRIPT)
+        backup = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backup)
+
+        def synthetic_restic(args, env):
+            # Temporary files in the immutable CI image may reside on a noexec mount.
+            return subprocess.run(
+                [sys.executable, str(fake), *args],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, environment),
+            patch.object(backup, "_run_restic", synthetic_restic),
+            contextlib.redirect_stdout(output),
+        ):
+            status = backup.run(home_pilot=True)
+        self.assertEqual(status, 0, self.report().get("error"))
+        self.assertEqual(
+            json.loads(output.getvalue()), {"status": "passed", "snapshot_id": "a" * 64}
+        )
+
     def test_concurrent_writer_creates_integrity_checked_shadow(self) -> None:
         repository = self.root / "repository"
         writer_started = threading.Event()

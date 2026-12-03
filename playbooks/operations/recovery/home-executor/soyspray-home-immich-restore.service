@@ -1,0 +1,25 @@
+[Unit]
+Description=Verify an original through a restored home Immich backup
+Wants=network-online.target
+After=network-online.target
+ConditionHost=node-1
+StartLimitIntervalSec=8h
+StartLimitBurst=2
+
+[Service]
+Type=oneshot
+Environment=HOME=/var/lib/soyspray-home-executor/home
+Environment=ANSIBLE_HOME=/var/lib/soyspray-home-executor/home/.ansible
+Environment=ANSIBLE_REMOTE_TEMP=/var/lib/soyspray-home-executor/home/.ansible/tmp
+EnvironmentFile=/etc/soyspray-home-executor-release
+ExecStart=/var/lib/soyspray-home-executor/runtime/bin/python /usr/local/lib/soyspray-home-executor/record.py ${RELEASE}
+TimeoutStartSec=75min
+TimeoutStopSec=5min
+Restart=on-failure
+RestartSec=20min
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/soyspray-home-executor /var/lib/soyspray-home-executor-public
+NoNewPrivileges=true

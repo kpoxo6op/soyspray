@@ -1,0 +1,82 @@
+---
+- name: Schedule a weekly restore from a delivered home receiver
+  hosts: node-1
+  become: true
+  gather_facts: false
+  vars:
+    executor_root: /var/lib/soyspray-home-executor
+  tasks:
+    - name: Require a full immutable release identifier
+      ansible.builtin.assert:
+        that:
+          - home_revision is match('^[a-f0-9]{40}$')
+    - name: Verify the prepared revision before enabling it
+      ansible.builtin.command:
+        argv: [git, -C, "{{ executor_root }}/releases/{{ home_revision }}", rev-parse, HEAD]
+      check_mode: false
+      changed_when: false
+      register: executor_revision
+      failed_when: executor_revision.rc != 0 or executor_revision.stdout != home_revision
+    - name: Select only the verified delivered Git source
+      ansible.builtin.file:
+        state: link
+        src: "{{ executor_root }}/releases/{{ home_revision }}"
+        dest: "{{ executor_root }}/accepted"
+    - name: Set the release identifier for native execution
+      ansible.builtin.copy:
+        dest: /etc/soyspray-home-executor-release
+        content: "RELEASE={{ home_revision }}\n"
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Create the directory for public aggregate status
+      ansible.builtin.file:
+        path: /var/lib/soyspray-home-executor-public
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Initialize an unpublished restore result only when absent
+      ansible.builtin.copy:
+        dest: /var/lib/soyspray-home-executor-public/restore-status.json
+        content: '{"last_attempt":0,"last_success":0,"success":false}'
+        force: false
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Create the native status wrapper directory
+      ansible.builtin.file:
+        path: /usr/local/lib/soyspray-home-executor
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+    - name: Install the aggregate-only native restore wrapper
+      ansible.builtin.copy:
+        src: record.py
+        dest: /usr/local/lib/soyspray-home-executor/record.py
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Install the native restore service and timer
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - soyspray-home-immich-restore.service
+        - soyspray-home-immich-restore.timer
+    - name: Verify the installed systemd units
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, soyspray-home-immich-restore.service, soyspray-home-immich-restore.timer]
+      changed_when: false
+      when: not ansible_check_mode
+    - name: Enable the weekly restore verification
+      ansible.builtin.systemd_service:
+        name: soyspray-home-immich-restore.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: not ansible_check_mode

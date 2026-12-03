@@ -1,0 +1,20 @@
+[Unit]
+Description=Measure paired Immich home backup freshness
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/soyspray-home-feed/tick.py
+StateDirectory=soyspray-home-feed
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/soyspray-home-feed
+UMask=0077
+TimeoutStartSec=6min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectSystem=strict
+Environment=KUBECONFIG=/etc/kubernetes/admin.conf

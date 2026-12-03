@@ -1,0 +1,32 @@
+{
+  "longhorn": {
+    "port": 9444,
+    "gib": 16,
+    "bucket": "longhorn-home",
+    "object_prefix": "longhorn/"
+  },
+  "authentik": {
+    "port": 9445,
+    "gib": 24,
+    "bucket": "cnpg-authentik-home",
+    "object_prefix": "archive/home-authentik-"
+  },
+  "immich-cnpg": {
+    "port": 9446,
+    "gib": 24,
+    "bucket": "cnpg-immich-home",
+    "object_prefix": "archive/home-immich-"
+  },
+  "node": {
+    "port": 9447,
+    "gib": 8,
+    "bucket": "node-backup-home-pilot",
+    "object_prefix": "node/"
+  },
+  "obsidian": {
+    "port": 9448,
+    "gib": 2,
+    "bucket": "obsidian-home-pilot",
+    "object_prefix": "pilot/"
+  }
+}

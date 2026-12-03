@@ -1,0 +1,9 @@
+[Unit]
+Description=Test the {{ cnpg_database }} home archive with an isolated weekly restore
+
+[Timer]
+OnCalendar={{ 'Sat' if cnpg_database == 'authentik' else 'Sun' }} *-*-* 11:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
