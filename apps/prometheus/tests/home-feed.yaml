@@ -1,0 +1,28 @@
+rule_files: [home-feed.yaml]
+evaluation_interval: 1m
+tests:
+  - name: Suspended pilot produces no operational alarms
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="immich",cronjob="immich-paired-backup-home"}'
+        values: '1+0x121'
+      - series: 'soyspray:job_family:successful_start_time{namespace="immich",family="cron:immich-paired-backup-home"}'
+        values: '1+0x121'
+    alert_rule_test:
+      - {eval_time: 2h, alertname: ImmichHomeStatusCheckMissing, exp_alerts: []}
+      - {eval_time: 2h, alertname: ImmichHomePairedBackupStale, exp_alerts: []}
+  - name: One missing monitor after promotion is actionable
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="immich",cronjob="immich-paired-backup-home"}'
+        values: '0+0x30'
+      - series: 'kube_cronjob_status_last_schedule_time{job="kube-state-metrics",namespace="immich",cronjob="immich-home-feed-status"}'
+        values: '0+60x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ImmichHomeStatusCheckMissing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Immich home backup monitoring has stopped scheduling."
+              description: "Check both immich-home status CronJobs, the node-0 feed timer and the node-1 restore timer."

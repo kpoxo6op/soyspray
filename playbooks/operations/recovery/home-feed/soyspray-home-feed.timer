@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Immich home backup evidence every five minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/5:15 UTC
+AccuracySec=2s
+Persistent=true
+Unit=soyspray-home-feed.service
+
+[Install]
+WantedBy=timers.target

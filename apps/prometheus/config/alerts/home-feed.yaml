@@ -1,0 +1,36 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: immich-home-feed
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: immich-home-feed
+      interval: 1m
+      rules:
+        - alert: ImmichHomeStatusCheckMissing
+          expr: |
+            max(kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="immich",cronjob="immich-paired-backup-home"} == 0)
+            unless (
+              count(max by (cronjob) (
+                time() - kube_cronjob_status_last_schedule_time{job="kube-state-metrics",namespace="immich",cronjob=~"immich-home-(feed|restore)-status"} < 1200
+              )) == 2
+            )
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Immich home backup monitoring has stopped scheduling."
+            description: "Check both immich-home status CronJobs, the node-0 feed timer and the node-1 restore timer."
+        - alert: ImmichHomePairedBackupStale
+          expr: |
+            (time() - max(soyspray:job_family:successful_start_time{namespace="immich",family="cron:immich-paired-backup-home"}) >= 3600)
+            and (max(kube_cronjob_spec_suspend{job="kube-state-metrics",namespace="immich",cronjob="immich-paired-backup-home"}) == 0)
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The last completed paired Immich home backup started at least one hour ago."
+            description: "Check the scheduled home Job, its receiver and the independent restore evidence."
