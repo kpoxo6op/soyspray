@@ -1,0 +1,72 @@
+"""Digest the entire mounted scratch tree. Emit aggregate evidence only."""
+
+import hashlib
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+
+def tree(root, limit):
+    digest = hashlib.sha256(b"soyspray-durable-tree-v1\x00")
+    links = {}
+    entries = files = total = 0
+    rootdev = root.lstat().st_dev
+
+    def field(value):
+        digest.update(len(value).to_bytes(8, "big"))
+        digest.update(value)
+
+    def visit(path, relative):
+        nonlocal entries, files, total
+        st = path.lstat()
+        entries += 1
+        if entries > 250000 or st.st_dev != rootdev:
+            raise ValueError("Tree exceeds bounded scope")
+        field(relative)
+        field(f"{st.st_mode}/{st.st_uid}/{st.st_gid}/{st.st_mtime_ns}".encode())
+        attrs = sorted(os.fsencode(a) for a in os.listxattr(path, follow_symlinks=False))
+        field(str(len(attrs)).encode())
+        for key in attrs:
+            field(key)
+            field(os.getxattr(path, key, follow_symlinks=False))
+        if stat.S_ISDIR(st.st_mode):
+            for name in sorted(os.listdir(path), key=os.fsencode):
+                child = os.fsencode(name)
+                visit(path / name, relative + b"/" + child)
+        elif stat.S_ISLNK(st.st_mode):
+            field(os.fsencode(os.readlink(path)))
+        elif stat.S_ISREG(st.st_mode):
+            files += 1
+            if st.st_nlink > 1 and st.st_ino in links:
+                field(b"hardlink")
+                field(links[st.st_ino])
+                return
+            if st.st_nlink > 1:
+                links[st.st_ino] = relative
+            total += st.st_size
+            if total > limit:
+                raise ValueError("Logical file bytes exceed scratch budget")
+            field(b"regular")
+            field(str(st.st_size).encode())
+            with path.open("rb") as stream:
+                field(hashlib.file_digest(stream, "sha256").digest())
+        else:
+            raise ValueError("Special entry requires separate recovery contract")
+
+    visit(root, b"")
+    return {
+        "sha256": digest.hexdigest(),
+        "entries": str(entries),
+        "files": str(files),
+        "bytes": str(total),
+    }
+
+
+if __name__ == "__main__":
+    try:
+        evidence = tree(Path("/data"), int(sys.argv[1]))
+        Path("/dev/termination-log").write_text(json.dumps(evidence))
+    except Exception:
+        sys.exit(1)

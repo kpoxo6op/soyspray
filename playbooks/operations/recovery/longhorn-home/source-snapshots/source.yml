@@ -1,0 +1,53 @@
+---
+- name: Verify and enroll one explicitly identified native snapshot source
+  hosts: kube_control_plane[0]
+  become: true
+  gather_facts: false
+  vars:
+    source_action: inspect
+    source_name: boys
+    source_attempt: first
+  tasks:
+    - name: Validate the source operation
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-1'
+          - source_name == 'boys'
+          - source_attempt is match('^[a-z][a-z0-9]{0,11}$')
+          - source_action in ['inspect', 'stage', 'stage-pause', 'enroll', 'activate', 'pause']
+          - not ansible_check_mode or source_action == 'inspect'
+    - name: Install the source replica capacity check on node-1
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - {src: source_schedule.py, dest: /usr/local/lib/soyspray-home-source-schedule.py}
+        - {src: soyspray-boys-source-guard.service, dest: /etc/systemd/system/soyspray-boys-source-guard.service}
+        - {src: soyspray-boys-source-guard.timer, dest: /etc/systemd/system/soyspray-boys-source-guard.timer}
+      when: source_action == 'enroll'
+    - name: Start the capacity check before enrolling a production volume
+      ansible.builtin.systemd_service:
+        name: soyspray-boys-source-guard.timer
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: source_action == 'enroll'
+    - name: Run the scoped operator on node-1
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, '-', "{{ source_action }}", "{{ source_name }}", "{{ source_attempt }}"]
+        stdin: "{{ lookup('ansible.builtin.file', playbook_dir + '/source_schedule.py') }}"
+      check_mode: false
+      changed_when: source_action != 'inspect'
+      register: source_report
+    - name: Stop the capacity check after pausing capture
+      ansible.builtin.systemd_service:
+        name: soyspray-boys-source-guard.timer
+        enabled: false
+        state: stopped
+      when: source_action == 'pause'
+    - name: Report native source state
+      ansible.builtin.debug:
+        var: source_report.stdout_lines

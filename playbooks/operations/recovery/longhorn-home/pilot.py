@@ -62,7 +62,7 @@ class Api:
         config.load_kube_config("/etc/kubernetes/admin.conf", persist_config=False)
         self.client = client.ApiClient()
 
-    def request(self, method, resource, body=None):
+    def request(self, method, resource, body=None, *, accept="application/json"):
         try:
             return self.client.call_api(
                 resource,
@@ -70,7 +70,7 @@ class Api:
                 body=body,
                 response_type="object",
                 header_params={
-                    "Accept": "application/json",
+                    "Accept": accept,
                     "Content-Type": "application/json",
                 },
                 auth_settings=["BearerToken"],

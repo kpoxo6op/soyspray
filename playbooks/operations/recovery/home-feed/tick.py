@@ -42,12 +42,18 @@ def saved(path):
         return {}
 
 
-def measure(mode, registration):
+def measure(mode, registration, *bounds):
     args = ["/usr/bin/python3", "-I", "-B", str(CHECK), mode]
     if registration:
         args.extend(["--registration", registration])
+    if bounds:
+        args.extend(["--bounds", *(str(b) for b in bounds)])
     proc = subprocess.run(
-        args, capture_output=True, text=True, timeout=180 if mode == "verify" else 100, check=False
+        args,
+        capture_output=True,
+        text=True,
+        timeout=180 if mode in ("verify", "confirm") else 100,
+        check=False,
     )
     data = json.loads(proc.stdout)
     if proc.returncode not in (0, 1) or not isinstance(data, dict) or not data.get("status"):
@@ -64,6 +70,101 @@ def measure_space():
         check=True,
     )
     return json.loads(response.stdout)
+
+
+def epoch(stamp):
+    return int(
+        dt.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
+        .replace(tzinfo=dt.timezone.utc)
+        .timestamp()
+    )
+
+
+def register_result(state, result, now, *, retry=False):
+    token = result["registration"]
+    stamp, uid, generation, slot = token.split(",")
+    baseline = epoch(stamp)
+    if not uid or not generation.isdigit() or not 0 <= now - baseline < 120:
+        raise ValueError("Unexpected registration identity or time")
+    if retry:
+        if token == state["registration"] or baseline <= state["baseline"]:
+            raise ValueError("Fresh observation registration required")
+        if int(slot) < state.get("generation_changed_at", 0):
+            return False
+        for key in (
+            "confirmation",
+            "reviewed_until",
+            "next_week_attempt",
+            "next_register_attempt",
+            "generation_changed_at",
+        ):
+            state.pop(key, None)
+        state["attempt"] = state.get("attempt", 1) + 1
+    state.update(registration=token, baseline=baseline)
+    return True
+
+
+def sample_failure(state, measured, now):
+    defect = measured.get("observed_defect")
+    if not defect or measured.get("status") not in ("threshold-exceeded", "insufficient-evidence"):
+        return
+    a, b = epoch(measured["from_utc"]), epoch(measured["through_utc"])
+    if state["baseline"] <= a <= defect["at"] <= b <= state["baseline"] + WEEK:
+        state.setdefault(
+            "confirmation", {"first": measured, "bounds": [a, b], "retry_at": now + 600}
+        )
+
+
+def catch_up(state, recent, now, probe):
+    # A stopped or upgraded collector may have missed an entire recent-hour scan.
+    # Inspect at most one historical hour per tick; only a full week can authorize readiness.
+    if not recent.get("from_utc") or not recent.get("through_utc"):
+        return
+    start, end = epoch(recent["from_utc"]), epoch(recent["through_utc"])
+    cursor = state.get("reviewed_until", state["baseline"])
+    if cursor >= start:
+        state["reviewed_until"] = max(cursor, end)
+        return
+    a = max(state["baseline"], cursor - 180)
+    b = min(state["baseline"] + WEEK, start + 180, a + 3600)
+    if b <= cursor:
+        return
+    prior = probe("confirm", state["registration"], a, b)
+    if (
+        prior.get("status") != "unverified"
+        and prior.get("from_utc")
+        and epoch(prior["from_utc"]) == a
+        and epoch(prior["through_utc"]) == b
+    ):
+        sample_failure(state, prior, now)
+        state["reviewed_until"] = b
+
+
+def confirmed_failure(state, state_file, registration, now, probe):
+    pending = state.get("confirmation")
+    if not pending or now < pending["retry_at"]:
+        return None
+    # Successful queries are re-read on exactly the same fixed UTC interval.
+    # Query transport failures cannot close an observation or create new credit.
+    pending["retry_at"] = now + 3600
+    atomic(state_file, state, 0o600)
+    checked = probe("confirm", registration, *pending["bounds"])
+    if checked["status"] == "unverified":
+        return None
+    if (
+        checked.get("observed_defect") == pending["first"]["observed_defect"]
+        and checked["status"] in ("threshold-exceeded", "insufficient-evidence")
+        and [epoch(checked["from_utc"]), epoch(checked["through_utc"])] == pending["bounds"]
+    ):
+        return {
+            "status": "confirmed-observation-failure",
+            "first": pending["first"],
+            "confirmation": checked,
+        }
+    # Late samples or a different observation can invalidate the original witness.
+    state.pop("confirmation")
+    sample_failure(state, checked, now)
+    return None
 
 
 def tick(directory, now, clock_ok, probe, space):
@@ -85,16 +186,8 @@ def tick(directory, now, clock_ok, probe, space):
         result = probe("recent" if registration else "register", registration)
         atomic(directory / "latest.json", result, 0o600)
         if not registration and result["status"] == "registered":
-            registration = result["registration"]
-            stamp = registration.split(",", 1)[0]
-            baseline = int(
-                dt.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
-                .replace(tzinfo=dt.timezone.utc)
-                .timestamp()
-            )
-            if not 0 <= now - baseline < 120:
-                raise ValueError("Unexpected registration time")
-            state.update(registration=registration, baseline=baseline)
+            register_result(state, result, now)
+            registration = state["registration"]
         if registration:
             due = state["baseline"] + WEEK
             report.update(registered=True, baseline_at=state["baseline"], due_at=due)
@@ -109,18 +202,29 @@ def tick(directory, now, clock_ok, probe, space):
                 "uncovered_checks",
             ):
                 report[field] = result.get(field)
-            final = saved(directory / "week.json")
-            if not final and now >= state["baseline"] + 15 * 86400:
+            attempt = state.get("attempt", 1)
+            report["observation_attempt"] = attempt
+            # Keep the original on-disk layout and evidence from older collectors.
+            week_path = directory / ("week.json" if attempt == 1 else f"week-{attempt}.json")
+            closed_path = directory / f"closed-window-{attempt}.json"
+            final = saved(week_path)
+            closed = saved(closed_path)
+            if any(record and record["registration"] != registration for record in (final, closed)):
+                raise ValueError("Weekly evidence belongs to another registration")
+            verified_this_tick = False
+            if not final and not closed and now >= state["baseline"] + 15 * 86400:
                 final = {
                     "registration": registration,
                     "measured_at": now,
                     "result": {"status": "insufficient-evidence"},
                 }
-                atomic(directory / "week.json", final, 0o600)
-            elif now >= due and not final and now >= state.get("next_week_attempt", 0):
-                # Persist the retry deadline before querying. A killed process must not hammer Prometheus.
+                atomic(week_path, final, 0o600)
+            elif (
+                now >= due and not final and not closed and now >= state.get("next_week_attempt", 0)
+            ):
                 state["next_week_attempt"] = now + 3600
                 atomic(state_file, state, 0o600)
+                verified_this_tick = True
                 checked = probe("verify", registration)
                 atomic(directory / "last-week-attempt.json", checked, 0o600)
                 if (
@@ -134,14 +238,81 @@ def tick(directory, now, clock_ok, probe, space):
                     )
                 ):
                     final = {"registration": registration, "measured_at": now, "result": checked}
-                    atomic(directory / "week.json", final, 0o600)
+                    atomic(week_path, final, 0o600)
+                else:
+                    sample_failure(state, checked, now)
             if final:
-                if final["registration"] != registration:
-                    raise ValueError("Weekly result belongs to another registration")
                 report["window_passed"] = final["result"]["status"] == "passed-seven-days"
                 report["week_ready"] = report["window_passed"] and report["healthy"]
             if now >= due and not report["week_ready"]:
                 report["healthy"] = False
+            changed = result.get("reason") == "CronJob UID/generation changed"
+            if changed:
+                state.setdefault("generation_changed_at", now)
+            if not closed:
+                cause = None
+                if changed:
+                    cause = {
+                        "status": "controller-changed",
+                        "previous_week": final.get("result"),
+                        "observation": result,
+                    }
+                elif final and not report["window_passed"]:
+                    cause = final["result"]
+                elif not final:
+                    sample_failure(state, result, now)
+                    if not verified_this_tick:
+                        if "confirmation" not in state and now < due:
+                            catch_up(state, result, now, probe)
+                        cause = confirmed_failure(state, state_file, registration, now, probe)
+                if cause:
+                    closed = {
+                        "registration": registration,
+                        "baseline": state["baseline"],
+                        "closed_at": now,
+                        "result": cause,
+                    }
+                    # tick.lock serializes saves; after fsync this path is never replaced.
+                    atomic(closed_path, closed, 0o400)
+            if closed:
+                report.update(
+                    week_ready=False,
+                    healthy=False,
+                    retry_pending=True,
+                    last_closed_status=closed["result"]["status"],
+                )
+                current_hour = (
+                    result.get("status") == "interim"
+                    and result.get("coverage_complete")
+                    and result.get("strict_under_one_hour")
+                    and result.get("elapsed_seconds", 0) >= 3600
+                )
+                if (
+                    now > closed["closed_at"]
+                    and (current_hour or changed)
+                    and now >= state.get("next_register_attempt", 0)
+                ):
+                    state["next_register_attempt"] = now + 300
+                    atomic(state_file, state, 0o600)
+                    fresh = probe("register", "")
+                    if fresh.get("status") == "registered" and register_result(
+                        state, fresh, now, retry=True
+                    ):
+                        report.update(
+                            baseline_at=state["baseline"],
+                            due_at=state["baseline"] + WEEK,
+                            window_passed=False,
+                            week_ready=False,
+                            healthy=True,
+                            retry_pending=False,
+                            observation_attempt=state["attempt"],
+                        )
+                        for field in (
+                            "max_recovery_age_upper_bound_seconds",
+                            "scheduled_slots_without_observed_success",
+                            "uncovered_checks",
+                        ):
+                            report[field] = fresh.get(field)
         elif result.get("reason") in ("home CronJob absent", "home CronJob suspended"):
             # The paired writer also controls the monitor CronJob's suspension in Git.
             state.pop("awaiting_since", None)
@@ -171,7 +342,7 @@ def tick(directory, now, clock_ok, probe, space):
             report["healthy"] = report["week_ready"] = False
         atomic(state_file, state, 0o600)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError):
-        report["healthy"] = False
+        report["healthy"] = report["week_ready"] = False
     finally:
         atomic(directory / "published.json", report, 0o444)
     return report

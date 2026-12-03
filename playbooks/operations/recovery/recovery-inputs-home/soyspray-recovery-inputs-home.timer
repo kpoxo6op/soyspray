@@ -1,0 +1,13 @@
+[Unit]
+Description=Check the enrolled private recovery inputs once each UTC day
+ConditionHost=platt
+ConditionPathExists=/etc/soyspray-recovery-inputs-home/response.json
+
+[Timer]
+OnCalendar=*-*-* 20:17:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=soyspray-recovery-inputs-home.service
+
+[Install]
+WantedBy=timers.target

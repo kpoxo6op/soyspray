@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a newly captured native Boys recovery point
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=15s
+Persistent=true
+Unit=soyspray-boys-shadow.service
+
+[Install]
+WantedBy=timers.target

@@ -3,6 +3,46 @@
 Use these operations before changing ownership of durable applications. Keep
 the existing backup stores until the replacement has passed a real restore.
 
+## Recover from the Seagate on node-0
+
+The local destination shares the existing One Touch mounted at `/srv/media`.
+Each enrolled S3 service uses a separate size-limited LUKS image inside that
+filesystem. The directory also contains live media. Preserve the filesystem
+and all existing contents. Node-1 runs the independent readers. The ordinary
+schedulers use Kubernetes and systemd and can operate while platt is off.
+
+| Source | Operating procedure | Evidence required before retiring its AWS route |
+| --- | --- | --- |
+| Immich database dump and originals | [Paired freshness and drills](home-feed/README.md) | Seven days of observed scheduled points strictly less than one hour old, plus a local-only app API read of a checksum-matched restored original |
+| Boys, Vaultwarden and Obsidian Longhorn volumes | [Boys](longhorn-home/boys/README.md), [independent capture](longhorn-home/source-snapshots/README.md), [Vaultwarden](longhorn-home/vaultwarden/README.md) | Proof for each application, consistent database and files, independent source capture, weekly history and bounded growth; the daily Couch export has a different cadence |
+| Twelve durable-small volumes | [Per-volume native drill](longhorn-home/durable/README.md) | An identified source point, successful independent restore, application acceptance and the required history for **each** claim |
+| Immich PostgreSQL and Authentik PostgreSQL | [Per-database base backup, WAL and PITR](cnpg-home/README.md) | Isolated SQL recovery at a post-base target and at the oldest required edge, 60 days for Immich and 30 days for Authentik |
+| Obsidian CouchDB logical export | [Scheduled export and audit](secondary-steady/README.md) | Independent restored CouchDB serves the checked binary, with a daily receipt and monitored history |
+| Node-local Books and Jellyfin | [Scheduled Restic backup and audit](secondary-steady/README.md) | Restored files, links and SQLite checks plus a surviving copy on a different physical medium for loss of the source Seagate |
+| Recovery configuration and secrets | [Encrypted input recovery](recovery-inputs-home/README.md) | Catalog agreement and real decryption using the enrolled independent recovery key after loss of the laptop and cluster |
+
+Use the [receiver restart and unlock procedure](seagate/README.md) and
+[per-service recovery instructions](native-home/README.md) if node-0 is lost.
+Attach the surviving Seagate to a trusted Linux recovery host, identify the
+existing outer filesystem, use the escrow envelope and matching key to unlock
+the correct inner image, and rebuild only the selected reader service. Start
+with read-only mounts to preserve the only surviving source. A restored
+filesystem or successful S3 read is intermediate evidence. Complete the
+application check in an isolated environment with AWS unavailable. The cluster
+bootstrap, keys, certificates and application configuration must also survive.
+Losing the house or this disk can remove all home copies. Full-site and
+blank-host recovery times require their own measured exercises.
+
+For any planned AWS cutover, record the last healthy AWS point and the first
+independently proven local point, preserve the existing reader and document how
+to re-enable the original writer. Change one writer only after its gates pass.
+If the first subsequent scheduled local point or independent read fails,
+halt the cutover and restore that writer from the retained configuration. A
+stop-writing change preserves previously stored objects and versioned history.
+Observe the following days of S3 Usage Reports by bucket and operation, and
+the following bill, before recording savings. No unattended job retires an
+AWS route, deletes old objects, or enables paid fallback.
+
 ## Read native backup state
 
 ```sh

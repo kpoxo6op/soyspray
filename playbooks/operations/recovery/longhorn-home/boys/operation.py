@@ -73,8 +73,26 @@ def scratch_capacity(api, required=2 * SIZE):
     )
 
 
-def inspect(api):
+def validate_record(record):
+    uid = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
+    require(
+        record["source"] == SOURCE
+        and re.fullmatch(uid, record["sourceUID"])
+        and re.fullmatch(uid, record["snapshotUID"])
+        and re.fullmatch(r"[a-z0-9-]{1,63}", record["snapshot"])
+        and re.fullmatch(r"ghcr[.]io/kpoxo6op/boys@sha256:[a-f0-9]{64}", record["image"])
+        and age(record["captured"]) >= 0,
+        "Invalid pinned source, timestamp or image",
+    )
+
+
+def inspect(api, *, stream=False):
     scratch_capacity(api)
+    mode = (
+        api.get("ConfigMap", "independent-source-policy", "lh-home-boys-parallel")
+        if stream
+        else None
+    )
     src = api.get("Volume", SOURCE, LH)
     pvc = api.get("PersistentVolumeClaim", "boys-data", "boys")
     pv = api.get("PersistentVolume", SOURCE)
@@ -108,7 +126,6 @@ def inspect(api):
             {
                 "spec": {
                     "size": str(SIZE),
-                    "backupTargetName": "critical-s3",
                     "numberOfReplicas": 3,
                     "freezeFilesystemForSnapshot": "enabled",
                     "dataEngine": "v1",
@@ -116,6 +133,11 @@ def inspect(api):
                 "status": {"robustness": "healthy", "state": "attached"},
             },
             src,
+        )
+        and (
+            src["spec"]["backupTargetName"] in ("critical-s3", TARGET)
+            if mode
+            else src["spec"]["backupTargetName"] == "critical-s3"
         ),
         "Production volume guard failed",
     )
@@ -136,6 +158,37 @@ def inspect(api):
         and re.fullmatch(r"ghcr.io/kpoxo6op/boys@sha256:[a-f0-9]{64}", matches_app[0]),
         "Require one Ready Boys image with the expected source claim",
     )
+    selected = GROUP
+    if mode:
+        selected = "seagate-home-src"
+        schedule = api.request(
+            "GET", f"/apis/longhorn.io/v1beta2/namespaces/{LH}/recurringjobs/{selected}"
+        )
+        require(
+            matches(
+                {
+                    "immutable": True,
+                    "metadata": {"labels": {"soyspray.vip/home-source-schedule": "v1"}},
+                    "data": {"source": SOURCE, "job": selected},
+                },
+                mode,
+            )
+            and schedule
+            and mode["data"]["jobUID"] == schedule["metadata"]["uid"]
+            and matches(
+                {
+                    "task": "snapshot-force-create",
+                    "cron": "10,40 * * * *",
+                    "retain": 2,
+                    "groups": [selected],
+                    "labels": {"soyspray-home-source": selected},
+                },
+                schedule["spec"],
+            )
+            and src["metadata"]["labels"].get("recurring-job-group.longhorn.io/" + selected)
+            == "enabled",
+            "Independent source is paused or differs from the qualified policy",
+        )
     snaps = list_resources(api, "Snapshot", LH, "longhornvolume=" + SOURCE)
     candidates = [
         s
@@ -144,7 +197,8 @@ def inspect(api):
         and s.get("status", {}).get("readyToUse")
         and not s["metadata"].get("deletionTimestamp")
         and not s["status"].get("markRemoved")
-        and s["status"].get("labels", {}).get("RecurringJob") == GROUP
+        and s["status"].get("labels", {}).get("RecurringJob") == selected
+        and (selected == GROUP or s["status"]["labels"].get("soyspray-home-source") == selected)
         and s["status"].get("creationTime")
     ]
     require(candidates, "No ready native recent point")
@@ -156,6 +210,7 @@ def inspect(api):
     return {
         "source": SOURCE,
         "sourceUID": src["metadata"]["uid"],
+        "sourceJob": selected,
         "snapshot": snap["metadata"]["name"],
         "snapshotUID": snap["metadata"]["uid"],
         "captured": snap["status"]["creationTime"],
@@ -184,12 +239,7 @@ class Boys(Pilot):
         existing = self.api.get("ConfigMap", "source-point", self.ns)
         record = existing["data"] if existing else inspect(self.api)
         self.object("ConfigMap", "source-point", self.ns, immutable=True, data=record)
-        require(
-            record["source"] == SOURCE
-            and re.fullmatch(r"ghcr.io/kpoxo6op/boys@sha256:[a-f0-9]{64}", record["image"])
-            and re.fullmatch(r"[a-z0-9-]+", record["snapshot"]),
-            "Invalid pinned source point",
-        )
+        validate_record(record)
         return record
 
     def reader(self, role, record, volume):
@@ -294,6 +344,33 @@ class Boys(Pilot):
         )
         return data
 
+    def release(self, role, handle, url="", clone_source=""):
+        name = self.ns + "-" + role
+        require(
+            re.fullmatch(r"pvc-[0-9a-f-]{36}", handle) and handle != SOURCE,
+            "Invalid scratch release identity",
+        )
+        pvc = self.api.get("PersistentVolumeClaim", name, self.ns)
+        if pvc:
+            require(
+                matches(self.labels, pvc["metadata"].get("labels", {}))
+                and "pvc-" + pvc["metadata"]["uid"] == handle
+                and pvc["spec"]["volumeName"] == handle,
+                "Foreign scratch claim",
+            )
+            if not pvc["metadata"].get("deletionTimestamp"):
+                require(self.volume(pvc, name, url) == handle, "Unexpected scratch volume")
+                if clone_source:
+                    vol = self.api.get("Volume", handle, LH)
+                    require(
+                        vol["spec"].get("dataSource") == clone_source
+                        and vol["spec"].get("cloneMode") == "full-copy",
+                        "Unexpected clone source",
+                    )
+                self.api.remove("PersistentVolumeClaim", name, self.ns, self.labels, checked=pvc)
+        self.wait_for_release(name, handle.removeprefix("pvc-"), handle)
+        self.api.remove("StorageClass", name, "", self.labels)
+
     def run_real(self):
         credentials(self.api)
         record = self.init()
@@ -381,6 +458,7 @@ def main():
     parser.add_argument("action", choices=["inspect", "prove", "cleanup"])
     parser.add_argument("run")
     args = parser.parse_args()
+    require(args.run != "parallel", "Reserved stream identity")
     api = Api()
     op = Boys(api, args.run)
     if args.action == "inspect":
@@ -392,9 +470,26 @@ def main():
         require(ns, "Unknown proof")
         op.pin(ns)
         op.api.remove("Pod", f"{op.ns}-restore-check", op.ns, op.labels)
-        # Reuse the guarded UID-bound restore release. The source clone and Seagate backup remain.
+        op.api.remove("Pod", f"{op.ns}-clone-check", op.ns, op.labels)
+        backup = api.get("Backup", op.point, LH)
+        record = api.get("ConfigMap", "source-point", op.ns)
+        require(
+            backup
+            and matches(op.labels, backup["metadata"]["labels"])
+            and record
+            and matches(op.labels, record["metadata"]["labels"]),
+            "Missing owned backup or source record",
+        )
+        clone = backup["metadata"]["labels"]["backup-volume"]
+        require(
+            complete(backup, op.point, clone)
+            and clone != SOURCE
+            and record["data"]["source"] == SOURCE,
+            "No completed local clone backup",
+        )
         op.labels.pop("soyspray.vip/pilot-namespace-uid")
         op.cleanup()
+        op.release("clone", clone, clone_source=f"snap://{SOURCE}/{record['data']['snapshot']}")
 
 
 if __name__ == "__main__":

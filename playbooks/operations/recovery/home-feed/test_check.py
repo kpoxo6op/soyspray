@@ -133,3 +133,16 @@ def test_cli_requires_original_generation_and_full_window(
     assert report["status"] == status
     if status == "passed-seven-days":
         assert report["elapsed_seconds"] == week
+
+
+def test_gap_witness_requires_two_actual_samples_inside_confirmed_bounds():
+    frames = series(start + 600)
+    del frames[start + 180, "exporter", "pod"]
+    evidence = gate["summarize"](frames, start, start + 600)
+    assert evidence["observed_defect"] == {
+        "kind": "scrape-gap",
+        "from": start + 120,
+        "at": start + 240,
+    }
+    clipped = gate["summarize"](frames, start + 180, start + 600)
+    assert not clipped["coverage_complete"] and clipped["observed_defect"] is None

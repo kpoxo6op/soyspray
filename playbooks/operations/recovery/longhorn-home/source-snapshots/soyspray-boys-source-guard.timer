@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Boys source headroom before the independent half-hourly capture
+
+[Timer]
+OnCalendar=*:03/5
+AccuracySec=10s
+Persistent=true
+Unit=soyspray-boys-source-guard.service
+
+[Install]
+WantedBy=timers.target
