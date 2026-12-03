@@ -115,7 +115,20 @@ else:
             PATH=str(self.root) + os.pathsep + os.environ["PATH"],
         )
         result = subprocess.run(
-            ["python3", "-c", "import sys; from backup import run; sys.exit(run(home_pilot=True))"],
+            [
+                "python3",
+                "-c",
+                # CI deliberately mounts the temporary fixture directory noexec.
+                # Route only the synthetic Restic executable through this interpreter.
+                (
+                    "import os, shutil, subprocess, sys; from unittest.mock import patch; "
+                    "from backup import run; real_run = subprocess.run; "
+                    "wrapped = lambda args, **kw: real_run("
+                    "[sys.executable, shutil.which('restic', path=os.environ['PATH']), *args[1:]] "
+                    "if args[0] == 'restic' else args, **kw); "
+                    "patch('subprocess.run', wrapped).start(); sys.exit(run(home_pilot=True))"
+                ),
+            ],
             cwd=SCRIPT.parent,
             env=environment,
             capture_output=True,
