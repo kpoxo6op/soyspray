@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify daily Seagate Restic point for %i
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+MemoryMax=384M
+MemorySwapMax=0
+LimitCORE=0
+LimitFSIZE=40M
+Nice=10
+TimeoutStartSec=6min
+ExecStart=/usr/bin/python3 -EsB {{ small_dir }}/points.py capture %i
