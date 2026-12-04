@@ -37,7 +37,7 @@ SOURCES = {
         "authentik",
         "authentik-postgresql",
         "7671630058247364631",
-        5,
+        6,
         30,
         "629a6348-e4cf-4c11-bb1c-bf3abd536a2d",
         "public.authentik_core_user",

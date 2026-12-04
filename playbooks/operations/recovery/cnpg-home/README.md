@@ -118,3 +118,5 @@ the exact replay stop and an Authentik application row. The receipt in
 after release of the disposable Kubernetes resources and the 3 GiB RAM mount.
 Production service recovery, the 30-day policy window and subsequent
 transactions each require separate evidence.
+
+For the December 4 Authentik incident, use `incident-resume.yml` only after the old primary and both replacement quorum members are healthy on timeline 28. Pass the independently recorded SHA-256 fingerprints of the uncompressed E3 and E4 WAL segments as `authentik_wal_e3` and `authentik_wal_e4`. Inspect in check mode, then set `authentik_incident_action=resume` to wake the preserved standby. The play checks source and receiver headroom, existing identities and closed WAL. It restores the schedule only after catch-up and records the actual gap.
