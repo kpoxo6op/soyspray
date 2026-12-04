@@ -87,10 +87,10 @@ def generate_pg(root, work):
         sql("postgres", "CREATE DATABASE fixture")
         sql(
             "fixture",
-            "CREATE TABLE channels_channel(id int primary key);CREATE TABLE channels_stream(id int primary key,url text,m3u_account_id int);"
-            "CREATE TABLE m3u_m3uaccount(id int primary key);CREATE TABLE channels_channelstream(channel_id int,stream_id int);"
-            "INSERT INTO channels_channel VALUES(1);INSERT INTO m3u_m3uaccount VALUES(1);"
-            "INSERT INTO channels_stream VALUES(1,'https://example.invalid/synthetic',1);INSERT INTO channels_channelstream VALUES(1,1)",
+            "CREATE TABLE dispatcharr_channels_channel(id int primary key);CREATE TABLE dispatcharr_channels_stream(id int primary key,url text,m3u_account_id int);"
+            "CREATE TABLE m3u_m3uaccount(id int primary key);CREATE TABLE dispatcharr_channels_channelstream(channel_id int,stream_id int);"
+            "INSERT INTO dispatcharr_channels_channel VALUES(1);INSERT INTO m3u_m3uaccount VALUES(1);"
+            "INSERT INTO dispatcharr_channels_stream VALUES(1,'https://example.invalid/synthetic',1);INSERT INTO dispatcharr_channels_channelstream VALUES(1,1)",
         )
         h.run(h.NERD + ["stop", "--time", "10", name])
     (root / "sample.mp4").write_bytes(b"synthetic media bytes")

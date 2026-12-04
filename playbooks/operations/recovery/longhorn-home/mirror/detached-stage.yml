@@ -42,7 +42,7 @@
         owner: root
         group: root
         mode: '0700'
-      loop: [apps, apps/obsidian-livesync, scripts]
+      loop: [apps, apps/obsidian-livesync, apps/obsidian-offsite-backup, apps/obsidian-offsite-backup/home, scripts]
       when: inventory_hostname == 'node-1'
       tags: [application]
     - name: Stage reviewed application verification dependencies
@@ -52,6 +52,6 @@
         owner: root
         group: root
         mode: '0600'
-      loop: [apps/obsidian-livesync/check_restore.py, scripts/restore_common.py]
+      loop: [apps/obsidian-livesync/check_restore.py, apps/obsidian-offsite-backup/home/pilot.py, scripts/restore_common.py]
       when: inventory_hostname == 'node-1'
       tags: [application]

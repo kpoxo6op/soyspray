@@ -56,28 +56,11 @@ def inspect_couch(fetch, require, progress=None):
         and 0 < expected <= 100000
         and db.get("db_name") == "obsidian-main"
     )
-    progress.update(database_opened=True, expected_documents=expected, paginated_rows=0)
-    entries = []
-    cursor = None
-    total_bytes = 0
-    while len(entries) < expected:
-        query = {"include_docs": "true", "limit": 128}
-        if cursor is not None:
-            query.update(startkey=json.dumps(cursor), skip=1)
-        page = fetch("/obsidian-main/_all_docs?" + urlencode(query))
-        rows = page.get("rows")
-        require(
-            page.get("total_rows") == expected
-            and isinstance(rows, list)
-            and 0 < len(rows) <= 128
-            and isinstance(rows[-1].get("id"), str)
-            and rows[-1]["id"] != cursor
-        )
-        total_bytes += len(json.dumps(rows, ensure_ascii=False).encode())
-        require(total_bytes <= 384 * 2**20 and len(entries) + len(rows) <= expected)
-        cursor = rows[-1]["id"]
-        entries.extend(rows)
-        progress["paginated_rows"] = len(entries)
+    progress.update(database_opened=True, expected_documents=expected, inventory_rows=0)
+    listing = fetch("/obsidian-main/_all_docs?include_docs=true&attachments=true&conflicts=true")
+    entries = listing.get("rows")
+    require(isinstance(entries, list) and len(entries) == listing.get("total_rows") == expected)
+    progress["inventory_rows"] = len(entries)
     check = reference_checks()
     report, incomplete = check.inspect_documents({"rows": entries})
     progress.update({k: v for k, v in report.items() if type(v) is int})
@@ -96,12 +79,22 @@ def inspect_couch(fetch, require, progress=None):
     )
     require(doc == note and fetch("/obsidian-main")["update_seq"] == db["update_seq"])
     counts = {k: v for k, v in report.items() if type(v) is int}
-    active_attachments = sum(
-        row["doc"].get("type") == "newnote"
-        and not row["doc"].get("deleted")
-        and not row["doc"].get("_deleted")
-        for row in entries
-    )
+    binary_check = importlib.import_module("apps.obsidian-offsite-backup.home.pilot")
+    indexed = {row["id"]: row["doc"] for row in entries}
+    active_attachments = decoded_bytes = 0
+    for source_doc in indexed.values():
+        require(not source_doc.get("_conflicts"))
+        for att in source_doc.get("_attachments", {}).values():
+            decoded_bytes += len(binary_check.native_data(att))
+            active_attachments += 1
+        if (
+            source_doc.get("type") == "newnote"
+            and not source_doc.get("deleted")
+            and not source_doc.get("_deleted")
+        ):
+            count, _ = binary_check.binary_data(source_doc, indexed)
+            decoded_bytes += count
+            active_attachments += 1
     return {
         **counts,
         "all_current_document_rows": len(entries),
@@ -109,10 +102,10 @@ def inspect_couch(fetch, require, progress=None):
         "consistent_update_sequence": True,
         "missing_chunk_notes": len(incomplete),
         "active_attachment_docs": active_attachments,
-        "binary_attachments_decoded": False,
+        "binary_attachments_decoded": active_attachments > 0,
+        "decoded_attachment_bytes": decoded_bytes,
         "original_admin_identity_verified": False,
-        "all_note_data_verified": report["complete_note_recovery"]["value"] == "passed"
-        and active_attachments == 0,
+        "all_note_data_verified": report["complete_note_recovery"]["value"] == "passed",
     }
 
 
@@ -167,14 +160,14 @@ def obsidian(h, src, work, report):
                     "--max-time",
                     "20",
                     "--max-filesize",
-                    "33554432",
+                    "67108864",
                     "--config",
                     "-",
                 ],
                 data=conf,
-                limit=32 * h.MIB,
+                limit=64 * h.MIB,
             )
-            h.need(0 < len(raw) <= 32 * h.MIB)
+            h.need(0 < len(raw) <= 64 * h.MIB)
             return json.loads(raw)
 
         def ready():
@@ -293,8 +286,8 @@ def dispatcharr(h, src, work, report):
             psql(
                 dbs[0],
                 "SELECT count(DISTINCT c.id),count(DISTINCT s.id),count(DISTINCT a.id),"
-                "count(*) FILTER (WHERE s.url ~* '^https?://') FROM public.channels_channel c "
-                "JOIN public.channels_channelstream l ON l.channel_id=c.id JOIN public.channels_stream s ON s.id=l.stream_id "
+                "count(*) FILTER (WHERE s.url ~* '^https?://') FROM public.dispatcharr_channels_channel c "
+                "JOIN public.dispatcharr_channels_channelstream l ON l.channel_id=c.id JOIN public.dispatcharr_channels_stream s ON s.id=l.stream_id "
                 "JOIN public.m3u_m3uaccount a ON a.id=s.m3u_account_id",
             )
             .stdout.decode()
