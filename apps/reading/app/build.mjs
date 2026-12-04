@@ -41,7 +41,7 @@ export function build({content=join(app,'content'),out=join(app,'dist'),art=join
  });
  rmSync(out,{recursive:true,force:true});mkdirSync(join(out,'assets/fonts'),{recursive:true});
  const assets={};
- for(const name of ['site.css','site.js','theme.js']){
+ for(const name of ['site.css','site.js','theme.js','code-format.css','code-format.js']){
   const body=readFileSync(join(app,'src',name));writeFileSync(join(out,'assets',name),body);assets[name]=`/assets/${name}?v=${hash(body).slice(0,16)}`;
  }
  const fonts=readdirSync(join(app,'fonts')).filter(n=>n.endsWith('.woff2'));
