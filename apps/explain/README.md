@@ -159,10 +159,16 @@ the catalog. Roll back in the reverse order: catalog first, Pearl second.
 
 ## OpenShift
 
-Open `/openshift/` to follow a parcel service through placement, telemetry,
-ownership, autoscaling, storage, vulnerability triage and updates. Advance one
-observation at a time. Try both decisions at the end of a scene. The language
-button keeps the current step and the catalog shares the completion ticks.
+Open `/openshift/` to choose a subject or resume the last page. The capacity
+chapters follow a parcel service through placement and retirement. Open
+`/openshift/#vulnerabilities` for the security chapters, from scanner coverage
+and vendor advisories to approved platform fixes and verification. Change review
+covers the evidence used to decide whether to repeat a rollout.
+
+Each chapter has three illustrated steps followed by a separate question.
+Reading notes contain terms, a spoken explanation and references for that
+chapter. The language switch preserves the step. The reader follows the
+device's colour preference and shares completion ticks with the catalog.
 
 A personal reading link may also open an encrypted supplement. The optional
 Secret contains ciphertext only. The browser reads the key from the URL

@@ -760,48 +760,88 @@
   "chapters": [
    {
     "id": "placement",
-    "title": "Восемь свободных ядер",
-    "section": "OpenShift"
+    "title": "На какой ноде поместится pod",
+    "section": "Ресурсы и очистка"
    },
    {
     "id": "telemetry",
-    "title": "Тихая неделя",
-    "section": "OpenShift"
+    "title": "Когда работает тихий сервис",
+    "section": "Ресурсы и очистка"
    },
    {
     "id": "controller",
-    "title": "Вернувшаяся реплика",
-    "section": "OpenShift"
+    "title": "Как найти исходный манифест",
+    "section": "Ресурсы и очистка"
    },
    {
     "id": "autoscaling",
-    "title": "Половина запроса",
-    "section": "OpenShift"
+    "title": "Как HPA реагирует на CPU request",
+    "section": "Ресурсы и очистка"
    },
    {
     "id": "storage",
-    "title": "Диск без pod",
-    "section": "OpenShift"
+    "title": "Можно ли освободить диск",
+    "section": "Ресурсы и очистка"
+   },
+   {
+    "id": "retirement",
+    "title": "Как вывести сервис из работы",
+    "section": "Ресурсы и очистка"
+   },
+   {
+    "id": "governance",
+    "title": "Владельцы сервисов и учёт ресурсов",
+    "section": "Ресурсы и очистка"
+   },
+   {
+    "id": "inventory",
+    "title": "Что пропустил сканер",
+    "section": "Уязвимости"
    },
    {
     "id": "findings",
-    "title": "Сорок одинаковых предупреждений",
-    "section": "OpenShift"
+    "title": "Как проследить уязвимый образ",
+    "section": "Уязвимости"
+   },
+   {
+    "id": "applicability",
+    "title": "Затрагивает ли CVE нашу сборку",
+    "section": "Уязвимости"
+   },
+   {
+    "id": "priority",
+    "title": "Какую уязвимость исправить первой",
+    "section": "Уязвимости"
+   },
+   {
+    "id": "platform-cve",
+    "title": "Обновление уязвимого релиза OpenShift",
+    "section": "Уязвимости"
    },
    {
     "id": "config",
-    "title": "Метрики на внешнем адресе",
-    "section": "OpenShift"
+    "title": "Проверка открытого endpoint",
+    "section": "Уязвимости"
+   },
+   {
+    "id": "remediation",
+    "title": "Исправление небезопасного Route",
+    "section": "Уязвимости"
    },
    {
     "id": "patch",
-    "title": "Два разных обновления",
-    "section": "OpenShift"
+    "title": "Что исправляет обновление ноды",
+    "section": "Уязвимости"
+   },
+   {
+    "id": "verification",
+    "title": "Как подтвердить устранение риска",
+    "section": "Уязвимости"
    },
    {
     "id": "decision",
-    "title": "Один сервис, один пилот",
-    "section": "OpenShift"
+    "title": "Как измерить результат",
+    "section": "Разбор изменений"
    }
   ]
  },

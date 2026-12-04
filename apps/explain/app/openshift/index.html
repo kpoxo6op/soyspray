@@ -1,14 +1,8 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="dark">
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="data:,"><title>OpenShift · Explain</title><link rel="stylesheet" href="app.css"><script defer src="app.js"></script></head>
-<body><header><a id="home" href="/ru/">← Explain</a><strong>OpenShift</strong><button id="lang" type="button">EN</button></header>
-<main><div class="chapter-nav"><label for="chapters" id="sceneLabel">Сцена</label><select id="chapters"></select></div>
-<h1 id="title"></h1><p id="question"></p>
-<figure><div id="visual"></div><figcaption aria-live="polite"><span id="stepLabel"></span><strong id="value"></strong><p id="detail"></p></figcaption></figure>
-<div class="controls"><button id="back" type="button">←</button><button id="next" type="button"></button></div>
-<section id="experiment" hidden><h2 id="prompt"></h2><div id="choices"></div></section>
-<details><summary id="termsHeading"></summary><p id="terms"></p></details>
-<details id="notes"><summary id="brief"></summary><p id="spoken" lang="en"></p></details>
-<details><summary id="reference"></summary><ul><li><a href="https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.20/html-single/accessing_metrics/index">Red Hat · Monitoring</a></li><li><a href="https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities">Red Hat · Vulnerability management</a></li><li><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/updating_clusters/performing-a-cluster-update">Red Hat · Cluster updates</a></li><li><a href="https://kubernetes.io/docs/concepts/workloads/pods/disruptions/">Kubernetes · Disruption budgets</a></li></ul></details>
-</main><noscript>Enable JavaScript to explore OpenShift.</noscript></body></html>
+<body><div id="reader">
+<header class="mast"><a id="brand" href="/ru/">Explain</a><a href="#" id="indexLink">OpenShift</a><button id="lang" type="button">EN</button></header>
+<main id="page" tabindex="-1"></main>
+<dialog id="notes"><div class="sheet"><button id="close" type="button"></button><h2 id="noteTitle"></h2><div id="noteBody"></div></div></dialog>
+</div><noscript>Enable JavaScript to explore OpenShift.</noscript></body></html>
