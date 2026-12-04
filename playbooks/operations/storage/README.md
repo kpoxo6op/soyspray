@@ -134,8 +134,8 @@ replication, synchronous commits, archiving and recoverability.
 For the diagnosed December 4 duplicate, use `retire-extra-manager-timer.yml`.
 Pass the original node-2 manager Pod UID, recorded while it still held one
 timer even though node-0 owned both active targets. Inspection is read-only.
-Before setting `manager_timer_action=evict`, verify production authentication,
-both streaming database replicas, a new isolated local restore, three ready
+Before setting `manager_timer_action=evict`, verify both Authentik serving endpoints,
+the committed application write, both streaming database replicas, a new isolated local restore, three ready
 manager service endpoints, and no concurrent recovery work. Record the
 instance-manager Pod UID, engine identities and running backup coverage.
 The play uses one policy/v1 eviction with normal termination grace and exact
