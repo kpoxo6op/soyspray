@@ -7,7 +7,6 @@ import time
 from kubernetes import client, config
 from kubernetes.client.exceptions import ApiException
 
-
 GROUP = "cert-manager.io"
 VERSION = "v1"
 NAME = "upgrade-check"
@@ -16,9 +15,7 @@ NAME = "upgrade-check"
 def issued_key(core, custom, namespace, hostname, previous):
     deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
-        cert = custom.get_namespaced_custom_object(
-            GROUP, VERSION, namespace, "certificates", NAME
-        )
+        cert = custom.get_namespaced_custom_object(GROUP, VERSION, namespace, "certificates", NAME)
         status = cert.get("status", {})
         ready = any(
             item["type"] == "Ready"
@@ -30,11 +27,9 @@ def issued_key(core, custom, namespace, hostname, previous):
         if ready and revision > previous:
             secret = core.read_namespaced_secret(NAME, namespace)
             pem = base64.b64decode(secret.data["tls.crt"], validate=True)
-            subprocess.run(
-                ["openssl", "x509", "-checkhost", hostname, "-noout"],
-                input=pem, check=True, capture_output=True,
+            names = subprocess.check_output(
+                ["openssl", "x509", "-noout", "-ext", "subjectAltName"], input=pem
             )
-            names = subprocess.check_output(["openssl", "x509", "-noout", "-ext", "subjectAltName"], input=pem)
             if f"DNS:{hostname}".encode() in names:
                 key = subprocess.check_output(["openssl", "x509", "-pubkey", "-noout"], input=pem)
                 return revision, key
@@ -45,31 +40,48 @@ def issued_key(core, custom, namespace, hostname, previous):
 def verify():
     config.load_kube_config("/etc/kubernetes/admin.conf")
     core, custom = client.CoreV1Api(), client.CustomObjectsApi()
-    namespace = core.create_namespace(
-        {"metadata": {"generateName": "cm-upgrade-proof-"}}
-    ).metadata
+    namespace = core.create_namespace({"metadata": {"generateName": "cm-upgrade-proof-"}}).metadata
     try:
         custom.create_namespaced_custom_object(
-            GROUP, VERSION, namespace.name, "issuers",
-            {"apiVersion": "cert-manager.io/v1", "kind": "Issuer",
-             "metadata": {"name": NAME}, "spec": {"selfSigned": {}}},
+            GROUP,
+            VERSION,
+            namespace.name,
+            "issuers",
+            {
+                "apiVersion": "cert-manager.io/v1",
+                "kind": "Issuer",
+                "metadata": {"name": NAME},
+                "spec": {"selfSigned": {}},
+            },
         )
         first, second = "first.example.invalid", "second.example.invalid"
         custom.create_namespaced_custom_object(
-            GROUP, VERSION, namespace.name, "certificates",
-            {"apiVersion": "cert-manager.io/v1", "kind": "Certificate",
-             "metadata": {"name": NAME},
-             "spec": {"issuerRef": {"name": NAME}, "secretName": NAME, "dnsNames": [first]}},
+            GROUP,
+            VERSION,
+            namespace.name,
+            "certificates",
+            {
+                "apiVersion": "cert-manager.io/v1",
+                "kind": "Certificate",
+                "metadata": {"name": NAME},
+                "spec": {"issuerRef": {"name": NAME}, "secretName": NAME, "dnsNames": [first]},
+            },
         )
         revision, key = issued_key(core, custom, namespace.name, first, 0)
         custom.patch_namespaced_custom_object(
-            GROUP, VERSION, namespace.name, "certificates", NAME,
+            GROUP,
+            VERSION,
+            namespace.name,
+            "certificates",
+            NAME,
             {"spec": {"dnsNames": [second]}},
         )
         renewed, new_key = issued_key(core, custom, namespace.name, second, revision)
         if key != new_key:
             raise RuntimeError("The controller rotated the default certificate key during renewal")
-        print(f"Isolated certificate issued and renewed, revisions {revision} and {renewed}. Public key preserved.")
+        print(
+            f"Isolated certificate issued and renewed, revisions {revision} and {renewed}. Public key preserved."
+        )
     finally:
         core.delete_namespace(
             namespace.name,

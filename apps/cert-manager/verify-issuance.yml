@@ -8,4 +8,10 @@
       ansible.builtin.script:
         cmd: verify-issuance.py
         executable: /usr/bin/python3
+      register: issuance
+      when: not ansible_check_mode
+
+    - name: Report the result of both issuances
+      ansible.builtin.debug:
+        var: issuance.stdout_lines
       when: not ansible_check_mode
