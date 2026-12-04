@@ -1,7 +1,7 @@
 # Cert-manager controllers
 
 Argo CD owns the existing cert-manager controller, webhook, cainjector and CRDs.
-The Jetstack chart pins the controllers to `v1.20.5`, with release and namespace
+The Jetstack chart pins the controllers to `v1.21.3`, with release and namespace
 `cert-manager`. The separate [certificate configuration](../cert-manager-config)
 Application owns issuers, certificates and reflection. This chart cannot manage
 Secrets, Issuers or Certificates through its AppProject.
