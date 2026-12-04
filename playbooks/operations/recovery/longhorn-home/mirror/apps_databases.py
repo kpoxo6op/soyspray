@@ -45,7 +45,10 @@ def reference_checks():
     raise ImportError("Missing maintained Obsidian data validator")
 
 
-def inspect_couch(fetch, require):
+def inspect_couch(fetch, require, progress=None):
+    if progress is None:
+        progress = {}
+    progress["database_opened"] = False
     db = fetch("/obsidian-main")
     expected = db.get("doc_count")
     require(
@@ -53,6 +56,7 @@ def inspect_couch(fetch, require):
         and 0 < expected <= 100000
         and db.get("db_name") == "obsidian-main"
     )
+    progress.update(database_opened=True, expected_documents=expected, paginated_rows=0)
     entries = []
     cursor = None
     total_bytes = 0
@@ -73,8 +77,10 @@ def inspect_couch(fetch, require):
         require(total_bytes <= 384 * 2**20 and len(entries) + len(rows) <= expected)
         cursor = rows[-1]["id"]
         entries.extend(rows)
+        progress["paginated_rows"] = len(entries)
     check = reference_checks()
     report, incomplete = check.inspect_documents({"rows": entries})
+    progress.update({k: v for k, v in report.items() if type(v) is int})
     incomplete_ids = {doc["_id"] for doc in incomplete}
     note = next(
         row["doc"]
@@ -135,7 +141,13 @@ def obsidian(h, src, work, report):
         str(cfg) + ":/opt/couchdb/etc/local.d:rw",
     ]
     with h.isolated(
-        COUCH, uid, work, mounts, "/opt/couchdb/bin/couchdb", [], ["HOME=/w", "ERL_FLAGS=+S 2:2"]
+        COUCH,
+        uid,
+        work,
+        mounts,
+        "/opt/couchdb/bin/couchdb",
+        [],
+        ["HOME=/w", "ERL_FLAGS=+S 2:2 -name couchdb@127.0.0.1"],
     ) as name:
 
         def fetch(path):
@@ -174,7 +186,7 @@ def obsidian(h, src, work, report):
         poll(ready)
         report["ephemeral_admin_auth"] = True
         report["failed_stage"] = 4
-        report.update(inspect_couch(fetch, h.need))
+        report.update(inspect_couch(fetch, h.need, report))
 
 
 def dispatcharr(h, src, work, report):
@@ -259,26 +271,6 @@ def dispatcharr(h, src, work, report):
         )
         h.need(len(dbs) == 1 and re.fullmatch("[a-zA-Z_][a-zA-Z0-9_]{0,62}", dbs[0]))
         report["failed_stage"] = 4
-        rows = (
-            psql(
-                dbs[0],
-                "SELECT count(DISTINCT c.id),count(DISTINCT s.id),count(DISTINCT a.id),"
-                "count(*) FILTER (WHERE s.url ~* '^https?://') FROM public.channels_channel c "
-                "JOIN public.channels_channelstream l ON l.channel_id=c.id JOIN public.channels_stream s ON s.id=l.stream_id "
-                "JOIN public.m3u_m3uaccount a ON a.id=s.m3u_account_id",
-            )
-            .stdout.decode()
-            .strip()
-            .split("|")
-        )
-        h.need(len(rows) == 4 and all(s.isdigit() and int(s) > 0 for s in rows))
-        report.update(
-            zip(
-                ("linked_channels", "linked_streams", "referenced_accounts", "http_source_links"),
-                map(int, rows),
-                strict=True,
-            )
-        )
         h.run(
             h.NERD
             + [
@@ -297,6 +289,27 @@ def dispatcharr(h, src, work, report):
         report.update(
             native_pg17_sql=True, all_databases_amcheck=True, external_stream_playback_checked=False
         )
+        rows = (
+            psql(
+                dbs[0],
+                "SELECT count(DISTINCT c.id),count(DISTINCT s.id),count(DISTINCT a.id),"
+                "count(*) FILTER (WHERE s.url ~* '^https?://') FROM public.channels_channel c "
+                "JOIN public.channels_channelstream l ON l.channel_id=c.id JOIN public.channels_stream s ON s.id=l.stream_id "
+                "JOIN public.m3u_m3uaccount a ON a.id=s.m3u_account_id",
+            )
+            .stdout.decode()
+            .strip()
+            .split("|")
+        )
+        h.need(len(rows) == 4 and all(s.isdigit() for s in rows))
+        report.update(
+            zip(
+                ("linked_channels", "linked_streams", "referenced_accounts", "http_source_links"),
+                map(int, rows),
+                strict=True,
+            )
+        )
+        h.need(all(int(value) > 0 for value in rows))
     report["failed_stage"] = 5
     media_files = media_bytes = 0
     for f, size in h.regular_files(src, skip_root=("db",)):
