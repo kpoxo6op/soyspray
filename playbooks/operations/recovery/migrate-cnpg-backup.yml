@@ -16,6 +16,7 @@
         server: immich-db-a-post-ssd-20260506
         destination: s3://immich-offsite-archive-au2/immich/db/
         retention: 60d
+        archive_timeout: 5min
         schedule: immich-db-daily-a
         cron: '0 47 4 * * *'
       authentik:
@@ -27,6 +28,7 @@
         server: authentik-postgresql
         destination: s3://immich-offsite-archive-au2/authentik/postgresql/
         retention: 30d
+        archive_timeout: 270s
         schedule: authentik-postgresql-daily
         cron: '0 30 3 * * *'
   tasks:
@@ -154,6 +156,6 @@
         that:
           - after.resources[0].metadata.uid == db.uid
           - after.resources[0].status.systemID == db.system_id
-          - after.resources[0].spec.postgresql.parameters.archive_timeout == '5min'
+          - after.resources[0].spec.postgresql.parameters.archive_timeout == db.archive_timeout
           - backup.resources[0].status.phase == 'completed'
       when: not ansible_check_mode

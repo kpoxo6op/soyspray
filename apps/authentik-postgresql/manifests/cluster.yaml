@@ -34,7 +34,7 @@ spec:
       number: 1
       dataDurability: required
     parameters:
-      archive_timeout: 5min
+      archive_timeout: 270s
   backup:
     target: prefer-standby
   plugins:

@@ -362,7 +362,8 @@ class Pilot:
             len(archived) == 1
             and archived[0]["name"] == PLUGIN
             and archived[0]["parameters"]["barmanObjectName"] == self.db + "-offsite"
-            and spec["postgresql"]["parameters"]["archive_timeout"] == "5min",
+            and spec["postgresql"]["parameters"]["archive_timeout"]
+            == ("270s" if self.db == "authentik" else "5min"),
             "Source archive has changed",
         )
         store = get("objectstores.barmancloud.cnpg.io", self.ns, self.db + "-offsite")

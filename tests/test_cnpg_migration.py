@@ -80,7 +80,7 @@ def test_authentik_preserves_archive_and_replication():
         "serverName": "authentik-postgresql",
     }
     assert cluster["spec"]["backup"] == {"target": "prefer-standby"}
-    assert cluster["spec"]["postgresql"]["parameters"]["archive_timeout"] == "5min"
+    assert cluster["spec"]["postgresql"]["parameters"]["archive_timeout"] == "270s"
     assert schedule["spec"]["schedule"] == "0 30 3 * * *"
     assert schedule["spec"]["method"] == "plugin"
 
