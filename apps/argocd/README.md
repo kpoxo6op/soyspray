@@ -1,7 +1,7 @@
 # Argo CD runtime
 
 The `argocd` Application manages Argo CD itself using the exact upstream
-v2.14.5 installation manifests. Kubespray must keep `argocd_enabled: false`.
+v2.14.21 installation manifests. Kubespray must keep `argocd_enabled: false`.
 The runtime has no application PVC; its existing Secrets remain private inputs.
 
 ## Ownership
