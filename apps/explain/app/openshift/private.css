@@ -1,0 +1,92 @@
+html.personal-reading {
+  --paper: #fbfbf8;
+  --text: #1b1b19;
+  --muted: #5a5953;
+  --link: #1f6a4d;
+  --rule: #dad9d1;
+  --field: #f1f1eb;
+  --field-border: #a5a79b;
+  color-scheme: light;
+  background: var(--paper);
+}
+.personal-reading body {
+  display: block;
+  height: auto;
+  margin: 0;
+  color: var(--text);
+  background: var(--paper);
+}
+.personal-reading .personal-reader {
+  box-sizing: border-box;
+  width: min(100% - 36px, 44rem);
+  margin-inline: auto;
+  padding: 26px 0 68px;
+  overflow-wrap: anywhere;
+  font: 18px/1.65 Georgia, 'Times New Roman', serif;
+}
+.personal-reader .personal-back,
+.personal-reader nav,
+.personal-reader .personal-context,
+.personal-reader .personal-source {
+  font: 500 .83rem/1.5 system-ui, sans-serif;
+}
+.personal-reader .personal-back { color: var(--link); text-underline-offset: 3px; }
+.personal-reader .personal-index {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 0;
+  border-block: 1px solid var(--rule);
+}
+.personal-reader select, .personal-reader button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+}
+.personal-reader select { min-width: 0; max-width: 100%; flex: 1; }
+.personal-reader .personal-context { margin: 38px 0 8px; color: var(--muted); }
+.personal-reader h1 {
+  margin: 0 0 28px;
+  font: 500 clamp(2.05rem, 5.5vw, 3.4rem)/1.08 Georgia, serif;
+  letter-spacing: -.035em;
+}
+.personal-reader h2 {
+  margin: 0 0 8px;
+  font: 650 1.12rem/1.38 system-ui, sans-serif;
+  color: var(--text);
+}
+.personal-reader .personal-text { max-width: 65ch; }
+.personal-reader .personal-text section { margin: 0 0 1.45em; }
+.personal-reader .personal-text p { margin: 0; }
+.personal-reader .personal-source { color: var(--muted); margin-block: 0 4px; }
+.personal-reader .personal-turn {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.personal-reader button:disabled { opacity: .46; }
+.personal-reader :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+@media (max-width: 36rem) {
+  .personal-reader .personal-index { display: grid; gap: 4px; }
+  .personal-reader .personal-context { margin-top: 26px; }
+}
+@media (prefers-color-scheme: dark) {
+  html.personal-reading {
+    --paper: #151614;
+    --text: #dedcd4;
+    --muted: #a19f96;
+    --link: #86c5a5;
+    --rule: #363731;
+    --field: #1f201d;
+    --field-border: #6c7065;
+    color-scheme: dark;
+  }
+}
