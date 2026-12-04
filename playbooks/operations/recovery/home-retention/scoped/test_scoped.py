@@ -23,17 +23,13 @@ def test_local_roles_cannot_remove_foreign_objects_or_publish_to_cloud():
             if "s3:DeleteObject" in rule["Action"]
             for scope in rule["Resource"]
         ]
-        assert all(
-            k.startswith("arn:aws:s3:::" + bucket + "/" + prefix) for k in allowed
-        )
+        assert all(k.startswith("arn:aws:s3:::" + bucket + "/" + prefix) for k in allowed)
         assert not any(
             fnmatchcase("arn:aws:s3:::" + bucket + "/" + prefix + suffix, k)
             for suffix in ("identity", "config", "keys/key", "../out")
             for k in allowed
         )
-        assert not any(
-            "s3:PutObject" in rule["Action"] for rule in rules if lane != "node"
-        )
+        assert not any("s3:PutObject" in rule["Action"] for rule in rules if lane != "node")
 
 
 def test_barman_keeps_two_edge_anchors_and_requires_a_recent_full_historical_drill():
@@ -60,9 +56,7 @@ def test_barman_keeps_two_edge_anchors_and_requires_a_recent_full_historical_dri
     ):
         assert barman.eligible(ids, epoch, 60, state, hist | broken) is None
     assert (
-        barman.eligible(
-            ids, epoch, 60, state | {"rpo_observed_since": epoch - 59 * 86400}, hist
-        )
+        barman.eligible(ids, epoch, 60, state | {"rpo_observed_since": epoch - 59 * 86400}, hist)
         is None
     )
 
@@ -102,9 +96,7 @@ class Archive:
             "Metadata": {
                 "run": t,
                 "schema": (
-                    "soyspray-obsidian-delta-v1"
-                    if t.startswith("half-")
-                    else "obsidian-home-v1"
+                    "soyspray-obsidian-delta-v1" if t.startswith("half-") else "obsidian-home-v1"
                 ),
                 "sha256": hashlib.sha256(self.payload[t]).hexdigest(),
             },
@@ -112,9 +104,7 @@ class Archive:
 
     def get_object(self, Bucket, Key, IfMatch):
         assert self.tag(Key) == IfMatch
-        return self.head_object(Bucket, Key) | {
-            "Body": io.BytesIO(self.payload[IfMatch])
-        }
+        return self.head_object(Bucket, Key) | {"Body": io.BytesIO(self.payload[IfMatch])}
 
     def delete_object(self, Bucket, Key, IfMatch):
         assert self.tag(Key) == IfMatch
@@ -140,8 +130,6 @@ def test_object_retirement_retains_dependencies_and_reconciles_partial_execution
     couch_objects.run(archive, request)
     assert archive.deleted == [first, old]
     archive.payload["half-202510030000"] = b"concurrent independent capture"
-    audit = couch_objects.run(
-        archive, request | {"partial": request["drop"], "apply": False}
-    )
+    audit = couch_objects.run(archive, request | {"partial": request["drop"], "apply": False})
     assert set(audit["missing"]) == {old, first} and audit["known_parents"] == 1
     assert later in archive.payload and base in archive.payload

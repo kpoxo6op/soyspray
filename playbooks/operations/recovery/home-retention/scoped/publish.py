@@ -29,9 +29,7 @@ def load(path, name):
 
 
 def publish(lane, now):
-    cfg = json.loads(
-        ch.private(Path("/etc/soyspray-secondary-steady") / (lane + ".json"))
-    )
+    cfg = json.loads(ch.private(Path("/etc/soyspray-secondary-steady") / (lane + ".json")))
     rev = cfg["revision"]
     ch.need(
         re.fullmatch(r"[a-f0-9]{40}", rev)
@@ -52,9 +50,7 @@ def publish(lane, now):
     directory = BASE / "records" / lane
     auditmark = directory / "local-retention-ack.json"
     with ExitStack() as cleanup:
-        for path in ([POINTS / "lock"] if lane == "obsidian" else []) + [
-            directory / "lock"
-        ]:
+        for path in ([POINTS / "lock"] if lane == "obsidian" else []) + [directory / "lock"]:
             lock = cleanup.enter_context(path.open("a"))
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         previous = ch.record(lane, "offer")
@@ -113,9 +109,7 @@ def publish(lane, now):
         delta_ends = []
         delta_drop = []
         if lane == "obsidian":
-            obs = load(
-                Path("/opt/soyspray-obsidian-points/points.py"), "obsidian_points"
-            )
+            obs = load(Path("/opt/soyspray-obsidian-points/points.py"), "obsidian_points")
             _, p = obs.components()
             reader = p.store(p.credentials("reader"))
             halves = {}
@@ -124,9 +118,7 @@ def publish(lane, now):
                 r = json.loads(raw)
                 key = "half-" + f.stem[6:]
                 ch.need(
-                    f == ch.path_for(lane, key)
-                    and r["binary_bytes"] > 0
-                    and r["documents"] > 0,
+                    f == ch.path_for(lane, key) and r["binary_bytes"] > 0 and r["documents"] > 0,
                     "Unverified delta",
                 )
                 if "base_run" in r:
@@ -196,11 +188,7 @@ if __name__ == "__main__":
         print(json.dumps(publish(a.lane, int(time.time()))))
     except Exception as exc:
         print(
-            (
-                str(exc)
-                if type(exc) in (ValueError, policy.Refused)
-                else type(exc).__name__
-            ),
+            (str(exc) if type(exc) in (ValueError, policy.Refused) else type(exc).__name__),
             file=sys.stderr,
         )
         sys.exit(1)

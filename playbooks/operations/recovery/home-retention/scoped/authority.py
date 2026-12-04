@@ -101,10 +101,7 @@ def run(*args):
 def clean(path):
     s = path.lstat()
     need(
-        stat.S_ISREG(s.st_mode)
-        and s.st_uid == 0
-        and s.st_nlink == 1
-        and not s.st_mode & 0o077,
+        stat.S_ISREG(s.st_mode) and s.st_uid == 0 and s.st_nlink == 1 and not s.st_mode & 0o077,
         "Untrusted local private config",
     )
     return path.read_bytes()
@@ -126,11 +123,7 @@ class Lane:
         self.port = pr["port"]
         self.base = "soyspray-native-" + lane
         self.unit = self.base + "-s3.service"
-        self.drop = (
-            Path("/etc/systemd/system")
-            / (self.unit + ".d")
-            / "71-seagate-maintenance.conf"
-        )
+        self.drop = Path("/etc/systemd/system") / (self.unit + ".d") / "71-seagate-maintenance.conf"
         self.file = self.folder / "s3-maintenance-v1.json"
 
     def expected(self):
@@ -155,9 +148,7 @@ class Lane:
             original["policies"].append(
                 {
                     "name": name,
-                    "content": json.dumps(
-                        self.native.bucket_policy(self.lane, r == "reader")
-                    ),
+                    "content": json.dumps(self.native.bucket_policy(self.lane, r == "reader")),
                 }
             )
         need(original == base, "Original registered identities or permissions differ")
@@ -174,9 +165,7 @@ class Lane:
                 "policyNames": [name],
             }
         )
-        base["policies"].append(
-            {"name": name, "content": json.dumps(make_policy(self.lane))}
-        )
+        base["policies"].append({"name": name, "content": json.dumps(make_policy(self.lane))})
         return json.dumps(base).encode()
 
     def override(self):
@@ -257,9 +246,7 @@ class Lane:
             _, headers = self.ask("HEAD", key, self.creds, {200})
             etags = re.findall(rb'^etag:\s*("[a-f0-9]+")\s*$', headers, re.I | re.M)
             need(len(etags) == 1, "Missing fixture ETag")
-            self.ask(
-                "DELETE", key, self.creds, {412}, headers=['If-Match: "wrong-fixture"']
-            )
+            self.ask("DELETE", key, self.creds, {412}, headers=['If-Match: "wrong-fixture"'])
             _, raw = self.ask("GET", key, self.creds, {200})
             need(raw == body.encode(), "Fixture changed")
             self.ask(
@@ -312,18 +299,13 @@ class Lane:
         if self.lane in ("authentik", "immich-cnpg"):
             db = "authentik" if self.lane == "authentik" else "immich"
             data = json.loads(
-                (
-                    Path("/var/lib/soyspray-cnpg-home") / (db + "-continuous.json")
-                ).read_text()
+                (Path("/var/lib/soyspray-cnpg-home") / (db + "-continuous.json")).read_text()
             )
             need(
-                data["phase"] == "running"
-                and 0 <= time.time() - data["last_ready"] < 150,
+                data["phase"] == "running" and 0 <= time.time() - data["last_ready"] < 150,
                 "Standby proof is stale",
             )
-        minute = (
-            datetime.now(timezone.utc).hour * 60 + datetime.now(timezone.utc).minute
-        )
+        minute = datetime.now(timezone.utc).hour * 60 + datetime.now(timezone.utc).minute
         if self.lane in ("obsidian", "node"):
             due = (
                 (
@@ -349,8 +331,7 @@ class Lane:
             run("systemctl", "daemon-reload")
             self.reopen()
             need(
-                old
-                != run("systemctl", "show", "-p", "InvocationID", "--value", self.unit),
+                old != run("systemctl", "show", "-p", "InvocationID", "--value", self.unit),
                 "New invocation not observed",
             )
             self.live()
@@ -379,14 +360,12 @@ class Lane:
         shared.check_image_file(image)
         shared.device_matches(image)
         need(
-            shared.DATA.is_mount()
-            and shared.DATA.stat().st_dev == shared.DM.stat().st_rdev,
+            shared.DATA.is_mount() and shared.DATA.stat().st_dev == shared.DM.stat().st_rdev,
             "Wrong mounted receiver",
         )
         outer, inner = os.statvfs("."), os.statvfs(shared.DATA)
         need(
-            outer.f_bavail * outer.f_frsize
-            >= outer.f_blocks * outer.f_frsize // 5 + 64 * 1024**3
+            outer.f_bavail * outer.f_frsize >= outer.f_blocks * outer.f_frsize // 5 + 64 * 1024**3
             and inner.f_bavail * inner.f_frsize >= working
             and inner.f_favail >= max(4096, inner.f_files // 10),
             "Insufficient receiver reserve",
@@ -394,9 +373,7 @@ class Lane:
 
     def live(self):
         pid = int(run("systemctl", "show", "-p", "MainPID", "--value", self.unit))
-        projected = (
-            Path("/proc") / str(pid) / "root/run/credentials" / self.unit / "s3.json"
-        )
+        projected = Path("/proc") / str(pid) / "root/run/credentials" / self.unit / "s3.json"
         need(
             pid > 1
             and hashlib.sha256(projected.read_bytes()).digest()

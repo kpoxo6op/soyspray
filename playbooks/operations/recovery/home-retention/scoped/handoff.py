@@ -37,9 +37,7 @@ def k(*args, input=None):
 
 
 def record(lane, kind, new=None):
-    need(
-        lane in ("node", "obsidian") and kind in ("offer", "receipt"), "Unknown handoff"
-    )
+    need(lane in ("node", "obsidian") and kind in ("offer", "receipt"), "Unknown handoff")
     name = "seagate-retention-" + lane + "-" + kind
     old = k("get", "configmap", name, "--ignore-not-found", "-o", "json")
     label = {PURPOSE: lane}

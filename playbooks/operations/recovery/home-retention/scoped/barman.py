@@ -24,9 +24,7 @@ ROOT = Path("/var/lib/soyspray-cnpg-home")
 
 def parse_time(t):
     value = datetime.fromisoformat(t.replace("Z", "+00:00"))
-    return int(
-        (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp()
-    )
+    return int((value if value.tzinfo else value.replace(tzinfo=timezone.utc)).timestamp())
 
 
 def eligible(ids, now, days, evidence, history):
@@ -44,9 +42,7 @@ def eligible(ids, now, days, evidence, history):
     before = [
         i
         for i in ids
-        if datetime.strptime(i, "%Y%m%dT%H%M%S")
-        .replace(tzinfo=timezone.utc)
-        .timestamp()
+        if datetime.strptime(i, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc).timestamp()
         < now - (days + 9) * 86400
     ]
     # Retain the edge anchor and its predecessor, plus nine days for the following weekly drill.
@@ -73,16 +69,12 @@ class Catalog:
             self.lane.prefix == "archive/" + self.server + "/",
             "Source server identity differs",
         )
-        self.tmp = tempfile.TemporaryDirectory(
-            dir="/dev/shm", prefix="soyspray-barman-maint-"
-        )
+        self.tmp = tempfile.TemporaryDirectory(dir="/dev/shm", prefix="soyspray-barman-maint-")
         p = Path(self.tmp.name)
         role = (
             self.lane.creds
             if self.lane.drop.exists()
-            else self.lane.native.identity(
-                self.lane.shared, self.lane.shared.seed(), "reader"
-            )
+            else self.lane.native.identity(self.lane.shared, self.lane.shared.seed(), "reader")
         )
         (p / "credentials").write_text(
             "[default]\naws_access_key_id="
@@ -199,9 +191,7 @@ class Catalog:
             return {
                 "source": self.db,
                 "bases": len(ids),
-                "validated_wal_ranges": len(
-                    set(ids) & set(state["covered_bases_with_history"])
-                ),
+                "validated_wal_ranges": len(set(ids) & set(state["covered_bases_with_history"])),
                 "status": "source-unavailable",
             }
         auth.need(
@@ -296,9 +286,7 @@ class Catalog:
                         },
                     )
                 self.cli("barman-cloud-backup-delete", target)
-                auth.need(
-                    self.catalog() == retained, "Unexpected retained Barman inventory"
-                )
+                auth.need(self.catalog() == retained, "Unexpected retained Barman inventory")
                 self.verify_edges(edges, latest)
                 ch.remove(journal, ch.digest(ch.private(journal)))
         return {
@@ -314,15 +302,11 @@ class Catalog:
 
         probe = Steady(self.db)
         primary = get("clusters.postgresql.cnpg.io", probe.ns, probe.src)
-        auth.need(
-            primary["metadata"]["uid"] == probe.uid, "Production identity changed"
-        )
+        auth.need(primary["metadata"]["uid"] == probe.uid, "Production identity changed")
         probe.primary = primary["status"]["currentPrimary"]
         for bid in edges:
             expected = state["covered_bases_with_history"][bid]
-            auth.need(
-                list(probe.base_coverage(bid)) == expected, "Retained base WAL differs"
-            )
+            auth.need(list(probe.base_coverage(bid)) == expected, "Retained base WAL differs")
 
 
 if __name__ == "__main__":
@@ -351,9 +335,7 @@ if __name__ == "__main__":
 
             import watch
 
-            spec = spec_from_file_location(
-                "lease_api", "/opt/soyspray-durable-home-proof/pilot.py"
-            )
+            spec = spec_from_file_location("lease_api", "/opt/soyspray-durable-home-proof/pilot.py")
             api = module_from_spec(spec)
             spec.loader.exec_module(api)
             watch.lease(api.Api(), a.lane, "retention", datetime.now(timezone.utc))

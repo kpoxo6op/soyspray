@@ -54,10 +54,7 @@ def run(client, p):
                 and md["sha256"] == rows[tag]["delta_sha"]
             )
         else:
-            check(
-                md["schema"] == "obsidian-home-v1"
-                and re.fullmatch("[a-f0-9]{64}", md["sha256"])
-            )
+            check(md["schema"] == "obsidian-home-v1" and re.fullmatch("[a-f0-9]{64}", md["sha256"]))
     if p["apply"]:
         for tag in sorted(drop, key=lambda s: s.startswith("daily-")):
             if tag not in live:

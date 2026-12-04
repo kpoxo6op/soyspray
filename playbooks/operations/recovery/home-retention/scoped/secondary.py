@@ -63,8 +63,7 @@ def node(local, offer, partial, write):
             and r["tags"] == ["node-local"]
             and len(paths) == 3
             and len({x.parent for x in paths}) == 1
-            and {x.name for x in paths}
-            == {"jellyfin", "books", "content-manifest.json"}
+            and {x.name for x in paths} == {"jellyfin", "books", "content-manifest.json"}
             and re.fullmatch("[0-9a-f]{64}", r["id"])
             and r["id"] not in ids,
             "Unrecognized Restic snapshot",
@@ -194,18 +193,12 @@ def run(which, action, now):
             ch.record(which, "receipt", {"id": offer["id"], "removed": [], "at": now})
         return {"status": "awaiting-fresh-source", "source": which}
     rows = offer["rows"]
-    daily = {
-        k: v for k, v in rows.items() if re.fullmatch("daily-" + which + r"-\d{8}", k)
-    }
+    daily = {k: v for k, v in rows.items() if re.fullmatch("daily-" + which + r"-\d{8}", k)}
     halves = {
-        k: v
-        for k, v in rows.items()
-        if which == "obsidian" and re.fullmatch(r"half-\d{12}", k)
+        k: v for k, v in rows.items() if which == "obsidian" and re.fullmatch(r"half-\d{12}", k)
     }
     ch.need(
-        len(daily) + len(halves) == len(rows)
-        and len(daily) <= 80
-        and len(halves) <= 1536,
+        len(daily) + len(halves) == len(rows) and len(daily) <= 80 and len(halves) <= 1536,
         "Unexpected source registry",
     )
     d, _ = policy.select(ch.receipt_times(daily), offer["at"])
@@ -213,20 +206,14 @@ def run(which, action, now):
     hk = {x.key for x in h}
     parents = {v["base"] for k, v in halves.items() if k not in hk}
     expected = hk | {x.key for x in d if x.key not in parents}
-    ch.need(
-        set(offer["drop"]) == expected, "Source and receiver retention decisions differ"
-    )
+    ch.need(set(offer["drop"]) == expected, "Source and receiver retention decisions differ")
     partial = offer["drop"] if old else []
     if action == "apply" and expected and not old:
         ch.atomic(pending, {"id": offer["id"]})
-    with tempfile.TemporaryDirectory(
-        dir="/dev/shm", prefix="soyspray-scoped-maintenance-"
-    ) as tmp:
+    with tempfile.TemporaryDirectory(dir="/dev/shm", prefix="soyspray-scoped-maintenance-") as tmp:
         path = Path(tmp)
         if which == "node":
-            info = node(
-                NodeRestic(path, lane), offer, partial, action == "apply" and not old
-            )
+            info = node(NodeRestic(path, lane), offer, partial, action == "apply" and not old)
         else:
             info = couch(path, lane, offer, partial, action == "apply" and not old)
             if action == "apply" and expected and not old:
@@ -256,9 +243,7 @@ def run(which, action, now):
         spec.loader.exec_module(mod)
         import watch
 
-        watch.lease(
-            mod.Api(), which + "-archive", "retention", datetime.now(timezone.utc)
-        )
+        watch.lease(mod.Api(), which + "-archive", "retention", datetime.now(timezone.utc))
     return {"source": which, **info}
 
 
