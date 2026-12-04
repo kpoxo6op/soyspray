@@ -27,3 +27,17 @@ Restic and restores every surviving synthetic Vaultwarden generation:
 
 Pause an individual maintenance timer to preserve its complete history. Its source
 writer still honors capacity limits. This service has no AWS backend.
+
+## Native Longhorn backups
+
+Use the same inventory and become with `longhorn.yml -e lh_retention=enroll`.
+Boys runs on node-1, Mosquitto and Jellyfin configuration on node-0. The three
+workers share the source lock and each accepts only its bound shadow or clone,
+independent source job, completed local backup URL, original UID and source
+receipt. Daily backups have their own filesystem and application proof; Boys
+also restores the surviving oldest and newest before and after expiry. Longhorn
+owns shared incremental blocks. Workers submit individual Backup deletions with
+UID and resourceVersion preconditions to the dedicated `seagate-home` target.
+The two Boys seeds and Jellyfin seed remain pinned. Source limits, leases and
+three daily retries bound failures. Use `longhorn_rotation.py plan boys` on the
+registered source host to inspect the native catalog.

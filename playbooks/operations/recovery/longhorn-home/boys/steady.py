@@ -147,16 +147,12 @@ class Stream(Boys):
             )
             return existing
         if not existing:
-            window = self.object(
+            self.object(
                 "ConfigMap",
                 "qualification-window",
                 self.ns,
                 immutable=True,
                 data={"source": SOURCE, "windowDays": "32"},
-            )
-            require(
-                age(window["metadata"]["creationTimestamp"]) <= 32 * 86400,
-                "32-day qualification period ended; all backups preserved",
             )
             print(json.dumps(check_capacity(self.api)))
         active = self.object("ConfigMap", RECORD, self.ns, immutable=True, data=rec)

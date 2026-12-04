@@ -336,11 +336,6 @@ def enrollment(api, base):
     schedule.room((C["namespace"], CLAIM, C["source"][4:], 3), source)
     schedule.verify_members(JOB, {C["source"]})
     reserve(api, len(history(api)))
-    previous = api.get("ConfigMap", WINDOW, base.ns)
-    require(
-        not previous or age(previous["metadata"]["creationTimestamp"]) < 32 * 86400,
-        "Qualification enrollment window has elapsed",
-    )
     job = schedule.job_config(JOB, True)
     base.ticket(
         WINDOW,
@@ -380,9 +375,10 @@ def cycle(api, base):
     active = api.get("ConfigMap", "mosquitto-active-point", base.ns)
     if not active:
         opened = api.get("ConfigMap", WINDOW, base.ns)["metadata"]["creationTimestamp"]
-        if age(opened) > 32 * 86400 or len(history(api)) >= MAX_POINTS:
-            schedule.member(source, JOB, False)
-            return {"status": "qualification-window-closed"}
+        require(
+            len(history(api)) < MAX_POINTS,
+            "32 daily points retained; await guarded local retention",
+        )
         if not schedule.points(C["source"], JOB):
             require(age(opened) < 86400, "Independent producer has not published a daily point")
             return {"status": "awaiting-first-native-point"}
@@ -398,10 +394,6 @@ def cycle(api, base):
         require(matches(rec, op.ticket("source-point")), "Completed daily point UID differs")
         return {"status": "already-verified", "backup": op.point}
     if not b:
-        cap = api.get("ConfigMap", WINDOW, base.ns)
-        require(
-            age(cap["metadata"]["creationTimestamp"]) <= 32 * 86400, "32-day qualification ended"
-        )
         reserve(api, len(history(api)))
     if not active:
         rec["broker-image"] = image(api)

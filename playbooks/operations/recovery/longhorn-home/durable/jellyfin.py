@@ -193,13 +193,10 @@ def run_point(api, base, mode):
             window and window["job-uid"] == schedule.job_config(JOB)["metadata"]["uid"],
             "Producer enrollment missing",
         )
-        if not active and (
-            len(registered(api)) >= LIMIT
-            or d.age(api.get("ConfigMap", WINDOW, base.ns)["metadata"]["creationTimestamp"])
-            > LIMIT * 86400
-        ):
-            schedule.member(api.get("Volume", C["source"], d.LH), JOB, False)
-            raise d.PilotError("Qualification reached its protected history bound")
+        d.require(
+            active or len(registered(api)) < LIMIT,
+            "Protected history bound; await guarded local retention",
+        )
         if not active and not schedule.points(C["source"], JOB):
             return {"status": "awaiting-first-independent-point"}
     rec = active or d.inspect(api, CLAIM, JOB if independent else d.DAILY)

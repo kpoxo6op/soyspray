@@ -166,7 +166,15 @@ def check(role, now):
     lease(api, role, "observed", now)
     if enrolled and scheduled and native_timer(name, interval, now):
         lease(api, role, "scheduler", now)
-    if runway(start, count, role, now):
+    worker = api.request("GET", BASE + "/soyspray-home-" + role + "-retention-ready")
+    maintained = bool(
+        worker
+        and worker["metadata"].get("labels", {}).get(LABEL) == role
+        and 0 <= (now - stamp(worker["spec"]["renewTime"])).total_seconds() < 26 * 3600
+        and count < (1536 if role == "boys" else 32)
+    )
+    room = maintained or runway(start, count, role, now)
+    if room:
         lease(api, role, "runway", now)
     if role == "mqtt" and now >= first_due(start):
         lease(api, role, "due", now)
@@ -176,7 +184,7 @@ def check(role, now):
                 "stream": role,
                 "independent_source": max(sources).isoformat() if sources else None,
                 "count": count,
-                "runway_week": runway(start, count, role, now),
+                "runway_week": room,
             }
         )
     )
