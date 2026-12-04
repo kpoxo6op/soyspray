@@ -4,6 +4,8 @@ metadata:
   name: ai
   namespace: ai
 spec:
+  privateKey:
+    rotationPolicy: Never
   secretName: prod-cert-tls
   issuerRef:
     name: letsencrypt-prod

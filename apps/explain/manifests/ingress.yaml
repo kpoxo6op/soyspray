@@ -10,6 +10,7 @@ metadata:
     app.kubernetes.io/part-of: explain
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/private-key-rotation-policy: Never
     external-dns.alpha.kubernetes.io/ingress-hostname-source: annotation-only
     external-dns.kubernetes.io/ingress-hostname-source: annotation-only
     nginx.ingress.kubernetes.io/ssl-redirect: "true"

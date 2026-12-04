@@ -6,6 +6,8 @@ metadata:
     app.kubernetes.io/name: memes
     app.kubernetes.io/part-of: memes
 spec:
+  privateKey:
+    rotationPolicy: Never
   secretName: prod-cert-tls
   issuerRef:
     name: letsencrypt-prod
