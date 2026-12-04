@@ -520,3 +520,31 @@ ansible-playbook -i inventory/soycluster/hosts.yml --become --become-user=root -
   playbooks/operations/recovery/rebuild-cnpg-replica.yml \
   -e cnpg_namespace=authentik -e cnpg_cluster=authentik-postgresql -e cnpg_instance=authentik-postgresql-2
 ```
+
+### Compare S3 charges across a writer cutover
+
+Before changing a production target, export the existing Sydney S3 **daily** Usage
+Report through the preceding UTC day, covering both the recovery and Immich
+archive buckets. Keep private exports under the operator's control. Record the
+writer and UTC switch time, local shadow overlap and any restore or migration
+traffic. If the change date moves, repeat the baseline for the new date.
+
+Run the following from the repository root, supplying the planned UTC date
+and private daily export path. The tool uses seven whole days before the switch,
+excludes the switch day and uses the next seven whole days for the comparison.
+Multiple non-overlapping monthly daily exports can cover a month boundary.
+
+```sh
+python3 playbooks/operations/recovery/s3_usage_week.py --cutover-utc-day "$utc_date" --period before "$daily_export"
+python3 playbooks/operations/recovery/s3_usage_week.py --cutover-utc-day "$utc_date" --period after "$daily_export"
+```
+
+Compare matching bucket, usage type and operation. Request classes count calls.
+Transfer types count bytes. TimedStorage values are byte-hours; dividing by 168
+and 2^30 gives average GiB for the week. Preserve storage overhead and all
+classes, including Glacier and Deep Archive. Observe the actual S3 invoice
+lines in USD for requests, transfer, retained objects and other charges, then
+record GST, credits, invoiced currency and any whole-account charges separately.
+Buckets shared by writers do not identify a client. Reconcile the usage delta
+with the invoice before reporting savings. The November export is a historical
+control and its latest full day is November 30.
