@@ -68,8 +68,12 @@ evacuation or restore workflow.
 For single-node maintenance, retain three monitoring replicas with
 `monitoring-replicas.yml -e monitoring_replicas=3`. First run
 `reserve-replica-capacity.yml` with `--check`, then apply it from a pushed
-revision. It changes only the known SSD reservations from 30% to 15%, with
-identity and free-space guards; it leaves the stale node-0 disk entry untouched.
+revision. The reserved capacity is 73,665,976,320 bytes on node-0 and node-1.
+Node-2 reserves 69,371,009,024 bytes. The additional 4 GiB of schedulable
+capacity accommodates three 1 GiB Authentik replica expansions and leaves
+more than 1 GiB of scheduler headroom on each disk at the time of the change.
+The play verifies the node-2 disk UUID and capacity before applying this change.
+The stale node-0 disk entry stays untouched.
 Wait for all attached volumes to be healthy and verify three running RW replicas
 on distinct nodes before disconnecting hardware. The reservation does not change
 100% provisioning or the 25% actual-free-space floor.
@@ -114,3 +118,13 @@ original claim identity and the consuming application's readiness afterwards.
 The selected volume must be attached and healthy. Restore the previous fragment
 through Ansible and reconfigure multipath to roll back, acknowledging that this
 can bring the mount conflict back. Do not flush maps globally.
+
+If CNPG 1.27 remains in `Not enough disk space` after Argo syncs the 6 GiB
+cluster spec, its emergency reconciliation can return before updating PVCs.
+`expand-authentik-claims.yml` finishes that approved resize on the bound
+volume identities. Pass the previously verified Cluster UID as
+`authentik_cluster_uid` and the name-to-UID mapping as `authentik_claim_uids`.
+Confirm Longhorn has capacity on each replica disk, run the play with
+`--check`, then apply from a pushed revision. Size increases are permanent.
+Check each filesystem from kubelet or inside its original pod, followed by
+replication, synchronous commits, archiving and recoverability.
