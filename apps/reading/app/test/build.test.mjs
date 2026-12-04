@@ -75,8 +75,11 @@ export function budgets(){
  const add=(name,b,max,gzmax)=>{rows.push({item:name,bytes:b.length,gzip:gzipSync(b,{level:9}).length,budget:max,gzipBudget:gzmax||''});};
  add('Handbook 1 HTML',bytes('epictetus/handbook/1/index.html'),30*1024);
  add('site.css',bytes('assets/site.css'),15.5*1024,4.3*1024);
- add('site.js + theme.js',Buffer.concat([bytes('assets/site.js'),bytes('assets/theme.js')]),10*1024,4.25*1024);
+ add('site.js + theme.js',Buffer.concat([bytes('assets/site.js'),bytes('assets/theme.js')]),10*1024,4.4*1024);
  rows.at(-1).gzip=gzipSync(bytes('assets/site.js'),{level:9}).length+gzipSync(bytes('assets/theme.js'),{level:9}).length;
+ // The formatter and its stylesheet are fetched only after the reader selects Code.
+ add('Optional code formatter',bytes('assets/code-format.js'),6*1024,2.5*1024);
+ add('Optional code stylesheet',bytes('assets/code-format.css'),3*1024,1024);
  add('theme.js',bytes('assets/theme.js'),512);
  const fonts=files(join(out,'assets/fonts')).filter(p=>p.endsWith('.woff2'));assert.equal(fonts.length,5);
  const fontBytes=Buffer.concat(fonts.map(p=>readFileSync(p)));

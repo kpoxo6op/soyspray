@@ -2,7 +2,7 @@
 export const strings = {
  en: {
   lang:'en', prefix:'', other:'ru', otherLabel:'RU', otherName:'Читать по-русски',
-  display:'Display', displaySettings:'Display settings', text:'Text', smaller:'Smaller text', larger:'Larger text',
+  code:'Code', codeFormat:'Code-style reading', display:'Display', displaySettings:'Display settings', text:'Text', smaller:'Smaller text', larger:'Larger text',
   theme:'Theme', themes:['Auto','Light','Paper','Dark'], layout:'Layout', inTurn:'In turn', sideBySide:'Side by side',
   passage:'Passage or word', close:'Close', keep:'Keep', kept:'Kept',
   reading:'Reading', translatedBy:t=>`Translated by ${t}`, first:b=>b.translator, second:'In plain English',
@@ -24,7 +24,7 @@ export const strings = {
  },
  ru: {
   lang:'ru', prefix:'/ru', other:'en', otherLabel:'EN', otherName:'Read in English',
-  display:'Вид', displaySettings:'Настройки вида', text:'Текст', smaller:'Мельче', larger:'Крупнее',
+  code:'Код', codeFormat:'Читать как код', display:'Вид', displaySettings:'Настройки вида', text:'Текст', smaller:'Мельче', larger:'Крупнее',
   theme:'Тема', themes:['Авто','День','Бумага','Ночь'], layout:'Колонки', inTurn:'Подряд', sideBySide:'Рядом',
   passage:'Отрывок или слово', close:'Закрыть', keep:'Отметить', kept:'Отмечено',
   reading:'Чтение', translatedBy:()=>'По английскому переводу Робина Харда', first:()=>'По-русски', second:'Робин Хард, по-английски',

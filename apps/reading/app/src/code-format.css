@@ -1,0 +1,48 @@
+.code-prose {
+  display: block;
+  --negation: #9a2454;
+  --connector: #65419a;
+  --number: #855417;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: .9em;
+  font-style: normal;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme=dark] .code-prose {
+  --negation: #ffa6c5;
+  --connector: #cbb4fc;
+  --number: #e6bd85;
+}
+@media (prefers-color-scheme: dark) {
+  [data-theme=auto] .code-prose {
+    --negation: #ffa6c5;
+    --connector: #cbb4fc;
+    --number: #e6bd85;
+  }
+}
+.code-line {
+  display: block;
+  position: relative;
+  margin-inline-start: 2.7ch;
+  padding-inline-start: .85ch;
+  border-inline-start: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+  hyphens: none;
+}
+.code-line::before {
+  content: attr(data-line) / "";
+  position: absolute;
+  inset-inline-end: calc(100% + .65ch);
+  top: 0;
+  color: var(--ink2);
+  font-size: .8em;
+  line-height: 2.06;
+  user-select: none;
+}
+.code-line.clause { padding-inline-start: 2.45ch; }
+.syntax-negation { color: var(--negation); font-weight: bold; }
+.syntax-connector { color: var(--connector); }
+.syntax-number { color: var(--number); }
+html .code-prose .mn[role=note] { display: none; }
