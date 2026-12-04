@@ -23,7 +23,8 @@ The Helm startup check is disabled because admission is verified directly.
 Values preserve the existing DNS-01 arguments, pod DNS settings and leader
 namespace. Version 1.20 requires the chart's ACME solver image name. The
 chart selects its version-matched solver image. The controller keeps its
-existing challenge concurrency default. The controller retains private-key reuse at renewal. Version 1.19.6
+existing challenge concurrency default. The controller defaults to a new key at renewal. Existing certificates
+use explicit `Never` policies for key reuse. Version 1.19.6
 uses the ACME metrics label `action` and restricts direct writes to ACME
 Order and Challenge resources in the aggregated edit role. The default history
 limit is one CertificateRequest per Certificate. Check the etcd snapshot before rollout and validate admission, CA
@@ -52,6 +53,6 @@ ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b apps/cert-manage
 ```
 
 It creates a uniquely named namespace, a self-signed issuer and a certificate
-that uses the controller's default key policy. Changing the test DNS name
+with an explicit `Never` private-key rotation policy. Changing the test DNS name
 triggers reissuance. The check verifies the new name, increasing revision and
 matching public key, then removes the namespace using its UID.
