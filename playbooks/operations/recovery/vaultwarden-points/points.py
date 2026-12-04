@@ -187,12 +187,6 @@ def main(action):
             return
         if action == "capture" and tree.read("points/" + slot + ".json", 65536) is None:
             archive.need(
-                not slots
-                or now - datetime.strptime(slots[0], "%Y%m%d%H%M").replace(tzinfo=UTC).timestamp()
-                < 32 * 86400,
-                "Qualification horizon reached",
-            )
-            archive.need(
                 len(slots) < 1536 and archive.used(tree.fd) + 18 * MIB < 1024 * MIB,
                 "Logical archive allocation reached",
             )

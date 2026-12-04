@@ -30,7 +30,7 @@ ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b \
 The daily native timer runs at 05:05 UTC and retries at 05:20 and 05:35. The
 source Lease advances only after a verified restore and has a 26-hour alert.
 On node-0 use `sudo python3 -EsB /opt/soyspray-redis-points/points.py status` for
-coverage. Admission allows 32 dates over 32 days, at most 16 MiB compressed per
+coverage. Admission allows 32 concurrent dates, at most 16 MiB compressed per
 date, preserving the existing lane reservations and the Vaultwarden allowance.
 Retention exhaustion leaves existing points intact and the age alert fires.
 Disable this one timer to stop new captures. Existing AWS historical points

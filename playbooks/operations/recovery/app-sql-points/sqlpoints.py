@@ -227,17 +227,7 @@ def run(tag, action):
         if prior:
             core.watch.lease(api, key, "source", core.moment(json.loads(prior)["capture"]))
             return {"source": tag, "existing_verified": True}
-        fileset.need(
-            len(slots) < 32
-            and (
-                not slots
-                or (
-                    core.moment(now).date() - core.datetime.strptime(slots[0], "%Y%m%d").date()
-                ).days
-                < 32
-            ),
-            "Qualification limit reached",
-        )
+        fileset.need(len(slots) < 32, "Local retention backlog reached its high-water bound")
         core.receiver.capacity(
             tree.fd,
             1536 * MIB + 48 * MIB,

@@ -1,0 +1,13 @@
+[Unit]
+Description=Retain verified local Seagate history for %i
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+LimitCORE=0
+Nice=15
+MemoryMax=2200M
+MemorySwapMax=0
+TimeoutStartSec=35min
+ExecStart=/usr/bin/python3 -EsB {{ rotation_dir }}/rotate.py apply %i

@@ -1,0 +1,80 @@
+---
+- name: Register receiver-local policy retention for newly owned Seagate data
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    rotation_dir: /opt/soyspray-home-retention
+    rotation_action: stage
+    rotation_sources: [booklore-config, booklore-data, lazylibrarian-books, lazylibrarian-config, qbittorrent-config, zigbee2mqtt-data, sql-booklore, sql-dispatch, redis, vaultwarden, home-assistant]
+  tasks:
+    - name: Require the exact registered native receiver and action
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and rotation_action in ['stage', 'fixture', 'enroll']
+    - name: Prepare isolated operator directory
+      ansible.builtin.file:
+        path: "{{ rotation_dir }}"
+        state: directory
+        mode: '0700'
+        owner: root
+        group: root
+    - name: Install source policy and maintenance verifiers
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ rotation_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [policy.py, secureio.py, restic_rotation.py, file_rotation.py, rotate.py, fixture.py]
+    - name: Install the existing native exporter for maintenance health
+      ansible.builtin.copy:
+        src: ../longhorn-home/monitor/watch.py
+        dest: "{{ rotation_dir }}/watch.py"
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Install native service and source timers
+      ansible.builtin.template:
+        src: service.j2
+        dest: /etc/systemd/system/soyspray-retention@.service
+        mode: '0644'
+    - name: Stagger native maintenance schedules by source
+      ansible.builtin.template:
+        src: timer.j2
+        dest: "/etc/systemd/system/soyspray-retention@{{ item }}.timer"
+        mode: '0644'
+      loop: "{{ rotation_sources }}"
+      loop_control:
+        index_var: rotation_index
+    - name: Load native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Exercise actual Restic and reference-counted old generation cleanup in new disposable RAM
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ rotation_dir }}/fixture.py"]
+      register: rotation_fixture
+      changed_when: false
+      when: rotation_action == 'fixture'
+    - name: Return bounded fixture results
+      ansible.builtin.debug:
+        var: rotation_fixture.stdout
+      when: rotation_action == 'fixture'
+    - name: Inspect each new live source without changing any data
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ rotation_dir }}/rotate.py", plan, "{{ item }}"]
+      loop: "{{ rotation_sources }}"
+      changed_when: false
+      when: rotation_action == 'enroll'
+    - name: Exercise the normal age-gated native entry point
+      ansible.builtin.systemd:
+        name: "soyspray-retention@{{ item }}.service"
+        state: started
+      loop: "{{ rotation_sources }}"
+      when: rotation_action == 'enroll'
+    - name: Persist independent native maintenance schedules
+      ansible.builtin.systemd:
+        name: "soyspray-retention@{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: "{{ rotation_sources }}"
+      when: rotation_action == 'enroll'

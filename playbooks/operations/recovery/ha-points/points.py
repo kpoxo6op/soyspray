@@ -192,8 +192,7 @@ def main(action):
                     v = scratch.source_room(api)
                     repo.admit(store)
                     d.require(
-                        len(keys) < 33 and time.time() - e["time"] < 32 * 86400,
-                        "Qualification horizon reached",
+                        len(keys) < 33, "Local retention backlog reached its high-water bound"
                     )
                 except Exception:
                     v = api.get("Volume", C["source"], d.LH)

@@ -1,0 +1,8 @@
+[Unit]
+Description=Native local recovery retention for {{ item }}
+[Timer]
+OnCalendar=*-*-* 13,19:{{ "%02d" | format(rotation_index * 5 + 1) }}:00 UTC
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target

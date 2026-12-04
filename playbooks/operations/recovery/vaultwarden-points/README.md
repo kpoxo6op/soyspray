@@ -33,13 +33,13 @@ On node-0, `sudo python3 -EsB /opt/soyspray-vaultwarden-points/points.py status`
 shows the first and last measured slot, allocated bytes, largest conservative
 recent recovery age and whether seven days have been observed below one hour.
 
-Qualification is bounded at 32 days, 1,536 completed points, 16 MiB per input
+Admission is bounded at 1,536 stored points, 16 MiB per input
 and 1 GiB allocated to this archive. Admission also preserves existing Longhorn
 writer reservations and the receiver's floor. Each slot is usable independently
 from retained chunks. Reaching a limit stops admission and the age alert fires.
-No deletion, pruning, AWS changes or automatic fallback runs here. Before the
-32-day limit, size the continuing retention plan from actual unique-block growth
-and confirm required historical points. The operator can stop the two new timers
+A separate home-retention timer keeps 30 daily boundaries, the latest 48 points
+and the last seven days of continuous application proof. It removes only manifest-bound
+chunks unreferenced by every remaining point. Capacity and freshness failures raise alerts. The operator can stop the two new timers
 independently while retaining all points and the legacy AWS schedule.
 
 For complete cluster loss use the existing independent Seagate LUKS recovery
