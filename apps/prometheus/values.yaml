@@ -8,6 +8,10 @@ defaultRules:
 namespaceOverride: monitoring
 
 prometheus:
+  serviceAccount:
+    createTokenSecret: false
+  controlPlaneScrapeClass:
+    enabled: true
   service:
     type: ClusterIP
   ingress:
@@ -28,8 +32,6 @@ prometheus:
         hosts:
           - prometheus.soyspray.vip
   prometheusSpec:
-    image:
-      tag: v3.6.0
     replicas: 1
     retention: 15d
     walCompression: true
@@ -192,8 +194,6 @@ grafana:
     existingSecret: grafana-oidc
     userKey: admin-user
     passwordKey: admin-password
-  image:
-    tag: 11.3.0
 
   ingress:
     enabled: true
