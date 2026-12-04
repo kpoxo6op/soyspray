@@ -128,3 +128,22 @@ Confirm Longhorn has capacity on each replica disk, run the play with
 `--check`, then apply from a pushed revision. Size increases are permanent.
 Check each filesystem from kubelet or inside its original pod, followed by
 replication, synchronous commits, archiving and recoverability.
+
+### Duplicate backup target timer on Longhorn 1.10
+
+For the diagnosed December 4 duplicate, use `retire-extra-manager-timer.yml`.
+Pass the original node-2 manager Pod UID, recorded while it still held one
+timer even though node-0 owned both active targets. Inspection is read-only.
+Before setting `manager_timer_action=evict`, verify production authentication,
+both streaming database replicas, a new isolated local restore, three ready
+manager service endpoints, and no concurrent recovery work. Record the
+instance-manager Pod UID, engine identities and running backup coverage.
+The play uses one policy/v1 eviction with normal termination grace and exact
+resource preconditions. After an uncertain result, inspect both Pods and
+their UIDs before doing anything further.
+
+After the replacement is ready, use `manager_timer_action=verify`, compare
+the unchanged data plane and next regular backups, and count target-sync
+events across equal five-minute windows. This corrects one live lost-owner
+timer. A subsequent ownership change on this Longhorn version can reintroduce
+it. Measure billed LIST operations separately using matched AWS usage reports.

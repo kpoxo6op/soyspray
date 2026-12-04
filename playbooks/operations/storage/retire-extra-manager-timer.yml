@@ -1,0 +1,20 @@
+---
+- name: Remove the diagnosed redundant backupstore timer on node-2
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    timer_action: "{{ manager_timer_action | default('inspect') }}"
+  tasks:
+    - name: Require an explicit supported action
+      ansible.builtin.assert:
+        that:
+          - timer_action in ['inspect', 'evict', 'verify']
+          - timer_action != 'evict' or not ansible_check_mode
+
+    - name: Inspect instance health and use an identity-guarded single eviction when requested
+      ansible.builtin.script:
+        cmd: retire_extra_manager_timer.py {{ timer_action }} {{ manager_original_uid | mandatory | quote }}
+        executable: python3
+      check_mode: false
+      changed_when: timer_action == 'evict'
