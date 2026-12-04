@@ -56,3 +56,36 @@ checks all retained IDs and verifies the repository again. Each CLI call has a
 68-second deadline and the native service runs between paired backups at
 07:19 and 19:19 UTC. Enrollment uses `paired.yml -e paired_action=enroll`.
 A missing, stale or ambiguous input prevents compaction. AWS stays independent.
+
+## Secondary archives and Barman
+
+The node-1 source publishes a bounded registry of verified daily node snapshots
+and Obsidian full/delta dependencies at 07:07 and 19:07 UTC. Node-0 rechecks
+the registered images, space, application receipts, exact object identities
+and policy at 07:11 and 19:11. At :17 node-1 reconciles acknowledgements.
+Each offer has a digest. A pending journal records its identity before any
+retirement. Interruption triggers read-only reconciliation against the catalog.
+Unrecognized generations and retained delta parents are protected. A daily
+point and both retained edges must already pass their real application checks.
+The Seagate holds the Books and Jellyfin source bytes as well as this local
+archive. Their independent disk-loss recovery still uses AWS.
+
+For local initial setup use `scoped/authority.yml -e scope_lane=LANE -e scope_action=activate`,
+then `scoped/secondary.yml -e archive_lane=LANE` for node or obsidian. An
+independently scoped local identity is projected by systemd. Writer and reader
+rights are unchanged. The object fixture tests ETag-conditional removal on
+one synthetic nonce. The scheduler never needs a model, laptop or AWS signer.
+
+For PostgreSQL use `scoped/barman.yml -e barman_lane=LANE -e barman_action=enroll`.
+The local vendor client checks the source identity, base catalog and WAL
+receipts twice daily. Immich runs at 06:27 and 18:27 UTC, Authentik at 06:07
+and 18:07. Removal requires a currently healthy standby, the complete 60- or
+30-day observed window, a real edge restore within eight days and seven days
+of measured capacity. The policy preserves nine extra days plus two older
+bases. At most one explicit old full base is retired per run by Barman under
+the historical drill lock. Barman manages its WAL dependencies. The worker
+verifies retained edges before and after the operation and reconciles any
+durable journal before a further retirement. The initial Authentik deployment
+only qualifies its existing reader. Activate that lane's maintenance role
+only after production and the WAL stream recover. Existing source and history
+alerts continue to cover Authentik while its maintenance lease is excluded.

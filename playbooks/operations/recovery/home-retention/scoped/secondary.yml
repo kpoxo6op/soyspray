@@ -1,0 +1,123 @@
+---
+- name: Install the source receipt publisher and local maintenance executors
+  hosts: node-0:node-1
+  become: true
+  gather_facts: false
+  vars:
+    archive_dir: /opt/soyspray-home-retention/scoped
+  tasks:
+    - name: Pin the operation and new receiver lane
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in ['node-0', 'node-1']
+          - archive_lane in ['node', 'obsidian']
+    - name: Install private program and journal directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop: ["{{ archive_dir }}", /var/lib/soyspray-secondary-maintenance]
+    - name: Install scoped maintenance programs
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ archive_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      vars:
+        publisher_programs: [handoff.py, publish.py]
+        receiver_programs: [handoff.py, secondary.py, couch_objects.py, authority.py]
+      loop: "{{ publisher_programs if inventory_hostname == 'node-1' else receiver_programs }}"
+    - name: Install shared history policy
+      ansible.builtin.copy:
+        src: ../policy.py
+        dest: /opt/soyspray-home-retention/policy.py
+        mode: '0600'
+    - name: Install shared guarded Restic transport on receiver
+      ansible.builtin.copy:
+        src: ../paired.py
+        dest: /opt/soyspray-home-retention/paired.py
+        mode: '0600'
+      when: inventory_hostname == 'node-0'
+    - name: Stage the source receipt and bounded rolling reserve on Obsidian
+      ansible.builtin.copy:
+        src: ../../obsidian-points/points.py
+        dest: /opt/soyspray-obsidian-points/points.py
+        mode: '0600'
+      when: inventory_hostname == 'node-1' and archive_lane == 'obsidian'
+    - name: Resolve existing registered source environment without exposing inputs
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import json,re,sys
+            from pathlib import Path
+            r=json.loads(Path('/etc/soyspray-secondary-steady',sys.argv[1]+'.json').read_text())['revision']
+            assert re.fullmatch('[0-9a-f]{40}',r)
+            print('/var/lib/soyspray-secondary-steady/runtimes/'+r+'/bin/python')
+          - "{{ archive_lane }}"
+      changed_when: false
+      register: archive_runtime
+      when: inventory_hostname == 'node-1'
+    - name: Install native source or receiver worker
+      vars:
+        publisher_command: "{{ archive_runtime.stdout | default('') }} -EsB {{ archive_dir }}/publish.py"
+        receiver_command: "/usr/bin/python3 -EsB {{ archive_dir }}/secondary.py apply"
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/soyspray-archive-maintenance-{{ archive_lane }}.service"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Reconcile verified Seagate {{ archive_lane }} archive history
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          UMask=0077
+          Nice=15
+          LimitCORE=0
+          TimeoutStartSec=12min
+          ExecStart={{ publisher_command if inventory_hostname == 'node-1' else receiver_command }} {{ archive_lane }}
+    - name: Schedule source offer, receiver verification and release of acknowledged receipts
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/soyspray-archive-maintenance-{{ archive_lane }}.timer"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Check registered {{ archive_lane }} retention
+          [Timer]
+          OnCalendar=*-*-* {{ '07,19:07,17' if inventory_hostname == 'node-1' else '07,19:11' }}:00 UTC
+          AccuracySec=1s
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+    - name: Load native service units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Exercise registered source publisher
+      ansible.builtin.systemd:
+        name: "soyspray-archive-maintenance-{{ archive_lane }}.service"
+        state: started
+      when: inventory_hostname == 'node-1'
+    - name: Read-only receiver dry run
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ archive_dir }}/secondary.py", plan, "{{ archive_lane }}"]
+      register: scope_plan
+      changed_when: false
+      when: inventory_hostname == 'node-0'
+    - name: Report aggregate protected local counts
+      ansible.builtin.debug:
+        var: scope_plan.stdout
+      when: inventory_hostname == 'node-0'
+    - name: Exercise normal native receiver entry point
+      ansible.builtin.systemd:
+        name: "soyspray-archive-maintenance-{{ archive_lane }}.service"
+        state: started
+      when: inventory_hostname == 'node-0'
+    - name: Persist source and receiver timers
+      ansible.builtin.systemd:
+        name: "soyspray-archive-maintenance-{{ archive_lane }}.timer"
+        enabled: true
+        state: started

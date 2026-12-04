@@ -94,6 +94,7 @@ class Local:
             "Receiver CA changed",
         )
         self.folder = folder
+        self.repo = REPO
 
     def call(self, *args, unlocked=True):
         cmd = [
@@ -133,7 +134,7 @@ class Local:
             "restic",
             "--no-cache",
             "--repo",
-            REPO,
+            self.repo,
         ]
         if unlocked:
             cmd.append("--no-lock")

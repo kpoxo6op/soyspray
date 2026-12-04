@@ -19,7 +19,6 @@ STATE = Path("/var/lib/soyspray-obsidian-points")
 SECONDARY = Path("/var/lib/soyspray-secondary-steady")
 MAX_DELTA = 8 * 1024**2
 MIB = 1024**2
-WINDOW = 32 * 86400
 SCHEMA = "soyspray-obsidian-delta-v1"
 
 
@@ -150,7 +149,7 @@ def capacity(steady, now, base_bytes, size, since):
     sample = steady.get_map("secondary-obsidian-capacity", "obsidian")
     current = json.loads(sample["data"]["report"])
     steady.capacity("obsidian", current, now)
-    days = max(0, 32 - (now - since) // 86400)
+    days = max(1, 32 - len(list((SECONDARY / "records/obsidian").glob("receipt-*.json"))))
     # The original daily full bases retain first claim on space, including a full
     # maximum-size base in progress. Forecast the additional compact points separately.
     reserve = (
@@ -220,6 +219,8 @@ def restored(reader, pilot, stamp, do_app):
         )
     return {
         "captured": delta["captured"],
+        "base_run": run,
+        "delta_sha": digest(encode(delta)),
         **counts,
         "changed": len(delta["changed"]),
         "removed": len(delta["removed"]),
@@ -237,7 +238,10 @@ def capture(s, p, reader, now):
     if not opened.exists():
         s.atomic(opened, {"started": now})
     since = json.loads(opened.read_text())["started"]
-    need(0 <= now - since < WINDOW, "32-day qualification ended; existing points retained")
+    need(
+        now >= since and len(list(STATE.glob("point-*.json"))) < 1536,
+        "Protected local history limit",
+    )
     exists = p.previous(reader, key(run))
     if not exists:
         base_run = daily_base(now)
