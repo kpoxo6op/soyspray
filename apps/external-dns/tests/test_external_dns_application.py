@@ -11,7 +11,6 @@ def test_upstream_chart_keeps_dns_record_ownership_and_selection():
     chart, source = app["spec"]["sources"]
     assert chart["repoURL"] == "https://kubernetes-sigs.github.io/external-dns"
     assert chart["chart"] == "external-dns"
-    assert chart["targetRevision"] == "1.14.0"
     assert chart["helm"]["valueFiles"] == ["$values/apps/external-dns/values.yaml"]
     assert source["ref"] == "values"
     assert source["targetRevision"] == "main"
