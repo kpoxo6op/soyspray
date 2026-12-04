@@ -6,7 +6,18 @@
   vars:
     rotation_dir: /opt/soyspray-home-retention
     rotation_action: stage
-    rotation_sources: [booklore-config, booklore-data, lazylibrarian-books, lazylibrarian-config, qbittorrent-config, zigbee2mqtt-data, sql-booklore, sql-dispatch, redis, vaultwarden, home-assistant]
+    rotation_sources:
+      - booklore-config
+      - booklore-data
+      - lazylibrarian-books
+      - lazylibrarian-config
+      - qbittorrent-config
+      - zigbee2mqtt-data
+      - sql-booklore
+      - sql-dispatch
+      - redis
+      - vaultwarden
+      - home-assistant
   tasks:
     - name: Require the exact registered native receiver and action
       ansible.builtin.assert:
