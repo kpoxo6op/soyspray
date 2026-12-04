@@ -177,7 +177,15 @@ Argo/cert-manager addons.
    and test TLS, Authentik forward auth, Argo redirect, websockets, large Immich
    uploads and Jellyfin playback. Preserve original addresses/hostnames and
    certificate Secrets at cutover. Retire the old controller only after its
-   replacement serves all routes; a reviewed scoped operation owns retirement.
+   replacement serves all routes; a reviewed scoped operation owns retirement. On
+   2026-12-05, nine Certificates had an Ingress owner reference. For each one,
+   adopt its existing specification in Git, remove the old Ingress issuer
+   annotation and transfer the Certificate's ownership while both resources
+   exist. Check the exact owner UID before removing that reference through a
+   guarded operation. Verify the original Certificate, Secret and public key
+   through renewal before retiring the old Ingress. An isolated 1.36.4 test
+   exercised this handoff with cert-manager 1.21.3, deleted the original
+   Ingress and verified a new certificate with the original key and UIDs.
 7. Resolve the Calico support gap. Prefer a stock upstream tag with a published
    1.36-tested Calico. If retaining stock v2.32, substitute **an isolated
    three-node VM cluster built by the exact unmodified tag**, upgraded 1.35→1.36,
@@ -185,6 +193,17 @@ Argo/cert-manager addons.
    Longhorn read/write and backup/restore, operator admission and application
    checks. Record versions and results; a kind smoke test or task listing cannot
    replace this proof. A failing result blocks production.
+   The 2026-12-05 three-VM rehearsal passed the stock Kubespray 2.31.0 → 2.32.0
+   upgrade from Kubernetes 1.35.4 to 1.36.4. All three original node UIDs, the
+   API CA and etcd member IDs survived. All nodes served metrics and ran
+   containerd 2.3.5, etcd 3.6.14 and Calico 3.31.7. All three clients resolved
+   internal and external DNS and enforced deny/allow network policies. After
+   disconnecting the active guest's interface, the load-balanced HTTP service
+   answered on another node in 8 seconds and the API VIP in 18 seconds in a
+   separate trial. The local and replicated PVs retained their identities and
+   bytes. A new Longhorn backup restored the original payload into a separate
+   volume. Verify the production workloads, host devices and identities again
+   at their own upgrade steps.
 8. Prepare the v2.32 tag/toolchain/inventory PR, including the nested local
    provisioner migration. Resolve all host variables, render affected templates,
    prove zero eligible Kubespray Argo/cert-manager tasks and run `make check`.
@@ -257,6 +276,17 @@ format disks, delete PVCs, flush active maps or continue to another node.
 An OS source revert does not undo a release upgrade. The recovery plan must
 include a verified OS backup or reviewed retained-disk recovery, not a blind
 reinstall. Large media trees are outside the selected node-local backup scope.
+
+On 2026-12-05 both Canonical amd64 server images passed signed SHA-256
+verification and booted to the UEFI installer menu on a diskless VM.
+The 24.04.5 generic kernel (6.8.0-139) and 26.04.1 generic kernel (7.0.0-30)
+also booted with modules from their own installation media. Both loaded all six
+IPVS modules required by Kubespray, plus nf_conntrack, IPIP, VXLAN, overlay,
+NFS, iSCSI TCP, e1000e, cp210x and i915. This checks the generic kernel used by
+the inventory's IPVS configuration. Repeat the module check on the installed
+kernel after each release upgrade and verify Ethernet, the actual Zigbee device
+and hardware transcoding on their respective hosts. Each physical node still
+needs the independent console, power and recovery-media check above.
 
 ### Ubuntu 24.04 → 26.04
 
