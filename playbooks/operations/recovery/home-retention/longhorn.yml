@@ -1,0 +1,90 @@
+---
+- name: Maintain registered local Longhorn recovery histories
+  hosts: node-0:node-1
+  become: true
+  gather_facts: false
+  vars:
+    rotation_dir: /opt/soyspray-home-retention
+    lh_retention: stage
+    roles_by_host:
+      node-0: [mqtt, jellyfin]
+      node-1: [boys]
+  tasks:
+    - name: Verify native host and action
+      ansible.builtin.assert:
+        that: inventory_hostname in roles_by_host and lh_retention in ['stage', 'enroll']
+    - name: Prepare private maintenance directory
+      ansible.builtin.file:
+        path: "{{ rotation_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install shared selection and guarded local point cleaner
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ rotation_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: longhorn_rotation.py, dest: longhorn_rotation.py}
+        - {src: policy.py, dest: policy.py}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+    - name: Install the native unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/soyspray-lh-retention@.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Retain registered local Longhorn application points for %i
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          User=root
+          UMask=0077
+          Nice=15
+          LimitCORE=0
+          TimeoutStartSec=45min
+          ExecStart=/usr/bin/python3 -EsB {{ rotation_dir }}/longhorn_rotation.py apply %i
+    - name: Set independent maintenance schedules on the existing native source hosts
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/soyspray-lh-retention@{{ item }}.timer"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Maintain local {{ item }} backup history
+          [Timer]
+          OnCalendar=*-*-* 12,18,22:{{ '23' if item == 'boys' else '28' if item == 'mqtt' else '48' }}:19 UTC
+          AccuracySec=2s
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+      loop: "{{ roles_by_host[inventory_hostname] }}"
+    - name: Load native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Validate each existing native history without deletion
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ rotation_dir }}/longhorn_rotation.py", plan, "{{ item }}"]
+      changed_when: false
+      loop: "{{ roles_by_host[inventory_hostname] }}"
+      register: history_plans
+      when: lh_retention == 'enroll'
+    - name: Report local point counts
+      ansible.builtin.debug:
+        msg: "{{ history_plans.results | map(attribute='stdout') | list }}"
+      when: lh_retention == 'enroll'
+    - name: Exercise the ordinary service
+      ansible.builtin.systemd:
+        name: "soyspray-lh-retention@{{ item }}.service"
+        state: started
+      loop: "{{ roles_by_host[inventory_hostname] }}"
+      when: lh_retention == 'enroll'
+    - name: Activate after native reconciliation
+      ansible.builtin.systemd:
+        name: "soyspray-lh-retention@{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: "{{ roles_by_host[inventory_hostname] }}"
+      when: lh_retention == 'enroll'

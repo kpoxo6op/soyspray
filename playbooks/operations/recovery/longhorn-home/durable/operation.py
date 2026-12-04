@@ -211,8 +211,6 @@ def mqtt_reservation(api):
         ),
         "Invalid Mosquitto daily reservation",
     )
-    if age(marker["metadata"]["creationTimestamp"]) > 32 * 86400:
-        return 0
     backups = list_resources(
         api, "Backup", LH, "soyspray.vip/durable-stream=mosquitto-data,backup-target=" + TARGET
     )

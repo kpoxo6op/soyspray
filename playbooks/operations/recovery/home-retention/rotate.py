@@ -45,6 +45,10 @@ if __name__ == "__main__":
     try:
         report = run(opts.mode, opts.source)
         if opts.mode == "apply":
+            policy.need(
+                report["status"] not in ("recovery-age-gap", "missing-week"),
+                "Unhealthy source history",
+            )
             sys.path.append("/opt/soyspray-durable-home-proof")
             api = importlib.import_module("pilot").Api()
             importlib.import_module("watch").lease(
