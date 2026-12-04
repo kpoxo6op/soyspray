@@ -118,3 +118,18 @@ the exact replay stop and an Authentik application row. The receipt in
 after release of the disposable Kubernetes resources and the 3 GiB RAM mount.
 Production service recovery, the 30-day policy window and subsequent
 transactions each require separate evidence.
+
+## Post-repair Authentik proof
+
+After all production database instances are healthy and the existing home standby has resumed streaming and archiving, run the one-shot from the reviewed checkout. Supply the observed UTC readiness boundary and original source timeline. Check mode inspects the live source, the receiver reserve and the node-1 RAM slot.
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml playbooks/operations/recovery/cnpg-home/fresh.yml \
+  -e cnpg_repaired_after=2026-12-04T08:03:31Z -e cnpg_expected_tli=28 --check
+ansible-playbook -i inventory/soycluster/hosts.yml playbooks/operations/recovery/cnpg-home/fresh.yml \
+  -e cnpg_repaired_after=2026-12-04T08:03:31Z -e cnpg_expected_tli=28
+```
+
+The proof selects a completed daily home backup started after the repair. It validates the current ScheduledBackup UID, the owning home standby and timeline, and pins that exact Backup UID. If a new point is pending, retry after the daily job completes. This command leaves all production schedules and retention policies in place.
+
+After base completion the proof records a transaction boundary, waits for an ordinary committed Authentik task log row and selects a closed WAL record beyond it. It verifies local base and WAL coverage, the exact PostgreSQL recovery stop and the same task log row in a read-only query on the isolated restored database. The restore uses the home reader and an exclusive 3 GiB tmpfs on node-1. Evidence is written under `/var/lib/soyspray-cnpg-home/authentik-fresh-20261204-*` on node-0. The final root-owned receipt requires scratch cleanup. The row identifier and contents stay inside PostgreSQL. A real login or token exchange requires a separate application check.
