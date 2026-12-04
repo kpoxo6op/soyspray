@@ -1,49 +1,42 @@
 # Soyspray
 
-Soyspray is a three-node Kubernetes home lab built with Kubespray. Ansible
-bootstraps the cluster and Argo CD owns its workloads.
+I'm Boris Khasanov, a platform engineering contractor in Auckland. I built
+Soyspray on three Lenovo ThinkCentre M920q mini PCs. They run my home
+Kubernetes cluster. Home Assistant turns on the lights when I ask, Jellyfin
+streams films to my TV, and Immich hosts the photo library. [My CV and contact details](https://github.com/kpoxo6op/cv/blob/main/cv.md)
 
-## Start here
+## How I run it
 
-```sh
-make setup
-make check
-```
+I use Kubespray and Ansible to set up the machines. When I change an app, I
+test it in GitHub CI. For code I maintain, I build a container image, then use
+a separate pull request to select the exact build to run. Argo CD deploys it
+from `main`. I've also taken each node out of the cluster and brought it back,
+one at a time, keeping its disks and checking the services after each drill.
+[Applications](apps/) · [Node recovery procedure](playbooks/operations/nodes/)
 
-Use `make help` for the short command list. Merge reviewed application changes
-to `main`. Argo CD then reconciles them. Use Ansible only for the cluster
-foundation, private inputs, recovery, and deliberate retirement.
+## When sign-in stopped working
 
-## Cluster services
+Sign-in was down for three days. The same storage fault that took out the
+database replicas also knocked out Prometheus, so I missed the outage. The
+kernel logs showed that one node had lost its storage connections. PostgreSQL
+was waiting for a replica to confirm writes, and all 100 connections had
+filled up. I rebuilt the two replicas, signed in to check the repair, and
+set an external service to check every five minutes that monitoring was alive.
+The old check ran once a day.
+[Incident report](soydocs/incidents/2026-11-20-authentik-cnpg-node1-storage.md)
 
-| Surface | Address |
-| --- | --- |
-| Grafana | <https://grafana.soyspray.vip> |
-| Argo CD | <https://argocd.soyspray.vip> |
+## The rack I designed
 
-The hostnames resolve on the home LAN and through its advertised Tailscale
-route. Secrets and login details are not stored in this repository.
+I kept the three ventilated trays from my old rack and designed a PETG frame
+around them, with room for the drives, switch and power bricks. When I checked the
+printer's toolpath, I found it would print a ring in mid-air around each
+screw hole in the lid. I changed the recess to close in two shallow steps. Another part
+passed those checks, but its supports fused to the shelf when I printed it.
+I printed a revised shelf. Its fit and strength still need a physical test.
+[Rack design, test pieces and assembly guide](apps/assembly-guide/)
 
-## Repository map
+## Working in this repo
 
-- [`inventory/soycluster/`](inventory/soycluster/) contains the cluster inventory.
-- [`kubespray/`](kubespray/) pins upstream v2.31.0. The [inventory guide](inventory/soycluster/README.md)
-  covers reconciliation and tag upgrades.
-- [`argocd/`](argocd) contains the complete application catalog.
-- [`playbooks/`](playbooks) contains bootstrap and operations entry
-  points.
-- [`roles/`](roles/) contains reusable Ansible roles.
-- [`scripts/`](scripts) contains validation and operator helpers.
-- [`soydocs/`](soydocs) contains cluster build notes and maintenance
-  records.
-
-## Change rules
-
-- Work on a branch. Merge through a GitHub pull request.
-- Change the cluster through Ansible and Argo CD, not ad hoc `kubectl` writes.
-- Run affected checks locally. GitHub CI is the merge gate.
-- Describe what changed, why, risk, and rollback; squash merge after CI passes
-  and the change is verified safe. Check affected Argo Applications afterwards.
-
-[AGENTS.md](AGENTS.md) contains the operator rules. There are no project-local
-skills; shared laptop skills are maintained outside the repo.
+Run `make setup` to install the tools, `make check` to run the checks and
+`make help` to list commands. [Cluster inventory](inventory/soycluster/) ·
+[Operations playbooks](playbooks/) · [Operator rules](AGENTS.md)
