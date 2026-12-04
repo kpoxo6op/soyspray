@@ -4,7 +4,7 @@ import argparse
 import json
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 NS = "longhorn-system"
@@ -55,6 +55,19 @@ def ready(pod):
         and pod["status"]["phase"] == "Running"
         and any(c["type"] == "Ready" and c["status"] == "True" for c in pod["status"]["conditions"])
     )
+
+
+def clear_window(now, schedules):
+    require(schedules == SCHEDULES, "Recheck the current Longhorn schedule")
+    # Allow recent Jobs to appear and leave five full minutes for peer readiness.
+    for offset in range(-2, 6):
+        minute = now + timedelta(minutes=offset)
+        for schedule in schedules:
+            timing, hour, *_ = schedule.split()
+            hits = {0, 30} if timing == "*/30" else {int(s) for s in timing.split(",")}
+            if minute.minute in hits and (hour == "*" or int(hour) == minute.hour):
+                return False
+    return True
 
 
 def idle():
@@ -181,11 +194,7 @@ def evict(victim):
             "Database not healthy",
         )
     schedules = {x["spec"]["cron"] for x in items("recurringjobs.longhorn.io")}
-    require(schedules == SCHEDULES, "Recheck the current Longhorn schedule")
-    now = datetime.now(timezone.utc)
-    require(
-        17 <= now.minute <= 24 or 47 <= now.minute <= 54, "Outside the window between recovery jobs"
-    )
+    require(clear_window(datetime.now(timezone.utc), schedules), "Too close to a recovery job")
     node = get("node", "node-2", ns=None)
     require(
         not node["spec"].get("unschedulable") and not node["spec"].get("taints"),
