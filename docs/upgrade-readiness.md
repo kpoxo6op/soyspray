@@ -1,4 +1,4 @@
-# Kubernetes 1.36 and Ubuntu 24.04 readiness
+# Kubernetes 1.36 and Ubuntu LTS upgrades
 
 This is a runbook, researched on 2026-10-07. It authorizes no live operation.
 Production remains Kubernetes 1.35.4, Ubuntu 22.04 and stock Kubespray v2.31.0.
@@ -29,9 +29,9 @@ execution; do not substitute `master` defaults or skip Kubespray minors.
 
 Its [checksum inventory](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/roles/kubespray_defaults/vars/main/checksums.yml)
 supports Kubernetes 1.34–1.36: 1.34.0–1.34.11, 1.35.0–1.35.8 and
-1.36.0–1.36.4. The default is **1.36.4**. Kubernetes 1.36.5 is available today
-but is absent from this tag's checksums: choose a later official v2.32 patch
-with its checksum, or use 1.36.4 after reviewing its security status. Never
+1.36.0–1.36.4. The default is **1.36.4**. On 2026-12-04, upstream listed Kubernetes 1.36.7
+and v2.32.0 remained the only v2.32 tag. The amd64 kubeadm, kubelet and kubectl
+checksums all stop at 1.36.4. Review intervening security fixes before rollout. Never
 invent a checksum or treat the current upstream README as this tag's matrix.
 
 The tag's [README](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/README.md)
@@ -127,6 +127,22 @@ access and public/user checks on 1.36; keep application images unchanged during
 the foundation upgrade. Kong CRDs are retained, but no Kong operator is running.
 CSI sidecars belong to the Longhorn version, not a separate upgrade owner.
 
+### Release check on 2026-12-04
+
+Use these upstream releases as candidates for the ordered transitions below.
+Check the applicable upgrade notes, supported combinations and current patch
+again at each merge.
+
+| Component | Published candidate and upgrade constraint |
+| --- | --- |
+| cert-manager | [1.18.6, 1.19.6, 1.20.5, 1.21.3](https://github.com/cert-manager/cert-manager/releases), one minor at a time. The 1.18 controller changes both private-key reuse and CertificateRequest history defaults. |
+| Barman Cloud and CNPG | [Plugin 0.16.0](https://github.com/cloudnative-pg/plugin-barman-cloud/releases/tag/v0.16.0) and [CNPG 1.30.2](https://github.com/cloudnative-pg/cloudnative-pg/releases/tag/v1.30.2). Verify plugin transport and both production and home standby archive identities before and after each change. |
+| Longhorn | [1.10.5, 1.11.3, 1.12.2 and 1.13.0](https://github.com/longhorn/longhorn/releases). Include manager, engine and restore checks at each hop. |
+| Argo CD | [3.6.4](https://github.com/argoproj/argo-cd/releases/tag/v3.6.4). Its [tested matrix](https://github.com/argoproj/argo-cd/blob/v3.6.4/docs/operator-manual/tested-kubernetes-versions.md) includes 1.35 and 1.36. Review migrations from 2.14 through 3.6. |
+| ExternalDNS and Reflector | [ExternalDNS 0.24.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.24.0) and [Reflector 10.0.81](https://github.com/emberstack/kubernetes-reflector/releases/tag/v10.0.81). Resolve the chart versions that actually ship these images. |
+| Monitoring | [kube-prometheus-stack 94.4.2](https://github.com/prometheus-community/helm-charts/blob/kube-prometheus-stack-94.4.2/charts/kube-prometheus-stack/Chart.yaml) bundles operator 0.95.2. Upgrade separately owned CRDs in the reviewed order and verify discovery, dashboards and alert delivery. |
+| Ingress replacement | [Envoy Gateway 1.10.0](https://github.com/envoyproxy/gateway/releases/tag/v1.10.0) uses Gateway API 1.6.1 and supports Kubernetes 1.34–1.37 in its [matrix](https://gateway.envoyproxy.io/news/releases/matrix/). Validate every route and cutover on a temporary address first. |
+
 ## Prerequisites, in order
 
 Each step is a CI-green merged PR, followed by native and user-boundary
@@ -161,7 +177,27 @@ Argo/cert-manager addons.
    and test TLS, Authentik forward auth, Argo redirect, websockets, large Immich
    uploads and Jellyfin playback. Preserve original addresses/hostnames and
    certificate Secrets at cutover. Retire the old controller only after its
-   replacement serves all routes; a reviewed scoped operation owns retirement.
+   replacement serves all routes; a reviewed scoped operation owns retirement. On
+   2026-12-05, nine Certificates had an Ingress owner reference. For each one,
+   adopt its existing specification in Git, remove the old Ingress issuer
+   annotation and transfer the Certificate's ownership while both resources
+   exist. Check the exact owner UID before removing that reference through a
+   guarded operation. Verify the original Certificate, Secret and public key
+   through renewal before retiring the old Ingress. An isolated 1.36.4 test
+   exercised this handoff with cert-manager 1.21.3, deleted the original
+   Ingress and verified a new certificate with the original key and UIDs.
+   The same lab ran Envoy Gateway 1.10.0 with the standard Gateway API CRDs
+   upgraded through 1.4.1, 1.5.1 and 1.6.1, and separate Envoy extension CRDs.
+   The controller chart bundles experimental Gateway API CRDs, while the five
+   existing production CRDs use the standard channel. Manage the standard
+   bundle separately and disable bundled CRDs when installing the controller.
+   Set its Kubernetes DNS domain from inventory. The shadow gateway served
+   an HTTP-to-HTTPS redirect, the expected TLS identity and backend response,
+   and a 404 for an unmatched path. Set the temporary address through
+   `EnvoyProxy.spec.provider.kubernetes.envoyService.loadBalancerIP`.
+   With the stock MetalLB 0.13.9 the `metallb.io/loadBalancerIPs` annotation
+   alone left the proxy at its previous address. Verify both services from a
+   LAN client before publishing or moving any route.
 7. Resolve the Calico support gap. Prefer a stock upstream tag with a published
    1.36-tested Calico. If retaining stock v2.32, substitute **an isolated
    three-node VM cluster built by the exact unmodified tag**, upgraded 1.35→1.36,
@@ -169,6 +205,17 @@ Argo/cert-manager addons.
    Longhorn read/write and backup/restore, operator admission and application
    checks. Record versions and results; a kind smoke test or task listing cannot
    replace this proof. A failing result blocks production.
+   The 2026-12-05 three-VM rehearsal passed the stock Kubespray 2.31.0 → 2.32.0
+   upgrade from Kubernetes 1.35.4 to 1.36.4. All three original node UIDs, the
+   API CA and etcd member IDs survived. All nodes served metrics and ran
+   containerd 2.3.5, etcd 3.6.14 and Calico 3.31.7. All three clients resolved
+   internal and external DNS and enforced deny/allow network policies. After
+   disconnecting the active guest's interface, the load-balanced HTTP service
+   answered on another node in 8 seconds and the API VIP in 18 seconds in a
+   separate trial. The local and replicated PVs retained their identities and
+   bytes. A new Longhorn backup restored the original payload into a separate
+   volume. Verify the production workloads, host devices and identities again
+   at their own upgrade steps.
 8. Prepare the v2.32 tag/toolchain/inventory PR, including the nested local
    provisioner migration. Resolve all host variables, render affected templates,
    prove zero eligible Kubespray Argo/cert-manager tasks and run `make check`.
@@ -230,13 +277,39 @@ owns the release upgrade. Do not combine it with a Kubernetes version change.
    Finish all recovery before removing the next node.
 
 Node-0 goes last because its local PVs, `/storage`, `/srv/media`, Zigbee and GPU
-make physical recovery and downtime more consequential. Verify NVIDIA driver/
-runtime support on the selected 24.04 kernel before its upgrade; afterward test
-GPU playback, the same Zigbee coordinator without pairing, Home Assistant and
-voice. The earlier drills did not prove a release upgrade or physical playback.
+make physical recovery and downtime more consequential. Node-0 currently uses Intel UHD 630 with the i915 driver. Jellyfin mounts
+`/dev/dri/renderD128`. For each LTS hop, check that the target kernel supports
+this GPU, the same PCI device exposes the render node after boot, and the Jellyfin
+container can transcode using the device. Also test playback, the same Zigbee
+coordinator without pairing, Home Assistant and voice. The earlier drills did not prove a release upgrade or physical playback.
 If boot/network/mount identity is wrong, stop at console recovery; do not
 format disks, delete PVCs, flush active maps or continue to another node.
 
 An OS source revert does not undo a release upgrade. The recovery plan must
 include a verified OS backup or reviewed retained-disk recovery, not a blind
 reinstall. Large media trees are outside the selected node-local backup scope.
+
+On 2026-12-05 both Canonical amd64 server images passed signed SHA-256
+verification and booted to the UEFI installer menu on a diskless VM.
+The 24.04.5 generic kernel (6.8.0-139) and 26.04.1 generic kernel (7.0.0-30)
+also booted with modules from their own installation media. Both loaded all six
+IPVS modules required by Kubespray, plus nf_conntrack, IPIP, VXLAN, overlay,
+NFS, iSCSI TCP, e1000e, cp210x and i915. This checks the generic kernel used by
+the inventory's IPVS configuration. Repeat the module check on the installed
+kernel after each release upgrade and verify Ethernet, the actual Zigbee device
+and hardware transcoding on their respective hosts. Each physical node still
+needs the independent console, power and recovery-media check above.
+
+### Ubuntu 24.04 → 26.04
+
+Use two separate LTS upgrades. On 22.04 the release upgrader offers 24.04.5.
+Finish readd and service recovery on all three 24.04 nodes before starting the
+second pass. Confirm that 26.04 LTS is offered by `do-release-upgrade -c` on
+the upgraded nodes, then repeat the serial removal, in-place upgrade and readd
+with the new Ubuntu/kernel and driver compatibility checks. Use the normal LTS
+channel for both passes.
+
+Node-0 also hosts the encrypted backup filesystems on the Seagate disk,
+node-1 runs independent restore checks, and node-2 hosts streaming database
+replicas on local SSDs. Check the mounts, systemd units, WAL continuity and
+independent restore receipts for each affected service before the next node.
