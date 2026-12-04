@@ -4,8 +4,8 @@ ExternalDNS keeps declared ingress hostnames in the existing Cloudflare zone.
 It uses the upstream chart and the existing `cloudflare-api-token` Secret.
 There is no human web interface or persistent volume.
 
-Keep chart `1.14.0`, domain filter `soyspray.vip`, policy `upsert-only`, TXT owner
-`k8s`, and prefix `external-dns-` during adoption. The ignored ingress rules and
+Chart `1.24.0` runs ExternalDNS `0.24.0`. Preserve the domain filter `soyspray.vip`, policy `upsert-only`, TXT owner
+`k8s`, and prefix `external-dns-` during upgrades. The controller now reads the stable `external-dns.kubernetes.io/` annotation prefix. The ignored ingress rules and
 TLS settings in `values.yaml` preserve how hostnames are selected. Do not rotate
 the API token or change DNS ownership as part of a deployment cleanup.
 
