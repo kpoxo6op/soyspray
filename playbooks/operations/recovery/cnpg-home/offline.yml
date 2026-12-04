@@ -1,0 +1,67 @@
+---
+- name: Prove the registered Authentik archive while its source is offline
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    offline_loader: |
+      import json, sys, types
+      helper, worker = json.load(sys.stdin)
+      module = types.ModuleType('pilot')
+      sys.modules['pilot'] = module
+      exec(compile(helper, 'pilot.py', 'exec'), module.__dict__)
+      exec(compile(worker, 'offline.py', 'exec'), {'__name__':'__main__'})
+    offline_code: "{{ [lookup('file', 'pilot.py'), lookup('file', 'offline.py')] | to_json }}"
+  tasks:
+    - name: Check both operator destinations
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - ansible_host == '192.168.20.10'
+          - hostvars['node-1'].ansible_host == '192.168.20.11'
+    - name: Assign a unique private mount identity
+      ansible.builtin.set_fact:
+        offline_token: "{{ lookup('pipe', 'cat /proc/sys/kernel/random/uuid') | replace('-', '') }}"
+    - name: Check the private RAM slot and host pressure
+      delegate_to: node-1
+      ansible.builtin.script:
+        cmd: "ram.py check {{ offline_token }}"
+        executable: /usr/bin/python3
+      changed_when: false
+      check_mode: false
+    - name: Check the registered local base and all required WAL
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -IB, -c, "{{ offline_loader }}", inspect, "{{ offline_token }}"]
+        stdin: "{{ offline_code }}"
+      changed_when: false
+      check_mode: false
+    - name: Recover onto the independent bounded memory filesystem
+      when: not ansible_check_mode
+      block:
+        - name: Claim the empty RAM slot
+          delegate_to: node-1
+          ansible.builtin.script:
+            cmd: "ram.py prepare {{ offline_token }}"
+            executable: /usr/bin/python3
+        - name: Restore using the receiver reader and verify the application in isolation
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, -IB, -c, "{{ offline_loader }}", prove, "{{ offline_token }}"]
+            stdin: "{{ offline_code }}"
+          changed_when: true
+      always:
+        - name: Require released and empty Kubernetes workspace
+          ansible.builtin.command:
+            argv: [/usr/bin/python3, -IB, -c, "{{ offline_loader }}", released, "{{ offline_token }}"]
+            stdin: "{{ offline_code }}"
+          changed_when: false
+        - name: Release only the matching RAM slot after bind mounts disappear
+          delegate_to: node-1
+          ansible.builtin.script:
+            cmd: "ram.py release {{ offline_token }}"
+            executable: /usr/bin/python3
+    - name: Publish the offline receipt after verified RAM release
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -IB, -c, "{{ offline_loader }}", commit, "{{ offline_token }}"]
+        stdin: "{{ offline_code }}"
+      changed_when: true
+      when: not ansible_check_mode
