@@ -29,6 +29,7 @@ def test_no_change_points_reconstruct_without_storing_documents():
 
 def test_recovery_age_counts_a_late_upload_even_with_no_missing_slot(tmp_path):
     import json
+
     from points import coverage, slot
 
     begin = valid_slot("202612040400")
