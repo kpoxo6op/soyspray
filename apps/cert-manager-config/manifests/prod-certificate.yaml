@@ -6,6 +6,8 @@ metadata:
   name: prod-cert
   namespace: cert-manager
 spec:
+  privateKey:
+    rotationPolicy: Never
   duration: 2160h
   renewBefore: 360h
   secretName: prod-cert-tls

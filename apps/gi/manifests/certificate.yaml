@@ -4,6 +4,8 @@ metadata:
   name: gi
   namespace: gi
 spec:
+  privateKey:
+    rotationPolicy: Never
   secretName: prod-cert-tls
   issuerRef:
     name: letsencrypt-prod

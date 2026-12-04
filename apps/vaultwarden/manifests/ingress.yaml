@@ -5,6 +5,7 @@ metadata:
   namespace: vaultwarden
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
+    cert-manager.io/private-key-rotation-policy: Never
 spec:
   ingressClassName: nginx
   tls:
