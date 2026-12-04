@@ -37,6 +37,10 @@ ANCHORS = (
 
 
 def admit(anchor, volume, backup):
+    return admit_point(anchor, volume, backup, OFFLINE_POINTS[anchor[0]])
+
+
+def admit_point(anchor, volume, backup, expected):
     name, uid, claim, bname, buid, count = anchor
     spec = volume["spec"]
     ks = volume["status"]["kubernetesStatus"]
@@ -61,7 +65,7 @@ def admit(anchor, volume, backup):
         spec["dataEngine"] == "v1"
         and not spec["backingImage"]
         and int(spec["backupBlockSize"]) == BLOCK
-        and int(spec["size"]) == 10 * 1024 * MIB
+        and int(spec["size"]) == expected.size
         and spec["backupTargetName"] == TARGET,
         "volume geometry",
     )
@@ -89,7 +93,7 @@ def admit(anchor, volume, backup):
         int(bs["volumeSize"]),
         int(bs["size"]),
     )
-    require(point == OFFLINE_POINTS[name], "observed source capture changed")
+    require(point == expected, "observed source capture changed")
     return point
 
 

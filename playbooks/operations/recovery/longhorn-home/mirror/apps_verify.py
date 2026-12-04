@@ -20,7 +20,12 @@ import apps_databases
 
 MIB = 2**20
 GIB = 2**30
-CLAIMS = ("obsidian-livesync-couchdb-rescue-longhorn", "dispatcharr-data", "lazylibrarian-books")
+CLAIMS = (
+    "obsidian-livesync-couchdb-rescue-longhorn",
+    "dispatcharr-data",
+    "lazylibrarian-books",
+    "redis-data-redis-master-0",
+)
 NERD = ["nerdctl", "--namespace", "k8s.io"]
 
 
@@ -237,6 +242,11 @@ def main():
         report["failed_stage"] = 2
         if args.claim == "lazylibrarian-books":
             report.update(apps_books.check(args.source, regular_files, report))
+        elif args.claim == "redis-data-redis-master-0":
+            import redis_verify
+
+            report.update(redis_verify.prove(args.source, args.scratch))
+            need(report.get("tail_repair_bytes", 0) == 0)
         else:
             uid = 5984 if args.claim == CLAIMS[0] else 26
             work = args.scratch / "work"

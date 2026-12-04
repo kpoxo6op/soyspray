@@ -74,16 +74,27 @@ def inspect_couch(fetch, require, progress=None):
         and row["doc"].get("_rev")
         and row["id"] not in incomplete_ids
     )
-    doc = fetch(
-        "/obsidian-main/" + quote(note["_id"], safe="") + "?" + urlencode({"rev": note["_rev"]})
+    progress["missing_chunk_notes"] = len(incomplete)
+    revision_path = (
+        "/obsidian-main/"
+        + quote(note["_id"], safe="")
+        + "?"
+        + urlencode({"rev": note["_rev"], "attachments": "true", "conflicts": "true"})
     )
-    require(doc == note and fetch("/obsidian-main")["update_seq"] == db["update_seq"])
-    counts = {k: v for k, v in report.items() if type(v) is int}
+    doc = fetch(revision_path)
+    progress["native_object_read"] = (
+        doc.get("_id") == note["_id"] and doc.get("_rev") == note["_rev"]
+    )
+    progress["revision_body_equal"] = doc == note
+    progress["consistent_update_sequence"] = (
+        fetch("/obsidian-main").get("update_seq") == db["update_seq"]
+    )
+    progress["failed_stage"] = 5
     binary_check = importlib.import_module("apps.obsidian-offsite-backup.home.pilot")
     indexed = {row["id"]: row["doc"] for row in entries}
-    active_attachments = decoded_bytes = 0
+    active_attachments = decoded_bytes = conflict_documents = 0
     for source_doc in indexed.values():
-        require(not source_doc.get("_conflicts"))
+        conflict_documents += bool(source_doc.get("_conflicts"))
         for att in source_doc.get("_attachments", {}).values():
             decoded_bytes += len(binary_check.native_data(att))
             active_attachments += 1
@@ -95,18 +106,22 @@ def inspect_couch(fetch, require, progress=None):
             count, _ = binary_check.binary_data(source_doc, indexed)
             decoded_bytes += count
             active_attachments += 1
-    return {
-        **counts,
-        "all_current_document_rows": len(entries),
-        "native_object_read": True,
-        "consistent_update_sequence": True,
-        "missing_chunk_notes": len(incomplete),
-        "active_attachment_docs": active_attachments,
-        "binary_attachments_decoded": active_attachments > 0,
-        "decoded_attachment_bytes": decoded_bytes,
-        "original_admin_identity_verified": False,
-        "all_note_data_verified": report["complete_note_recovery"]["value"] == "passed",
-    }
+    progress.update(
+        all_current_document_rows=len(entries),
+        active_attachment_docs=active_attachments,
+        binary_attachments_decoded=active_attachments > 0,
+        decoded_attachment_bytes=decoded_bytes,
+        documents_with_conflicts=conflict_documents,
+        original_admin_identity_verified=False,
+        all_note_data_verified=report["complete_note_recovery"]["value"] == "passed",
+    )
+    require(
+        progress["native_object_read"]
+        and progress["revision_body_equal"]
+        and progress["consistent_update_sequence"]
+        and not conflict_documents
+    )
+    return progress
 
 
 def obsidian(h, src, work, report):

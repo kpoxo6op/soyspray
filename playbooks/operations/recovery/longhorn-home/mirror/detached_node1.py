@@ -20,6 +20,8 @@ from uuid import UUID
 from anchor import ANCHORS, OFFLINE_POINTS
 from bridge import MIB, require
 from detached_reader import verify_raw
+from redis_point import CLAIM as REDIS_CLAIM
+from redis_point import POINT as REDIS_POINT
 
 HERE = Path(__file__).resolve().parent
 GIB = 1024**3
@@ -73,6 +75,8 @@ def admit(run, claim, info):
         from detached_fixture import fixture_point
 
         point = fixture_point(info["verified"]["mapped_bytes"])
+    elif claim == REDIS_CLAIM:
+        point = REDIS_POINT
     else:
         point = next(OFFLINE_POINTS[r[0]] for r in ANCHORS if r[2].split("/")[1] == claim)
     evidence = info["verified"]

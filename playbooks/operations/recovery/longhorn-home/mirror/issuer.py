@@ -10,7 +10,8 @@ import resource
 import shlex
 import stat
 import subprocess
-from datetime import datetime, timezone
+import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -127,14 +128,16 @@ def url(key, role, date):
 
 
 class Grant:
-    def __init__(self):
+    def __init__(self, points=OFFLINE_POINTS, max_gets=645):
+        self.points = points
+        self.max_gets = max_gets
         self.keys = {}
         self.issued = set()
 
     def request(self, record):
         phase, name = record.get("phase"), record.get("volume")
-        require(name in OFFLINE_POINTS, "unapproved source")
-        p = OFFLINE_POINTS[name]
+        require(name in self.points, "unapproved source")
+        p = self.points[name]
         if phase == "blocks":
             require(
                 set(record) == {"phase", "volume", "backup_sha256", "keys"}
@@ -164,7 +167,8 @@ class Grant:
         else:
             require(phase == "block" and key in self.keys.get(name, ()), "unattested block GET")
         require(
-            key not in self.issued and len(self.issued) < 645, "duplicate or excessive URL request"
+            key not in self.issued and len(self.issued) < self.max_gets,
+            "duplicate or excessive URL request",
         )
         self.issued.add(key)
         return key
@@ -188,12 +192,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-approved-three-anchors", required=True, action="store_true")
     ap.parse_args()
+    run_session(Grant(), remote_command(), 1388249088)
+
+
+def run_session(grant, command, max_bytes):
     require(os.getuid() != 0 and Path.home() == Path("/home/boris"), "wrong operator context")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     protected_memory()
-    grant, role, done = Grant(), None, None
+    role, done = None, None
     with subprocess.Popen(
-        [*SSH, remote_command()],
+        [*SSH, command],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
@@ -203,14 +211,32 @@ def main():
                 line = process.stdout.readline(32769)
                 require(0 < len(line) <= 32768 and line.endswith(b"\n"), "unexpected peer record")
                 record = json.loads(line)
+                if record.get("phase") == "stopped":
+                    frames = record.get("locations")
+                    require(
+                        isinstance(frames, list)
+                        and len(frames) <= 5
+                        and all(
+                            isinstance(row, list)
+                            and len(row) == 2
+                            and row[0]
+                            in {"redis_receive.py", "redis_profile.py", "bridge.py", "receiver.py"}
+                            and type(row[1]) is int
+                            and 0 < row[1] <= 9999
+                            for row in frames
+                        ),
+                        "invalid stopped receipt",
+                    )
+                    print("Stopped at reviewed source positions:", frames, file=sys.stderr)
+                    raise ValueError("receiver stopped")
                 if record.get("phase") == "done":
                     require(
                         set(record) == {"phase", "gets", "bytes"}
-                        and set(grant.keys) == set(OFFLINE_POINTS)
+                        and set(grant.keys) == set(grant.points)
                         and type(record["gets"]) is int
-                        and len(grant.issued) <= record["gets"] <= 645
+                        and len(grant.issued) <= record["gets"] <= grant.max_gets
                         and type(record["bytes"]) is int
-                        and 0 < record["bytes"] <= 1388249088,
+                        and 0 < record["bytes"] <= max_bytes,
                         "invalid peer completion",
                     )
                     done = record
@@ -221,7 +247,15 @@ def main():
                 answer = (
                     "accepted"
                     if key is None
-                    else url(key, role, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+                    else url(
+                        key,
+                        role,
+                        # Keep the verifier's strict future-date rejection. Signing two seconds
+                        # in the past absorbs observed subsecond skew and shortens actual TTL.
+                        (datetime.now(timezone.utc) - timedelta(seconds=2)).strftime(
+                            "%Y%m%dT%H%M%SZ"
+                        ),
+                    )
                 )
                 process.stdin.write(answer.encode("ascii") + b"\n")
                 process.stdin.flush()

@@ -1,0 +1,43 @@
+---
+- name: Install the one-time Redis grant receiver on node-0
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    program_dir: /opt/soyspray-redis-anchor
+  tasks:
+    - name: Check intended node
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0'
+    - name: Check existing program directories
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop: ["{{ program_dir }}", "{{ program_dir }}/shared"]
+      register: redis_program_dirs
+    - name: Require private root-owned program directories
+      ansible.builtin.assert:
+        that: not item.stat.exists or (item.stat.isdir and not item.stat.islnk and item.stat.uid == 0 and item.stat.mode == '0700')
+      loop: "{{ redis_program_dirs.results }}"
+    - name: Create isolated directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop: ["{{ program_dir }}", "{{ program_dir }}/shared"]
+    - name: Install only receiving code
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ program_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: redis_profile.py, dest: redis_profile.py}
+        - {src: redis_receive.py, dest: redis_receive.py}
+        - {src: ../mirror/anchor.py, dest: shared/anchor.py}
+        - {src: ../mirror/bridge.py, dest: shared/bridge.py}
+        - {src: ../mirror/receiver.py, dest: shared/receiver.py}
+        - {src: ../mirror/redis_point.py, dest: shared/redis_point.py}
