@@ -16,8 +16,8 @@ ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:6404a416718bd7aad943c67a25a7bb
 ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
 ```
 The official installation requires CloudNativePG 1.26 or newer and installs
-in the operator namespace, `cnpg-system`. The repository chart `0.26.0`
-declares operator version `1.27.0`.
+in the operator namespace, `cnpg-system`. The repository chart `0.27.1`
+declares operator version `1.28.1`.
 
 Procedure references:
 
