@@ -39,7 +39,11 @@ GROUP = "recurring-job-group.longhorn.io/durable-small"
 DAILY = "durable-small-daily"
 TAG = "soyspray.vip/durable-source"
 MIB = 1024**2
-INDEPENDENT = {"mosquitto-data": "seagate-mqtt-src", "jellyfin-config-v2": "seagate-jf-src"}
+INDEPENDENT = {
+    "mosquitto-data": "seagate-mqtt-src",
+    "jellyfin-config-v2": "seagate-jf-src",
+    "home-assistant-config": "seagate-ha-src",
+}
 
 
 def original(api, claim, *, independent=False):

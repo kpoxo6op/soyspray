@@ -186,3 +186,12 @@ spec:
             severity: warning
           annotations:
             summary: "The verified Seagate SQL application point {{ $labels.lease }} is missing or over 26 hours old"
+        - alert: HomeAssistantFrozenHomePointStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-ha-source"}) > 93600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-ha-source"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The last verified independently captured Home Assistant point is missing or over 26 hours old"

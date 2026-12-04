@@ -1,0 +1,65 @@
+---
+- name: Verify frozen Home Assistant recovery on the existing Seagate
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    ha_dir: /opt/soyspray-ha-points
+    ha_action: stage
+  tasks:
+    - name: Require an explicit supported operation
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and ha_action in ['stage', 'seed', 'enroll', 'cycle']
+    - name: Install the private operator directory
+      ansible.builtin.file:
+        path: "{{ ha_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install frozen-source and encrypted-repository recovery code
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ ha_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: points.py, dest: points.py}
+        - {src: scratch.py, dest: scratch.py}
+        - {src: repository.py, dest: repository.py}
+        - {src: ../longhorn-home/durable/operation.py, dest: operation.py}
+        - {src: ../longhorn-home/durable/claims.json, dest: claims.json}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+        - {src: ../longhorn-home/source-snapshots/source_schedule.py, dest: source_schedule.py}
+        - {src: ../../../../scripts/check_durable_data.py, dest: check_durable_data.py}
+    - name: Stage the native recovery worker and schedule
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/soyspray-ha-points.{{ item }}"
+        mode: '0644'
+      loop: [service, timer]
+    - name: Reload native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Run the selected bounded source-specific qualification
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ ha_dir }}/points.py", "{{ ha_action }}"]
+      when: ha_action in ['seed', 'enroll']
+      register: ha_report
+      changed_when: "'CHANGED ' in ha_report.stdout or ha_action == 'enroll'"
+    - name: Return aggregate recovery evidence
+      ansible.builtin.debug:
+        var: ha_report.stdout_lines
+      when: ha_action in ['seed', 'enroll']
+    - name: Activate the independent reader after producer registration
+      ansible.builtin.systemd:
+        name: soyspray-ha-points.timer
+        enabled: true
+        state: started
+      when: ha_action == 'enroll'
+    - name: Exercise the normal worker entry point
+      ansible.builtin.systemd:
+        name: soyspray-ha-points.service
+        state: started
+      when: ha_action == 'cycle'

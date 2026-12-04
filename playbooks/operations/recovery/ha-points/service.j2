@@ -1,0 +1,13 @@
+[Unit]
+Description=Restore the registered Home Assistant recovery point on Seagate
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+LimitCORE=0
+MemoryMax=2200M
+MemorySwapMax=0
+Nice=10
+TimeoutStartSec=35min
+ExecStart=/usr/bin/python3 -EsB {{ ha_dir }}/points.py cycle

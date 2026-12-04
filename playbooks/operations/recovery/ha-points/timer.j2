@@ -1,0 +1,8 @@
+[Unit]
+Description=Observe the independent daily Home Assistant point and verify recovery
+[Timer]
+OnCalendar=*-*-* *:14,44:00 UTC
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target
