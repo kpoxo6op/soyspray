@@ -10,7 +10,8 @@ import resource
 import shlex
 import stat
 import subprocess
-from datetime import datetime, timezone
+import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -210,6 +211,24 @@ def run_session(grant, command, max_bytes):
                 line = process.stdout.readline(32769)
                 require(0 < len(line) <= 32768 and line.endswith(b"\n"), "unexpected peer record")
                 record = json.loads(line)
+                if record.get("phase") == "stopped":
+                    frames = record.get("locations")
+                    require(
+                        isinstance(frames, list)
+                        and len(frames) <= 5
+                        and all(
+                            isinstance(row, list)
+                            and len(row) == 2
+                            and row[0]
+                            in {"redis_receive.py", "redis_profile.py", "bridge.py", "receiver.py"}
+                            and type(row[1]) is int
+                            and 0 < row[1] <= 9999
+                            for row in frames
+                        ),
+                        "invalid stopped receipt",
+                    )
+                    print("Stopped at reviewed source positions:", frames, file=sys.stderr)
+                    raise ValueError("receiver stopped")
                 if record.get("phase") == "done":
                     require(
                         set(record) == {"phase", "gets", "bytes"}
@@ -228,7 +247,15 @@ def run_session(grant, command, max_bytes):
                 answer = (
                     "accepted"
                     if key is None
-                    else url(key, role, datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+                    else url(
+                        key,
+                        role,
+                        # Keep the verifier's strict future-date rejection. Signing two seconds
+                        # in the past absorbs observed subsecond skew and shortens actual TTL.
+                        (datetime.now(timezone.utc) - timedelta(seconds=2)).strftime(
+                            "%Y%m%dT%H%M%SZ"
+                        ),
+                    )
                 )
                 process.stdin.write(answer.encode("ascii") + b"\n")
                 process.stdin.flush()

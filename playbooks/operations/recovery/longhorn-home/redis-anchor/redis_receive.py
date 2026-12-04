@@ -6,6 +6,8 @@ import os
 import resource
 import sys
 import time
+import traceback
+from pathlib import Path
 
 from redis_profile import BYTES, GETS, LEAF, POINT, admit_live, bridge, open_root, transport
 
@@ -87,5 +89,14 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
+    except Exception as exc:
+        # Send source locations from reviewed modules only. Exception messages, locals,
+        # request URLs and private object names must never enter the control channel.
+        allowed = {"redis_receive.py", "redis_profile.py", "bridge.py", "receiver.py"}
+        frames = [
+            [Path(filename).name, lineno]
+            for filename, lineno, _, _ in traceback.extract_tb(exc.__traceback__)
+            if Path(filename).name in allowed
+        ]
+        print(json.dumps({"phase": "stopped", "locations": frames[-5:]}), flush=True)
         sys.exit("Redis receiver stopped; inspect its private accounting before resuming.")
