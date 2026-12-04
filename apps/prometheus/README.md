@@ -11,7 +11,7 @@ The package keeps these Application identities and versions:
 | Application | Source | Version |
 | --- | --- | --- |
 | `kube-prometheus-stack` | `prometheus-community/kube-prometheus-stack` through Kustomize | `78.2.0` |
-| `prometheus-crds` | `prometheus-community/prometheus-operator-crds` | `16.0.1` |
+| `prometheus-crds` | `prometheus-community/prometheus-operator-crds` | `33.0.2` |
 | `prometheus-config` | `apps/prometheus/config` | `main` |
 
 The native definitions use separate AppProjects. The stack project cannot manage
