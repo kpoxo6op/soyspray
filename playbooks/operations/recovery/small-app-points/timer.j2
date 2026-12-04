@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule verified Seagate Restic points for {{ item }}
+[Timer]
+OnCalendar=*-*-* 06,07,08:{{ "%02d" | format(small_index * 8 + 3) }}:00 UTC
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target

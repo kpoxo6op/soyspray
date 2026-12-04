@@ -162,3 +162,17 @@ spec:
             severity: warning
           annotations:
             summary: "Redis's last Seagate point with a real application read is over 26 hours old or missing"
+        - alert: SmallApplicationHomePointStale
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(bl-cfg|bl-data|ll-books|ll-cfg|qbt|zigbee)-source"}) > 93600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-bl-cfg-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-bl-data-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-ll-books-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-ll-cfg-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-qbt-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-zigbee-source"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The verified Seagate application source {{ $labels.lease }} is missing or over 26 hours old"

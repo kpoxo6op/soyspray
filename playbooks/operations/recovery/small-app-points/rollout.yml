@@ -1,0 +1,68 @@
+---
+- name: Install daily Restic application input recovery on node-0
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    small_dir: /opt/soyspray-small-app-points
+    small_action: stage
+    small_claims: [booklore-config, booklore-data, lazylibrarian-books, lazylibrarian-config, qbittorrent-config, zigbee2mqtt-data]
+    small_selected: "{{ small_claims }}"
+  tasks:
+    - name: Require exact eligible claims and receiver
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0' and small_action in ['stage', 'activate']
+          - small_selected | length > 0 and small_selected | difference(small_claims) | length == 0
+    - name: Prepare a private program directory
+      ansible.builtin.file:
+        path: "{{ small_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install guarded application recovery and registration
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ small_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: points.py, dest: points.py}
+        - {src: checks.py, dest: checks.py}
+        - {src: fileset.py, dest: fileset.py}
+        - {src: ../longhorn-home/durable/claims.json, dest: claims.json}
+        - {src: ../vaultwarden-points/points.py, dest: common_points.py}
+        - {src: ../vaultwarden-points/archive.py, dest: archive.py}
+        - {src: ../vaultwarden-points/proof.py, dest: proof.py}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+    - name: Install the fixed source service
+      ansible.builtin.template:
+        src: service.j2
+        dest: /etc/systemd/system/soyspray-small-app@.service
+        mode: '0644'
+    - name: Stage separate native timers for independent source outcomes
+      ansible.builtin.template:
+        src: timer.j2
+        dest: "/etc/systemd/system/soyspray-small-app@{{ item }}.timer"
+        mode: '0644'
+      loop: "{{ small_claims }}"
+      loop_control:
+        index_var: small_index
+    - name: Reload native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Capture and restore each selected source through its normal unit
+      ansible.builtin.systemd:
+        name: "soyspray-small-app@{{ item }}.service"
+        state: started
+      loop: "{{ small_selected }}"
+      when: small_action == 'activate'
+    - name: Activate only successfully exercised source schedules
+      ansible.builtin.systemd:
+        name: "soyspray-small-app@{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: "{{ small_selected }}"
+      when: small_action == 'activate'
