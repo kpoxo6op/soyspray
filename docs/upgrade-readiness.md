@@ -1,4 +1,4 @@
-# Kubernetes 1.36 and Ubuntu 24.04 readiness
+# Kubernetes 1.36 and Ubuntu LTS upgrades
 
 This is a runbook, researched on 2026-10-07. It authorizes no live operation.
 Production remains Kubernetes 1.35.4, Ubuntu 22.04 and stock Kubespray v2.31.0.
@@ -29,9 +29,9 @@ execution; do not substitute `master` defaults or skip Kubespray minors.
 
 Its [checksum inventory](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/roles/kubespray_defaults/vars/main/checksums.yml)
 supports Kubernetes 1.34–1.36: 1.34.0–1.34.11, 1.35.0–1.35.8 and
-1.36.0–1.36.4. The default is **1.36.4**. Kubernetes 1.36.5 is available today
-but is absent from this tag's checksums: choose a later official v2.32 patch
-with its checksum, or use 1.36.4 after reviewing its security status. Never
+1.36.0–1.36.4. The default is **1.36.4**. On 2026-12-04, upstream listed Kubernetes 1.36.7
+and v2.32.0 remained the only v2.32 tag. The amd64 kubeadm, kubelet and kubectl
+checksums all stop at 1.36.4. Review intervening security fixes before rollout. Never
 invent a checksum or treat the current upstream README as this tag's matrix.
 
 The tag's [README](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/README.md)
@@ -240,3 +240,17 @@ format disks, delete PVCs, flush active maps or continue to another node.
 An OS source revert does not undo a release upgrade. The recovery plan must
 include a verified OS backup or reviewed retained-disk recovery, not a blind
 reinstall. Large media trees are outside the selected node-local backup scope.
+
+### Ubuntu 24.04 → 26.04
+
+Use two separate LTS upgrades. On 22.04 the release upgrader offers 24.04.5.
+Finish readd and service recovery on all three 24.04 nodes before starting the
+second pass. Confirm that 26.04 LTS is offered by `do-release-upgrade -c` on
+the upgraded nodes, then repeat the serial removal, in-place upgrade and readd
+with the new Ubuntu/kernel and driver compatibility checks. Use the normal LTS
+channel for both passes.
+
+Node-0 also hosts the encrypted backup filesystems on the Seagate disk,
+node-1 runs independent restore checks, and node-2 hosts streaming database
+replicas on local SSDs. Check the mounts, systemd units, WAL continuity and
+independent restore receipts for each affected service before the next node.
