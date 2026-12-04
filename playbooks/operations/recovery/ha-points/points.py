@@ -132,7 +132,9 @@ def main(action):
     d.require(action in ("seed", "enroll", "cycle", "status"), "Unknown action")
     os.umask(0o077)
     with Path("/run/lock/soyspray-durable-small-home.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # The scheduled unit bounds its entire run, including contention for shared scratch.
+        flags = fcntl.LOCK_EX if action == "cycle" else fcntl.LOCK_EX | fcntl.LOCK_NB
+        fcntl.flock(lock, flags)
         api = d.Api()
         with repo.area(C) as (ctrl, store):
             keys = receipt_keys(ctrl)
