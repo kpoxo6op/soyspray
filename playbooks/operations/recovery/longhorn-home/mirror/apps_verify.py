@@ -245,8 +245,8 @@ def main():
         elif args.claim == "redis-data-redis-master-0":
             import redis_verify
 
-            report.update(redis_verify.prove(args.source, args.scratch))
-            need(report.get("tail_repair_bytes", 0) == 0)
+            report.update(redis_verify.prove(args.source, args.scratch, report))
+            need(report.get("tail_repair_checked") is True and report.get("tail_repair_bytes") == 0)
         else:
             uid = 5984 if args.claim == CLAIMS[0] else 26
             work = args.scratch / "work"

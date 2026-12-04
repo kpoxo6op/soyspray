@@ -26,3 +26,21 @@ def test_grant_refuses_an_extra_reservation(gets, size):
     budget = Budget(SimpleNamespace(gets=gets, bytes=size))
     with pytest.raises(redis_profile.transport.Refused):
         budget.reserve("never-sent", 1048576)
+
+
+def test_current_redis_manifest_accepts_only_numeric_incremental_offset(tmp_path):
+    from redis_verify import MANIFEST, members
+
+    directory = tmp_path / MANIFEST.parent
+    directory.mkdir()
+    names = ("appendonly.aof.1.base.rdb", "appendonly.aof.1.incr.aof")
+    for name in names:
+        (directory / name).touch()
+    manifest = tmp_path / MANIFEST
+    first = f"file {names[0]} seq 1 type b\n"
+    second = f"file {names[1]} seq 1 type i startoffset 123\n"
+    manifest.write_text(first + second)
+    assert members(tmp_path)[2] == MANIFEST.parent / names[1]
+    manifest.write_text(first + second.replace("123", "not-a-number"))
+    with pytest.raises(ValueError):
+        members(tmp_path)

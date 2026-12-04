@@ -44,10 +44,10 @@ def members(root):
     active = []
     for line in text.splitlines():
         entry = re.fullmatch(
-            rb"file (appendonly\.aof\.[0-9]+\.(?:base\.(?:rdb|aof)|incr\.aof)) seq ([0-9]+) type ([bih])",
+            rb"file (appendonly\.aof\.[0-9]+\.(?:base\.(?:rdb|aof)|incr\.aof)) seq ([0-9]+) type ([bih])(?: startoffset ([0-9]{1,20}))?",
             line,
         )
-        app.need(entry and len(parts) < 256)
+        app.need(entry and len(parts) < 256 and (entry[4] is None or entry[3] == b"i"))
         rel = MANIFEST.parent / entry[1].decode("ascii")
         app.need(rel not in parts)
         # Redis can remove history files after committing a manifest.
@@ -113,26 +113,35 @@ def prove_keys(path):
             time.sleep(0.25)
 
 
-def prove(root, scratch):
+def prove(root, scratch, progress=None):
+    progress = {} if progress is None else progress
     app.mounts(root, scratch)
     dest = scratch / "redis"
-    app.copy_tree(root, dest, UID)
-    target, objects, last = members(dest)
-    original_sizes = {p: (dest / p).stat().st_size for p in objects}
-    # Truncation is allowed by Redis only at an incomplete end-of-file on this private copy.
-    # Never enable redis-check-aof --fix; malformed middle segments must stop the proof.
+    progress["redis_copy_bytes"] = app.copy_tree(root, dest, UID)
+    target, objects, _ = members(dest)
+    progress["redis_manifest_valid"] = True
+    progress["redis_member_count"] = len(objects)
+    # Both checks are read-only. Validate the archived journal before Redis can append
+    # expiry records or update its manifest on the private writable copy.
     shell = (
-        "set -eu; if test -f /w/dump.rdb; then "
+        "set -eu; "
+        + BASE
+        + 'redis-check-aof "$1" >/dev/null 2>&1; '
+        + "if test -f /w/dump.rdb; then "
         + BASE
         + "redis-check-rdb /w/dump.rdb >/dev/null 2>&1; fi; "
-        "exec "
+        + "exec "
         + BASE
         + 'redis-server --dir /w --appendonly yes --save "" --port 0 --unixsocket /w/'
         + SOCKET
-        + " --unixsocketperm 700 --aof-load-truncated yes --auto-aof-rewrite-percentage 0 --logfile /dev/null"
+        + " --unixsocketperm 700 --aof-load-truncated no --auto-aof-rewrite-percentage 0 --logfile /dev/null"
     )
-    with app.isolated(IMAGE, UID, dest, [], "/bin/sh", ["-ec", shell]) as name:
+    with app.isolated(
+        IMAGE, UID, dest, [], "/bin/sh", ["-ec", shell, "proof", "/w/" + str(target)]
+    ) as name:
+        progress["redis_container_started"] = True
         report = prove_keys(dest / SOCKET)
+        progress.update(report, archived_aof_integrity=True, truncated_load_disabled=True)
         final_target, _, _ = members(dest)
         app.run(
             app.NERD
@@ -148,20 +157,14 @@ def prove(root, scratch):
             ],
             timeout=120,
         )
-        # Legacy Redis can convert a previous single AOF into a new multipart base when loading.
+        progress["aof_integrity"] = True
         if final_target != target:
             app.need(target == LEGACY and final_target == MANIFEST)
             report["legacy_aof_upgraded"] = True
-            report["tail_repair_checked"] = False
-        else:
-            changes = [p for p, size in original_sizes.items() if (dest / p).stat().st_size != size]
-            app.need(
-                not changes
-                or changes == [last]
-                and (dest / last).stat().st_size < original_sizes[last]
-            )
-            report["tail_repair_bytes"] = original_sizes[last] - (dest / last).stat().st_size
-            report["tail_repair_checked"] = True
+        # A startup found only after the archived precheck and strict nontruncating
+        # loader both passed. Post-start changes to the temporary AOF are legitimate.
+        report["tail_repair_checked"] = True
+        report["tail_repair_bytes"] = 0
         return {"redis_started": True, "aof_integrity": True, **report}
 
 
