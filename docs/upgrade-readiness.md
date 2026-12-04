@@ -127,6 +127,22 @@ access and public/user checks on 1.36; keep application images unchanged during
 the foundation upgrade. Kong CRDs are retained, but no Kong operator is running.
 CSI sidecars belong to the Longhorn version, not a separate upgrade owner.
 
+### Release check on 2026-12-04
+
+Use these upstream releases as candidates for the ordered transitions below.
+Check the applicable upgrade notes, supported combinations and current patch
+again at each merge.
+
+| Component | Published candidate and upgrade constraint |
+| --- | --- |
+| cert-manager | [1.18.6, 1.19.6, 1.20.5, 1.21.3](https://github.com/cert-manager/cert-manager/releases), one minor at a time. The 1.18 controller changes both private-key reuse and CertificateRequest history defaults. |
+| Barman Cloud and CNPG | [Plugin 0.16.0](https://github.com/cloudnative-pg/plugin-barman-cloud/releases/tag/v0.16.0) and [CNPG 1.30.2](https://github.com/cloudnative-pg/cloudnative-pg/releases/tag/v1.30.2). Verify plugin transport and both production and home standby archive identities before and after each change. |
+| Longhorn | [1.10.5, 1.11.3, 1.12.2 and 1.13.0](https://github.com/longhorn/longhorn/releases). Include manager, engine and restore checks at each hop. |
+| Argo CD | [3.6.4](https://github.com/argoproj/argo-cd/releases/tag/v3.6.4). Its [tested matrix](https://github.com/argoproj/argo-cd/blob/v3.6.4/docs/operator-manual/tested-kubernetes-versions.md) includes 1.35 and 1.36. Review migrations from 2.14 through 3.6. |
+| ExternalDNS and Reflector | [ExternalDNS 0.24.0](https://github.com/kubernetes-sigs/external-dns/releases/tag/v0.24.0) and [Reflector 10.0.81](https://github.com/emberstack/kubernetes-reflector/releases/tag/v10.0.81). Resolve the chart versions that actually ship these images. |
+| Monitoring | [kube-prometheus-stack 94.4.2](https://github.com/prometheus-community/helm-charts/blob/kube-prometheus-stack-94.4.2/charts/kube-prometheus-stack/Chart.yaml) bundles operator 0.95.2. Upgrade separately owned CRDs in the reviewed order and verify discovery, dashboards and alert delivery. |
+| Ingress replacement | [Envoy Gateway 1.10.0](https://github.com/envoyproxy/gateway/releases/tag/v1.10.0) uses Gateway API 1.6.1 and supports Kubernetes 1.34–1.37 in its [matrix](https://gateway.envoyproxy.io/news/releases/matrix/). Validate every route and cutover on a temporary address first. |
+
 ## Prerequisites, in order
 
 Each step is a CI-green merged PR, followed by native and user-boundary
