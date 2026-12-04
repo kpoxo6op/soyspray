@@ -98,3 +98,23 @@ The every-minute guard records free space, exact source and archive WAL segments
 The weekly drill uses a second completed base's WAL location as a historical target for its predecessor, restores onto a clean node-1 scratch PVC and verifies the expected application table and LSN. During ramp-up it selects the oldest available pair. When enough bases exist it chooses a target at or before the 30-day Authentik or 60-day Immich boundary. Inspect `/var/lib/soyspray-cnpg-home/<source>-continuous.json` for the native catalog and latest samples and `<source>-historical.json` for the successfully tested target age and restore time. A sampled age or one successful drill does not prove intervening WAL continuity after a timeline change. The writer and reader have no archive-delete capability. The separate local maintenance identity and guarded retirement of full bases and WAL are documented in [home retention](../home-retention/README.md#secondary-archives-and-barman). Source capacity and historical drill receipts gate AWS retirement.
 
 The minute guard records the actual free bytes above the lane's stop reserve and freezes one summary per fully observed 24-hour interval. Each summary includes the peak additional physical allocation seen in that interval. A gap of five minutes discards the partial interval and starts a fresh observation sequence. The latest verified base gets one bounded local metadata LIST for its stored size. Capacity forecasts require seven complete consecutive days with positive growth and a qualified first recovery point. The guard divides current headroom by the highest rate observed in those seven days. It alerts when projected time to the physical floor falls below the remaining initial recovery window or seven days, whichever is longer. This projection triggers a local warning only. Real free space controls the protective stop. The bounded daily samples and per-base sizes are available in the source's continuous JSON state on node-0.
+
+
+## Authentik source-offline recovery proof
+
+Run the registered 3 December Authentik archive proof while production PostgreSQL
+is unavailable. It uses the existing Kubernetes control plane, the independent
+Seagate reader and the registered host escrow. From the operator checkout run
+`ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b --check playbooks/operations/recovery/cnpg-home/offline.yml`.
+Omitting `--check` performs the isolated restore on node-1, then releases the RAM slot.
+
+This incident entry restores base `20261203T040912` through the terminal SWITCH
+record in the E3 WAL segment of timeline 28. The later base provides a second
+catalog record for the interval. The proof checks the base payload, timeline
+history and all 36 closed segments through E3, decodes the terminal WAL with
+the pinned PostgreSQL image, and requires the restored database to report
+the exact replay stop and an Authentik application row. The receipt in
+`/var/lib/soyspray-cnpg-home/authentik-offline-<token>.json` is published
+after release of the disposable Kubernetes resources and the 3 GiB RAM mount.
+Production service recovery, the 30-day policy window and subsequent
+transactions each require separate evidence.
