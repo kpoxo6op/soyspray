@@ -265,7 +265,12 @@ def enroll(api, base):
         },
     )
     schedule.member(v, JOB, True)
-    watch.lease(api, "jellyfin", "enrolled", datetime.now(timezone.utc))
+    watch.lease(
+        api,
+        "jellyfin",
+        "enrolled",
+        watch.stamp(api.get("ConfigMap", WINDOW, base.ns)["metadata"]["creationTimestamp"]),
+    )
     return {"status": "enrolled", "utc_cron": schedule.spec(JOB)["cron"]}
 
 

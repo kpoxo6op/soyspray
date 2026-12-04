@@ -53,6 +53,7 @@
         argv: [/usr/bin/python3, -EsB, "{{ jf_dir }}/jellyfin.py", "{{ jf_action }}"]
       when: jf_action != 'stage'
       register: jf_report
+      changed_when: "'CHANGED ' in jf_report.stdout or jf_action == 'enroll'"
     - name: Report the outcome
       ansible.builtin.debug:
         var: jf_report.stdout_lines
