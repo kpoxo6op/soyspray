@@ -1,0 +1,74 @@
+---
+- name: Deploy the isolated Jellyfin configuration recovery worker
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    jf_dir: /opt/soyspray-jellyfin-config-home
+    jf_action: stage
+  tasks:
+    - name: Validate the selected operation
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and jf_action in ['stage', 'seed', 'enroll', 'cycle']
+    - name: Read the active shared receiver admission policy
+      ansible.builtin.stat:
+        path: /opt/soyspray-durable-home-proof/capacity.py
+        checksum_algorithm: sha256
+      register: jf_node_policy
+    - name: Read the actual Boys worker's policy
+      ansible.builtin.stat:
+        path: /opt/soyspray-boys-home-proof/capacity.py
+        checksum_algorithm: sha256
+      delegate_to: node-1
+      register: jf_boys_policy
+    - name: Require the two active workers to agree on their reserve
+      ansible.builtin.assert:
+        that:
+          - jf_node_policy.stat.isreg and jf_node_policy.stat.uid == 0
+          - jf_boys_policy.stat.isreg and jf_boys_policy.stat.uid == 0
+          - jf_node_policy.stat.checksum == jf_boys_policy.stat.checksum
+    - name: Prepare the private source directory
+      ansible.builtin.file:
+        path: "{{ jf_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install the qualified source and verifier
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item }}"
+        dest: "{{ jf_dir }}/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - durable/jellyfin.py
+        - durable/operation.py
+        - durable/claims.json
+        - durable/payload.py
+        - source-snapshots/source_schedule.py
+        - monitor/watch.py
+    - name: Run the selected bounded operation
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ jf_dir }}/jellyfin.py", "{{ jf_action }}"]
+      when: jf_action != 'stage'
+      register: jf_report
+      changed_when: "'CHANGED ' in jf_report.stdout or jf_action == 'enroll'"
+    - name: Report the outcome
+      ansible.builtin.debug:
+        var: jf_report.stdout_lines
+      when: jf_action != 'stage'
+    - name: Install the native scheduled reader after successful enrollment
+      ansible.builtin.copy:
+        src: "durable/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: '0644'
+      loop: [soyspray-jellyfin-config-home.service, soyspray-jellyfin-config-home.timer]
+      when: jf_action == 'enroll'
+    - name: Activate the native reader
+      ansible.builtin.systemd:
+        name: soyspray-jellyfin-config-home.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: jf_action == 'enroll'

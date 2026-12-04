@@ -113,7 +113,9 @@ def verify_members(job, permitted):
 def spec(job):
     return {
         "name": job,
-        "cron": "5 16 * * *" if job == "seagate-mqtt-src" else SCHEDULE,
+        "cron": {"seagate-mqtt-src": "5 16 * * *", "seagate-jf-src": "35 4 * * *"}.get(
+            job, SCHEDULE
+        ),
         "groups": [job],
         "task": "snapshot-force-create",
         "retain": 2,

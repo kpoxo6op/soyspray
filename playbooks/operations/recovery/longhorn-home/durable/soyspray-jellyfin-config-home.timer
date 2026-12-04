@@ -1,0 +1,11 @@
+[Unit]
+Description=Read back the independent Jellyfin configuration capture
+
+[Timer]
+OnCalendar=*-*-* *:08,38:00 UTC
+Persistent=true
+AccuracySec=10s
+Unit=soyspray-jellyfin-config-home.service
+
+[Install]
+WantedBy=timers.target

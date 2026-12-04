@@ -68,3 +68,12 @@ def test_unregistered_job_cannot_join_local_source_group(monkeypatch):
     )
     with pytest.raises(RuntimeError, match="Group reused"):
         schedule.verify_members(schedule.HOME_JOB, {"pvc-one"})
+
+
+def test_jellyfin_daily_snapshot_does_not_change_existing_jobs():
+    config = schedule.spec("seagate-jf-src")
+    assert config["cron"] == "35 4 * * *"
+    assert config["task"] == "snapshot-force-create" and config["retain"] == 2
+    assert config["groups"] == ["seagate-jf-src"]
+    assert schedule.spec("seagate-mqtt-src")["cron"] == "5 16 * * *"
+    assert schedule.spec(schedule.HOME_JOB)["cron"] == schedule.SCHEDULE

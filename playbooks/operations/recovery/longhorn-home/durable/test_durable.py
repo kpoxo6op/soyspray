@@ -366,3 +366,15 @@ def test_hash_only_known_qbittorrent_socket(tmp_path, modules):
         path.rename(d / "another-socket")
         with pytest.raises(ValueError, match="Special entry"):
             payload.tree(tmp_path, 100, True)
+
+
+def test_independent_jellyfin_source_is_claim_specific(modules):
+    d, _ = modules
+    assert d.INDEPENDENT["jellyfin-config-v2"] == "seagate-jf-src"
+    for name in ("mosquitto-data", "booklore-mariadb", "home-assistant-config"):
+        with pytest.raises(d.PilotError, match="Unregistered recurring source"):
+            d.inspect(Mock(), name, "seagate-jf-src")
+    api = Mock()
+    api.get.return_value = None
+    with pytest.raises(d.PilotError, match="Expected all original objects"):
+        d.inspect(api, "jellyfin-config-v2", "seagate-jf-src")
