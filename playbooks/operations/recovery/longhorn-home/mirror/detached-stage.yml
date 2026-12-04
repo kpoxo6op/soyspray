@@ -1,0 +1,57 @@
+---
+- name: Stage only the detached recovery programs on the two operator nodes
+  hosts: node-0:node-1
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    tools_dir: /opt/soyspray-mirror-proof
+    shared_programs: [anchor.py, bridge.py, fixture.py, detached_fixture.py, detached_reader.py]
+    sender_programs: [receiver.py, detached.py]
+    reader_programs: [detached_node1.py]
+  tasks:
+    - name: Create root-only program directory
+      ansible.builtin.file:
+        path: "{{ tools_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install pinned record and reader implementations
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ tools_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: "{{ shared_programs + (sender_programs if inventory_hostname == 'node-0' else reader_programs) }}"
+    - name: Install reviewed optional application verifiers on the detached host
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ tools_dir }}/{{ item | basename }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: "{{ query('ansible.builtin.fileglob', playbook_dir + '/apps_*.py') }}"
+      when: inventory_hostname == 'node-1'
+      tags: [application]
+    - name: Create directories for existing Obsidian verification dependencies
+      ansible.builtin.file:
+        path: "{{ tools_dir }}/{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop: [apps, apps/obsidian-livesync, apps/obsidian-offsite-backup, apps/obsidian-offsite-backup/home, scripts]
+      when: inventory_hostname == 'node-1'
+      tags: [application]
+    - name: Stage reviewed application verification dependencies
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../../../{{ item }}"
+        dest: "{{ tools_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [apps/obsidian-livesync/check_restore.py, apps/obsidian-offsite-backup/home/pilot.py, scripts/restore_common.py]
+      when: inventory_hostname == 'node-1'
+      tags: [application]

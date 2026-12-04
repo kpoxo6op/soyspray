@@ -236,7 +236,7 @@ def main():
         mounts(args.source, args.scratch)
         report["failed_stage"] = 2
         if args.claim == "lazylibrarian-books":
-            report.update(apps_books.check(args.source, regular_files))
+            report.update(apps_books.check(args.source, regular_files, report))
         else:
             uid = 5984 if args.claim == CLAIMS[0] else 26
             work = args.scratch / "work"
@@ -255,8 +255,13 @@ def main():
         TimeoutError,
         subprocess.SubprocessError,
         ImportError,
-    ):
-        pass
+    ) as exc:
+        # Private exception text may contain identifiers or query results.
+        if isinstance(exc, OSError):
+            report["os_errno"] = exc.errno or 0
+        if isinstance(exc, subprocess.CalledProcessError):
+            report["command_exit"] = exc.returncode
+        report["timed_out"] = isinstance(exc, (TimeoutError, subprocess.TimeoutExpired))
     except Exception:
         # Never emit traceback, SQL, paths, or document content on the receipt channel.
         pass
