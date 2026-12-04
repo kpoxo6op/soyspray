@@ -35,19 +35,19 @@ def moment(t):
 
 
 @contextmanager
-def storage():
+def storage(leaf=LEAF, identities=IDS):
     with receiver.open_root() as anchor, receiver.fd_open("..", receiver.DIR, anchor) as home:
         archive.need(os.fstat(anchor).st_dev == os.fstat(home).st_dev, "Mounted storage differs")
         try:
-            os.mkdir(LEAF, 0o700, dir_fd=home)
+            os.mkdir(leaf, 0o700, dir_fd=home)
             os.fsync(home)
         except FileExistsError:
             pass
-        with receiver.fd_open(LEAF, receiver.DIR, home) as fd:
+        with receiver.fd_open(leaf, receiver.DIR, home) as fd:
             archive.need(os.fstat(fd).st_dev == os.fstat(home).st_dev, "Wrong archive filesystem")
             tree = bridge.PrivateTree(fd)
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            marker = json.dumps(IDS, sort_keys=True).encode()
+            marker = json.dumps(identities, sort_keys=True).encode()
             if tree.read("registered.json", 2048) is None:
                 archive.need(not os.listdir(fd), "Preexisting unknown archive")
                 tree.publish("registered.json", marker)

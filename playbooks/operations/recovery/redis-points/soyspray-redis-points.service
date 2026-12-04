@@ -1,0 +1,14 @@
+[Unit]
+Description=Capture and strictly restore registered Redis AOF on Seagate
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+LimitCORE=0
+LimitFSIZE=64M
+MemoryMax=512M
+MemorySwapMax=0
+Nice=10
+TimeoutStartSec=5min
+ExecStart=/usr/bin/python3 -EsB /opt/soyspray-redis-points/points.py capture

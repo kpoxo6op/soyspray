@@ -153,3 +153,12 @@ spec:
             severity: warning
           annotations:
             summary: "The real isolated Vaultwarden startup check on Seagate recovery data is missing or over 30 hours old"
+        - alert: RedisHomeApplicationPointStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-redis-source"}) > 93600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-redis-source"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Redis's last Seagate point with a real application read is over 26 hours old or missing"

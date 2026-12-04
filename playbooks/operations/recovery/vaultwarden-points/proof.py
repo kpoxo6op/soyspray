@@ -2,6 +2,7 @@
 
 import subprocess
 import time
+from contextlib import contextmanager
 
 NS = "lh-home-vw-logical"
 LABEL = {"soyspray.vip/home-restore": "vw-logical"}
@@ -18,9 +19,9 @@ def must(ok, why):
         raise Refused(why)
 
 
-def command(pod, argv, data=None, timeout=15):
+def command(pod, argv, data=None, timeout=15, ns=NS):
     return subprocess.run(
-        [*KUBE, "-n", NS, "exec", *(["-i"] if data else []), pod, "-c", "app", "--", *argv],
+        [*KUBE, "-n", ns, "exec", *(["-i"] if data else []), pod, "-c", "app", "--", *argv],
         input=data,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -82,18 +83,19 @@ def spec():
     }
 
 
-def run(api, wait, data, slot):
+@contextmanager
+def isolated(api, wait, slot, ns, label, image, pod_spec):
     pod = "audit-" + slot
-    api.ensure("Namespace", NS, "", LABEL)
+    api.ensure("Namespace", ns, "", label)
     api.ensure(
         "NetworkPolicy",
         "deny-all",
-        NS,
-        LABEL,
+        ns,
+        label,
         spec={"podSelector": {}, "policyTypes": ["Ingress", "Egress"]},
     )
     policies = api.request(
-        "GET", "/apis/networking.k8s.io/v1/namespaces/" + NS + "/networkpolicies"
+        "GET", "/apis/networking.k8s.io/v1/namespaces/" + ns + "/networkpolicies"
     )["items"]
     must(
         len(policies) == 1
@@ -101,21 +103,18 @@ def run(api, wait, data, slot):
         and not policies[0]["spec"].get("egress"),
         "Isolation policy changed",
     )
-    existing = api.get("Pod", pod, NS)
+    existing = api.get("Pod", pod, ns)
     if existing:
-        must(
-            existing["metadata"].get("labels") == LABEL
-            and existing["status"].get("phase") in ("Failed", "Succeeded"),
-            "Previous audit still running or foreign",
-        )
-        api.remove("Pod", pod, NS, LABEL, checked=existing)
-        for _ in range(12):
-            if not api.get("Pod", pod, NS):
-                break
-            time.sleep(1)
-    owned = api.ensure("Pod", pod, NS, LABEL, spec=spec())
+        must(existing["metadata"].get("labels") == label, "Foreign audit pod")
+        if existing["status"].get("phase") in ("Failed", "Succeeded"):
+            api.remove("Pod", pod, ns, label, checked=existing)
+            for _ in range(12):
+                if not api.get("Pod", pod, ns):
+                    break
+                time.sleep(1)
+    owned = api.ensure("Pod", pod, ns, label, spec=pod_spec)
     try:
-        live = wait(api, "Pod", pod, NS, lambda p: p["status"].get("phase") == "Running", 60)
+        live = wait(api, "Pod", pod, ns, lambda p: p["status"].get("phase") == "Running", 60)
         must(
             live["metadata"]["uid"] == owned["metadata"]["uid"]
             and live["spec"]["nodeName"] == "node-1"
@@ -127,9 +126,31 @@ def run(api, wait, data, slot):
                 for v in live["spec"]["volumes"]
             )
             and not any(live["spec"].get(k) for k in ("hostNetwork", "hostIPC", "hostPID"))
-            and live["status"]["containerStatuses"][0]["imageID"] == IMAGE,
+            and live["status"]["containerStatuses"][0]["imageID"] == image,
             "Audit pod identity changed",
         )
+        must(
+            command(
+                pod,
+                [
+                    "/bin/sh",
+                    "-ec",
+                    'test -z "$(find /data -mindepth 1 -maxdepth 1 -printf x -quit)"',
+                ],
+                ns=ns,
+            )
+            == 0,
+            "Previous test data present; refuse a second transfer",
+        )
+        yield pod
+    finally:
+        real = api.get("Pod", pod, ns)
+        if real and real["metadata"]["uid"] == owned["metadata"]["uid"]:
+            api.remove("Pod", pod, ns, label, checked=real)
+
+
+def run(api, wait, data, slot):
+    with isolated(api, wait, slot, NS, LABEL, IMAGE, spec()) as pod:
         must(
             command(
                 pod,
@@ -157,7 +178,3 @@ def run(api, wait, data, slot):
             command(pod, ["/bin/sh", "-ec", await_http], timeout=65) == 0,
             "Isolated Vaultwarden did not answer HTTP 200",
         )
-    finally:
-        real = api.get("Pod", pod, NS)
-        if real and real["metadata"]["uid"] == owned["metadata"]["uid"]:
-            api.remove("Pod", pod, NS, LABEL, checked=real)
