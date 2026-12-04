@@ -1,0 +1,52 @@
+---
+- name: Resume the registered Authentik home standby after its source-member repair
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    tool_dir: /opt/soyspray-cnpg-home
+    resume_action: "{{ authentik_incident_action | default('inspect') }}"
+  environment:
+    AUTHENTIK_WAL_E3: "{{ authentik_wal_e3 }}"
+    AUTHENTIK_WAL_E4: "{{ authentik_wal_e4 }}"
+  tasks:
+    - name: Require the registered node and an explicit supported action
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - resume_action in ['inspect', 'resume']
+    - name: Check admission with the existing registry and native readers
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -B
+          - -c
+          - |
+            import sys
+            sys.path.insert(0, '/opt/soyspray-cnpg-home')
+            exec(compile(sys.stdin.read(), 'incident_resume.py', 'exec'))
+          - inspect
+        stdin: "{{ lookup('file', 'incident_resume.py') }}"
+      changed_when: false
+      check_mode: false
+    - name: Install the merged source-size correction and incident entry point
+      when: resume_action == 'resume' and not ansible_check_mode
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ tool_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [pilot.py, incident_resume.py]
+    - name: Run bounded wake under the native guard lock on node zero
+      when: resume_action == 'resume' and not ansible_check_mode
+      ansible.builtin.command:
+        argv:
+          - timeout
+          - --kill-after=10s
+          - 8m
+          - python3
+          - -B
+          - "{{ tool_dir }}/incident_resume.py"
+          - resume
+      changed_when: true
