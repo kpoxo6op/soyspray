@@ -18,8 +18,9 @@ ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b \
 
 Capture runs at minutes 02 and 32 UTC, with two bounded retry opportunities
 per half-hour. The worker leaves the established daily base and audit windows
-free. It uses the single executor lock, a six-minute deadline and a 32-day
-qualification window. It preserves the receiver's floor, forecast daily bases
+free. It uses the single executor lock, a six-minute deadline and a rolling ceiling of 1,536 registered half-hour points.
+The [source and receiver workers](../home-retention/README.md#secondary-archives-and-barman)
+rotate verified old points and preserve every referenced daily base. It preserves the receiver's floor, forecast daily bases
 and room for later small points. Source export is bounded at 64 MiB per
 successful interval and changed data at 8 MiB per point. Daily media/DB growth
 can exhaust these allowances. The systemd receipt records actual export size

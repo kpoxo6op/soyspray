@@ -55,4 +55,4 @@ ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b "$play" \
   -e secondary_stage=pause -e "secondary_lane=$LANE"
 ```
 
-Pause disables future home writes and lets an active attempt finish. Historical checks, alerting and every AWS writer continue. A deliberately paused lane eventually reports a stale source point. This rollout grants no authority to stop AWS, change retention, remove archive versions or free existing media.
+Pause disables future home writes and lets an active attempt finish. Historical checks, alerting and every AWS writer continue. A deliberately paused lane eventually reports a stale source point. The [secondary retention workers](../home-retention/README.md#secondary-archives-and-barman) maintain the new local archives using separate root-only identities.

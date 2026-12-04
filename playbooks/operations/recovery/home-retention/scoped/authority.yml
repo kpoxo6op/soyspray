@@ -1,0 +1,37 @@
+---
+- name: Qualify one dedicated local maintenance identity on its own Seagate receiver
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    scope_action: prepare
+    scope_dir: /opt/soyspray-home-retention/scoped
+  tasks:
+    - name: Pin the host, lane and operator's requested action
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - scope_lane in ['node', 'obsidian', 'authentik', 'immich-cnpg']
+          - scope_action in ['prepare', 'activate', 'verify', 'fixture']
+    - name: Create the private operator directory
+      ansible.builtin.file:
+        path: "{{ scope_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install the source-specific IAM configurator
+      ansible.builtin.copy:
+        src: authority.py
+        dest: "{{ scope_dir }}/authority.py"
+        owner: root
+        group: root
+        mode: '0600'
+    - name: Inspect, install or verify the dedicated profile
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ scope_dir }}/authority.py", "{{ scope_action }}", "{{ scope_lane }}"]
+      register: scope_result
+      changed_when: "scope_action != 'verify'"
+    - name: Report only the decision and verified boundaries
+      ansible.builtin.debug:
+        var: scope_result.stdout

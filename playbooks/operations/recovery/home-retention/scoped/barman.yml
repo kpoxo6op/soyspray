@@ -1,0 +1,69 @@
+---
+- name: Maintain registered native Barman recovery history
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    scope_dir: /opt/soyspray-home-retention/scoped
+    barman_action: stage
+  tasks:
+    - name: Pin source and action
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and barman_lane in ['authentik', 'immich-cnpg'] and barman_action in ['stage', 'enroll']
+    - name: Install the native catalog and edge verifier
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ scope_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [barman.py, handoff.py, authority.py]
+    - name: Install the native maintenance entry point
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/soyspray-barman-retention@.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Verify retained local Barman PITR history for %i
+          [Service]
+          Type=oneshot
+          UMask=0077
+          LimitCORE=0
+          Nice=15
+          TimeoutStartSec=10min
+          ExecStart=/usr/bin/python3 -EsB {{ scope_dir }}/barman.py apply %i
+    - name: Set catalog validation and retention cadence
+      ansible.builtin.copy:
+        dest: "/etc/systemd/system/soyspray-barman-retention@{{ barman_lane }}.timer"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Maintain local Barman archive {{ barman_lane }}
+          [Timer]
+          OnCalendar=*-*-* 06,18:{{ '27' if barman_lane == 'immich-cnpg' else '07' }}:00 UTC
+          AccuracySec=5s
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+    - name: Load units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Validate the actual catalog using the local Barman client
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ scope_dir }}/barman.py", plan, "{{ barman_lane }}"]
+      changed_when: false
+      register: catalog_plan
+    - name: Report aggregate catalog qualification
+      ansible.builtin.debug:
+        var: catalog_plan.stdout
+    - name: Exercise normal protected operation
+      ansible.builtin.systemd:
+        name: "soyspray-barman-retention@{{ barman_lane }}.service"
+        state: started
+      when: barman_action == 'enroll'
+    - name: Schedule within the existing encrypted receiver
+      ansible.builtin.systemd:
+        name: "soyspray-barman-retention@{{ barman_lane }}.timer"
+        state: started
+        enabled: true
+      when: barman_action == 'enroll'
