@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule Obsidian point {{ item.0 }}
+[Timer]
+OnCalendar={{ '*-*-* *:02,14,22,32,44,52:00 UTC' if item.0 == 'capture' else '*-*-* 17:18:00 UTC' }}
+Persistent=true
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

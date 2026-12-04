@@ -1,0 +1,16 @@
+[Unit]
+Description=Verify Obsidian half-hour recovery points on Seagate ({{ item.0 }})
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+User=root
+Environment="PATH=/var/lib/soyspray-home-executor/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment=PYTHONDONTWRITEBYTECODE=1
+MemoryMax=1200M
+MemorySwapMax=0
+LimitCORE=0
+TimeoutStartSec=6min
+Nice=10
+ExecStart=/var/lib/soyspray-secondary-steady/runtimes/{{ ob_revision }}/bin/python -EsB {{ ob_dir }}/points.py {{ item.0 }}

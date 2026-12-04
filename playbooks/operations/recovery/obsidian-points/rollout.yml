@@ -1,0 +1,64 @@
+---
+- name: Install measured half-hourly Obsidian logical recovery points
+  hosts: node-1
+  become: true
+  gather_facts: false
+  vars:
+    ob_action: stage
+    ob_dir: /opt/soyspray-obsidian-points
+    ob_state: /var/lib/soyspray-obsidian-points
+  tasks:
+    - name: Require the registered executor and operation
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-1' and ob_action in ['stage', 'activate']
+    - name: Read the deployed secondary release configuration
+      ansible.builtin.slurp:
+        src: /etc/soyspray-secondary-steady/obsidian.json
+      register: ob_conf
+      no_log: true
+    - name: Select the installed independent secondary runtime
+      ansible.builtin.set_fact:
+        ob_revision: "{{ (ob_conf.content | b64decode | from_json).revision }}"
+    - name: Require an exact public revision
+      ansible.builtin.assert:
+        that: ob_revision is match('^[a-f0-9]{40}$')
+    - name: Prepare private installed and receipt directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      loop: ["{{ ob_dir }}", "{{ ob_dir }}/scripts", "{{ ob_state }}"]
+    - name: Install recovery code and existing validators
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ ob_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: points.py, dest: points.py}
+        - {src: ../../../../apps/obsidian-livesync/check_restore.py, dest: check_restore.py}
+        - {src: ../../../../scripts/restore_common.py, dest: scripts/restore_common.py}
+    - name: Stage deterministic capture and isolated audit units
+      ansible.builtin.template:
+        src: "{{ item.1 }}.j2"
+        dest: "/etc/systemd/system/soyspray-obsidian-points-{{ item.0 }}.{{ item.1 }}"
+        mode: '0644'
+      loop: "{{ ['capture', 'audit'] | product(['service', 'timer']) | list }}"
+    - name: Reload the installed units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Exercise the normal entry point with a real application restore
+      ansible.builtin.systemd:
+        name: soyspray-obsidian-points-capture.service
+        state: started
+      when: ob_action == 'activate'
+    - name: Activate the two native timers after the first successful readback
+      ansible.builtin.systemd:
+        name: "soyspray-obsidian-points-{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: [capture, audit]
+      when: ob_action == 'activate'
