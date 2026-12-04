@@ -70,6 +70,46 @@ def record_rpo_sample(state, now, lag, verified_base):
     return gap
 
 
+def closed_wal_sample(state, archived, accepted, size, previous_commit):
+    # A commit in the preceding segment was inserted before changes in this one
+    # could reach a client. Its timestamp bounds the age at the time PostgreSQL
+    # confirmed successful publication to the Seagate archive.
+    last = state.get("closed_wal")
+    if last and archived == last["file"]:
+        return last["verified"]
+    if not last and state.get("rpo_observed_since"):
+        state["superseded_sampled_series_start"] = state["rpo_observed_since"]
+    receipt = {"file": archived, "accepted": accepted, "verified": False}
+    if (
+        last
+        and accepted > last["accepted"]
+        and archived[:8] == last["file"][:8]
+        and (wal_bounds(last["file"], size)[1] == wal_bounds(archived, size)[0])
+    ):
+        try:
+            previous = previous_commit(last["file"])
+            if previous is not None:
+                bound = accepted - previous
+                receipt.update(upper_seconds=round(bound, 6), verified=0 <= bound < 300)
+        except (RuntimeError, ValueError, subprocess.SubprocessError):
+            pass  # Missing WAL or an unreadable timestamp cannot qualify a period.
+    if not receipt["verified"]:
+        state["last_unqualified_closed_wal"] = receipt.copy()
+    state["closed_wal"] = receipt
+    return receipt["verified"]
+
+
+def preceding_commit(ns, pod, file):
+    # Decode one sealed file on the home standby once per archive advance.
+    # Transaction details stay in the pod. Only the last commit time leaves it.
+    script = r"""set -eo pipefail
+export TZ=UTC LC_ALL=C
+"$(pg_config --bindir)/pg_waldump" --path="$PGDATA/pg_wal" --rmgr=Transaction "$1" "$1" |
+sed -nE 's/^.*desc: COMMIT ([0-9-]+ [0-9:.]+) UTC.*$/\1/p' | tail -n 1"""
+    result = kube("exec", "-n", ns, pod, "-c", "postgres", "--", "bash", "-c", script, "wal", file)
+    return datetime.fromisoformat(result.strip() + "+00:00").timestamp() if result.strip() else None
+
+
 def capacity_runway(state, now, free, floor, days, first_point):
     # Whole-lane allocation includes all home WAL, bases, metadata and filesystem overhead.
     # Preserve at most one retention window of completed intervals, without forecasting
@@ -407,16 +447,19 @@ class Steady(Pilot):
             "postgres",
             "SELECT pg_is_in_recovery(), current_setting('archive_mode'), "
             "current_setting('primary_slot_name'), coalesce(last_archived_wal,''), "
-            "EXISTS (SELECT FROM pg_stat_wal_receiver WHERE status='streaming') FROM pg_stat_archiver",
+            "EXISTS (SELECT FROM pg_stat_wal_receiver WHERE status='streaming'), "
+            "coalesce(extract(epoch from last_archived_time), 0) FROM pg_stat_archiver",
         ).split("|")
         if pg[:3] != ["t", "always", ""] or pg[4] != "t":
             self.stop(state, "Standby streaming or archiving contract changed")
-        flush, frontier, segsize = sql(
+        flush, frontier, segsize, timeout_seconds = sql(
             self.ns,
             self.primary,
             "postgres",
             "SELECT lsn, pg_walfile_name(lsn), "
-            "pg_size_bytes(current_setting('wal_segment_size')) FROM pg_current_wal_flush_lsn() lsn",
+            "pg_size_bytes(current_setting('wal_segment_size')), "
+            "(SELECT setting FROM pg_settings WHERE name='archive_timeout') "
+            "FROM pg_current_wal_flush_lsn() lsn",
         ).split("|")
         require(re.fullmatch("[0-9A-F]{24}", frontier), "Unexpected source WAL name")
         archived = pg[3]
@@ -461,8 +504,23 @@ class Steady(Pilot):
         if lag >= 300:
             state["last_rpo_breach"] = now
         state["maximum_observed_lag"] = max(state.get("maximum_observed_lag", 0), lag)
+        closed_ok = True
+        if self.db == "authentik":
+            closed_ok = (
+                timeout_seconds == "270"
+                and bool(re.fullmatch("[0-9A-F]{24}", archived))
+                and closed_wal_sample(
+                    state,
+                    archived,
+                    float(pg[5]),
+                    int(segsize),
+                    lambda file: preceding_commit(self.ns, pod, file),
+                )
+            )
         previous = state.get("last_ready")
-        gap = record_rpo_sample(state, now, lag, bool(state.get("covered_bases_with_history")))
+        gap = record_rpo_sample(
+            state, now, lag, closed_ok and bool(state.get("covered_bases_with_history"))
+        )
         state.update(
             last_ready=now,
             free_bytes=free,
@@ -495,7 +553,7 @@ class Steady(Pilot):
         # The plugin reports DONE when the first segment can still be missing.
         # Publish a catalog only after checking the native first/last WAL range.
         covered = self.check_base_wal(state, window)
-        if covered and lag < 300:
+        if covered and lag < 300 and closed_ok:
             state.setdefault("rpo_observed_since", now)
         state["catalog"] = window
         usage = capacity_runway(
@@ -507,6 +565,7 @@ class Steady(Pilot):
             f"{self.db}: no completed recovery-point sample from {previous} to {now} ({gap}s)",
         )
         require(lag < 300, f"{self.db}: observed source WAL remained unarchived {lag}s")
+        require(closed_ok, f"{self.db}: closed WAL publication interval is unqualified")
         last = window.get("lastSuccessfulBackupTime")
         if not last:
             require(

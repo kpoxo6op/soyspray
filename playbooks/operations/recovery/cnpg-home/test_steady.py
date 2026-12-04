@@ -2,7 +2,15 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from steady import CLASS, CLUSTER, SCHEDULE, Steady, capacity_runway, record_rpo_sample
+from steady import (
+    CLASS,
+    CLUSTER,
+    SCHEDULE,
+    Steady,
+    capacity_runway,
+    closed_wal_sample,
+    record_rpo_sample,
+)
 
 
 class ContinuousArchiveSafety(unittest.TestCase):
@@ -76,6 +84,29 @@ class ContinuousArchiveSafety(unittest.TestCase):
         self.assertNotIn("rpo_observed_since", state)
         record_rpo_sample(state, 1362, 0, False)
         self.assertNotIn("rpo_observed_since", state)
+
+    def test_closed_wal_checks_every_segment_once_and_never_credits_missing_history(self):
+        state = {"rpo_observed_since": 80}
+        t = "0000001C00000076000000"
+        lookup = Mock(return_value=1000)
+
+        def accepted(seg, at):
+            return closed_wal_sample(state, t + seg, at, 16 * 1024**2, lookup)
+
+        self.assertFalse(accepted("F0", 1000))
+        record_rpo_sample(state, 1010, 0, False)
+        self.assertNotIn("rpo_observed_since", state)
+        self.assertFalse(accepted("F1", 1300))
+        self.assertEqual(state["last_unqualified_closed_wal"]["upper_seconds"], 300)
+        lookup.return_value = 1300
+        self.assertTrue(accepted("F2", 1599.999))
+        self.assertTrue(accepted("F2", 1599.999))
+        self.assertEqual(lookup.call_count, 2)
+        self.assertFalse(accepted("F4", 1500))
+        lookup.return_value = None
+        self.assertFalse(accepted("F5", 1600))
+        lookup.side_effect = RuntimeError("WAL no longer available")
+        self.assertFalse(accepted("F6", 1700))
 
     def test_capacity_needs_seven_complete_days_and_restarts_after_observation_gap(self):
         state = {}
