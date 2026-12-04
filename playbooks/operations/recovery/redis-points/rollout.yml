@@ -1,0 +1,54 @@
+---
+- name: Deploy the bounded real Redis persistence capture and restore writer
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    redis_points_dir: /opt/soyspray-redis-points
+    redis_points_action: stage
+  tasks:
+    - name: Require the registered receiver and action
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and redis_points_action in ['stage', 'activate']
+    - name: Prepare a private program directory
+      ansible.builtin.file:
+        path: "{{ redis_points_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install the Redis capture and reviewed shared receiver and isolation code
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ redis_points_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: capture.sh, dest: capture.sh}
+        - {src: verify.py, dest: verify.py}
+        - {src: points.py, dest: points.py}
+        - {src: ../vaultwarden-points/points.py, dest: common_points.py}
+        - {src: ../vaultwarden-points/archive.py, dest: archive.py}
+        - {src: ../vaultwarden-points/proof.py, dest: proof.py}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+    - name: Stage native capture with per-point isolated Redis readback
+      ansible.builtin.copy:
+        src: "soyspray-redis-points.{{ item }}"
+        dest: "/etc/systemd/system/soyspray-redis-points.{{ item }}"
+        mode: '0644'
+      loop: [service, timer]
+    - name: Reload native scheduling
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Capture and restore the current real point
+      ansible.builtin.systemd:
+        name: soyspray-redis-points.service
+        state: started
+      when: redis_points_action == 'activate'
+    - name: Start the normal timer after the independently restored source point
+      ansible.builtin.systemd:
+        name: soyspray-redis-points.timer
+        enabled: true
+        state: started
+      when: redis_points_action == 'activate'

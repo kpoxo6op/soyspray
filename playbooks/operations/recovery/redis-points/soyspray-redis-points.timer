@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule daily verified Redis Seagate application backup
+[Timer]
+OnCalendar=*-*-* 05:05,20,35:00 UTC
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target
