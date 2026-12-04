@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 import pytest
-from retire_extra_manager_timer import SCHEDULES, clear_window
+from retire_extra_manager_timer import SCHEDULES, clear_window, webhook_lock_safe
 
 
 @pytest.mark.parametrize(
@@ -24,3 +24,18 @@ def test_guard_allows_replacement_between_active_schedules(time, available):
 def test_guard_refuses_unknown_schedule():
     with pytest.raises(RuntimeError):
         clear_window(datetime.now(timezone.utc), SCHEDULES | {"*/2 * * * *"})
+
+
+@pytest.mark.parametrize(
+    ("holder", "action", "allowed"),
+    [
+        (None, "inspect", True),
+        ("", "verify", True),
+        ("node-0", "evict", True),
+        ("node-2", "evict", False),
+        ("node-2", "verify", True),
+        ("unknown", "verify", False),
+    ],
+)
+def test_webhook_initialization_lease(holder, action, allowed):
+    assert webhook_lock_safe(holder, action) is allowed
