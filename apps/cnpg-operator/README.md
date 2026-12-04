@@ -6,13 +6,13 @@ Application keeps its identity and Helm source. It also reads this Git source
 from `cnpg-system` so the plugin and its CRD are owned by the existing native
 CNPG Application.
 
-The vendored [official v0.15.0 manifest](manifests/manifest.yaml) is unchanged. Its
+The vendored [official v0.16.0 manifest](manifests/manifest.yaml) is unchanged. Its
 controller image is pinned in `manifests/kustomization.yaml`. Its sidecar
 image is pinned by the Kustomize Secret patch. The exact image identities are:
 
 ```text
-ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:563c680fe7fda3466ca2b1f55a1397ed2ddc9e760360107dd7724f1959c1a536
-ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84
+ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
+ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
 ```
 The official installation requires CloudNativePG 1.26 or newer and installs
 in the operator namespace, `cnpg-system`. The repository chart `0.26.0`
@@ -23,7 +23,7 @@ Procedure references:
 - Installation: <https://cloudnative-pg.io/plugin-barman-cloud/docs/installation/>
 - Built-in backup migration: <https://cloudnative-pg.io/plugin-barman-cloud/docs/migration/>
 - Release manifest:
-  <https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/v0.15.0/manifest.yaml>
+  <https://github.com/cloudnative-pg/plugin-barman-cloud/releases/download/v0.16.0/manifest.yaml>
 
 The ObjectStores preserve the existing destinations and credential references:
 
