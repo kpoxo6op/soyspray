@@ -13,6 +13,12 @@ response carries `X-Robots-Tag: noindex, nofollow`.
 `/epictetus/fragments/<chapter>/`. Assets use content hashes in their query
 strings; font filenames contain their hashes. HTML always revalidates.
 
+Beside RU/EN, **Code** (Russian **Код**) switches passages to
+monospace lines. Sentences start at the left, clauses indent, and color marks
+negations, connectors and numbers. Glossary links still open definitions.
+The choice follows the reader between chapters and languages in this browser.
+Press the same button again to return to the book layout.
+
 ## Adding a chapter
 
 Follow the JSON schema in the reader design spec, section 9. The executable

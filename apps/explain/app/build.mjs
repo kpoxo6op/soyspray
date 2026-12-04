@@ -4,6 +4,7 @@
 // only, for the agent comparison.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
+import { renderShell } from './rsa/interface.js';
 import { exhibits } from './four-d/story.js';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -31,14 +32,19 @@ await build({
   define: { 'process.env.NODE_ENV': '"production"' },
   logLevel: 'warning',
 });
-const html = renderPage(guides, {
-  bridge: !plain,
-  css: `app.css?v=${rev(resolve(out, 'app.css'))}`,
-  js: `app.js?v=${rev(resolve(out, 'app.js'))}`,
-});
-writeFileSync(resolve(out, 'index.html'), html);
+for (const prefix of ['', 'en', 'ru']) {
+  const folder = resolve(out, prefix);
+  mkdirSync(folder, { recursive: true });
+  const assets = prefix ? '../' : '';
+  const html = renderPage(guides, {
+    bridge: !plain, lang: prefix || 'en',
+    css: assets + `app.css?v=${rev(resolve(out, 'app.css'))}`,
+    js: assets + `app.js?v=${rev(resolve(out, 'app.js'))}`,
+  });
+  writeFileSync(resolve(folder, 'index.html'), html);
+}
 
-for (const guide of plain ? [] : ['network', 'four-d']) {
+for (const guide of plain ? [] : ['network', 'four-d', 'rsa']) {
   const destination = resolve(out, guide);
   mkdirSync(destination, { recursive: true });
   await build({
@@ -53,6 +59,7 @@ for (const guide of plain ? [] : ['network', 'four-d']) {
     logLevel: 'warning',
   });
   const assets = ['app.js', 'app.css'];
+  if (guide === 'rsa') copyFileSync(resolve(here, 'rsa/A'), resolve(destination, 'A'));
   if (guide === 'network') {
     copyFileSync(resolve(here, 'network/network.svg'), resolve(destination, 'network.svg'));
     assets.push('network.svg');
@@ -82,6 +89,14 @@ for (const guide of plain ? [] : ['network', 'four-d']) {
   }
   let page = readFileSync(resolve(here, guide, 'index.html'), 'utf8');
   for (const asset of assets) page = page.replace(`"${asset}"`, `"${asset}?v=${rev(resolve(destination, asset))}"`);
-  writeFileSync(resolve(destination, 'index.html'), page);
+  writeFileSync(resolve(destination, 'index.html'), guide === 'rsa' ? renderShell(page, 'ru') : page);
+  if (guide === 'rsa') {
+    for (const lang of ['en', 'ru']) {
+      const folder = resolve(out, lang, 'rsa');
+      mkdirSync(folder, { recursive: true });
+      const localized = renderShell(page, lang).replaceAll('"app.', '"/rsa/app.');
+      writeFileSync(resolve(folder, 'index.html'), localized);
+    }
+  }
 }
 console.log('built', out);

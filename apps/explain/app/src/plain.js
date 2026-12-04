@@ -1,3 +1,4 @@
+import { progress } from './catalog-labels.js';
 // The same catalog with native controls and no UI SDK: the baseline for tools/agent-bench. Not shipped.
 import './style.css';
 import { createCatalog } from './catalog.js';
@@ -6,7 +7,7 @@ const root = document.getElementById('app');
 const catalog = createCatalog(root, {
   showMeter(slug, done, total) {
     root.querySelector(`meter[data-meter="${slug}"]`).value = done;
-    root.querySelector(`output[data-meter-text="${slug}"]`).value = `${done} of ${total}`;
+    root.querySelector(`output[data-meter-text="${slug}"]`).value = progress(done, total, document.documentElement.lang);
   },
 });
 

@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { frames } from '../rsa/story.js';
 import { exhibits } from '../four-d/story.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,6 +78,11 @@ export async function extractGuides() {
         id: c.id, title: c.title, section: c.section || GUIDE.section,
         start: round(c.start), length: round(c.end - c.start), goal: c.goal,
       })),
+    },
+    {
+      slug: 'rsa', title: 'RSA в HTTPS', summary: 'Путь одного байта от браузера до сервера и обратно. Сертификат, подпись и два ключа канала.',
+      path: '/rsa/', store: 'explain.rsa.done', link: 'id', pacing: 'manual',
+      chapters: frames.map(({ id, section, title }) => ({ id, section, title })),
     },
     await networkGuide(),
     {

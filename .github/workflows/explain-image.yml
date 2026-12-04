@@ -79,6 +79,17 @@ jobs:
             grep -qi '^cache-control: public, max-age=31536000, immutable' "$RUNNER_TEMP/explain-asset.headers"
           done
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/missing")" = 404
+          curl --fail --silent "$base/rsa/" -o "$RUNNER_TEMP/rsa.html"
+          grep -q 'RSA · Explain</title>' "$RUNNER_TEMP/rsa.html"
+          for lang in ru en; do
+            for path in "$lang" "$lang/rsa"; do
+              curl --fail --silent "$base/$path/" -o "$RUNNER_TEMP/edition.html"
+              grep -q "<html lang=\"$lang\">" "$RUNNER_TEMP/edition.html"
+              test "$(curl --silent --output /dev/null --write-out '%{redirect_url}' "$base/$path?from=guide")" = "$base/$path/?from=guide"
+            done
+          done
+          curl --fail --silent "$base/rsa/A" -o "$RUNNER_TEMP/reply-byte"
+          printf A | cmp - "$RUNNER_TEMP/reply-byte"
           curl --fail --silent "$base/four-d/" -o "$RUNNER_TEMP/four-d.html"
           grep -q '<title>Four dimensions' "$RUNNER_TEMP/four-d.html"
           film=$(grep -oE 'flight\.mp4\?v=[0-9a-f]{16}' "$RUNNER_TEMP/four-d.html")

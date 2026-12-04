@@ -61,7 +61,7 @@ ui-input input[type="search"] { border: 0; background: transparent; }
 ui-input-clear button { min-width: 44px; min-height: 44px; background: none; border: 0; color: var(--muted); font-size: 20px; cursor: pointer; }
 ui-input-clear button:not([data-filled]) { visibility: hidden; }
 
-ui-segmented-control, .segments { position: relative; display: inline-flex; isolation: isolate; border: 1px solid var(--line); border-radius: 8px; padding: 3px; margin: 0; background: var(--panel); }
+ui-segmented-control, .segments { position: relative; display: inline-flex; flex-wrap: wrap; max-width: 100%; min-width: 0; isolation: isolate; border: 1px solid var(--line); border-radius: 8px; padding: 3px; margin: 0; background: var(--panel); }
 ui-segmented-control-item, .segments label span { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 6px; cursor: pointer; color: var(--muted); }
 ui-segmented-control-item[data-checked], .segments input:checked + span { color: var(--ink); font-weight: 600; }
 .segments input { position: absolute; opacity: 0; pointer-events: none; }
@@ -92,6 +92,7 @@ ui-switch[data-checked] ui-switch-thumb, .toggle input:checked::after { left: 19
 .list li { border-bottom: 1px solid var(--line); }
 soy-chapter, .chapter { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 6px 0; }
 soy-chapter a, .chapter a { display: flex; justify-content: space-between; gap: 12px; min-height: 40px; align-items: center; text-decoration: none; }
+.chapter .t, soy-chapter .t { overflow-wrap: anywhere; }
 soy-chapter a:hover .t, .chapter a:hover .t { text-decoration: underline; }
 .d { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 .goal { grid-column: 1; color: var(--muted); font-size: 14px; margin: -4px 0 4px; }
@@ -103,3 +104,7 @@ soy-chapter button, .chapter button {
 soy-chapter button[aria-pressed="true"], .chapter button[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: var(--accent); font-weight: 600; }
 li:has(button[aria-pressed="true"]) .t { color: var(--muted); }
 .empty { color: var(--muted); padding: 16px 0; }
+
+.catalog-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem }
+.language { font-size: .8rem; letter-spacing: .06em; text-decoration: none; padding: .75rem .25rem }
+.language:hover { text-decoration: underline }

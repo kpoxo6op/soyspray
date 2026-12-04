@@ -27,6 +27,45 @@ an origin with the catalog, the catalog shows each guide's own Done ticks
 Soldering chapter links use ids, such as `/soldering/#bench`; its Kit panel shares
 `pearl.stage0.kit` with Pearl.
 
+## RSA and HTTPS
+
+The catalog and the RSA guide share a language preference. The RU or EN link
+in the header remembers the choice in this browser. Share `/en/rsa/` or
+`/ru/rsa/` with any scene hash to open that language directly. Switching
+during a scene keeps its position, playback and experiment state. The catalog
+has corresponding `/en/` and `/ru/` links. On a first visit the original
+`/` opens in English and `/rsa/` opens in Russian.
+
+Each scene plays once and holds
+its result. Left and Right change scenes, Down and Up select actions, and Enter
+activates them. Pause and replay are beneath the drawing. The scene menu offers
+chapter links, optional notes and automatic advance after a 12-second hold.
+Reduced motion shows the result immediately and offers a manual replay in phases.
+
+The guide follows a full TLS 1.3 connection with X25519 and an RSA server
+certificate. Small numbers illustrate the RSA signature and key exchange. The
+certificate chapter at `/rsa/#root-ca` follows the server chain observed on
+4 December 2026. The model's trust switch changes page state. Workplace scenes
+show managed roots, TLS inspection and mutual TLS.
+
+The opening byte example starts at `/ru/rsa/#bit-rule` or `/en/rsa/#bit-rule`.
+The reader follows the same byte through XOR, transit and recovery, then sees
+the same bit columns with a mask calculated from the page’s AES key and the
+first GCM data counter ([NIST SP 800-38D, §7.1](https://doi.org/10.6028/NIST.SP.800-38D)).
+The optional RSA signature arithmetic follows the main story.
+
+The traffic scenes use Web Crypto AES-GCM with fresh local keys to illustrate
+a one-byte record. The integrity experiment decrypts the original and a
+one-bit modification with the same key and tag. The button on `/rsa/#reply`
+fetches `/rsa/A` over the actual connection and checks its response body.
+See [PKIX path validation](https://www.rfc-editor.org/rfc/rfc5280#section-6)
+and [Let’s Encrypt’s chains](https://letsencrypt.org/certificates/).
+
+The catalog reads the frame list from `app/rsa/story.js`. Use the Explain
+build and release checks below. The protocol references are
+[RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-2) and
+[RFC 8017](https://www.rfc-editor.org/rfc/rfc8017#section-8.1).
+
 ## Four dimensions
 
 Open `/four-d/` for a 6 minute 24 second tour through the 120-cell, tesseract, 5-cell and 16-cell at 1080p60. Each flight crosses a face of a projected boundary cell. Reflections in its walls create the repeating corridors. A 30-second excursion then visits three vertices, edges or faces before two adjacent cells unfold around their shared gold face.

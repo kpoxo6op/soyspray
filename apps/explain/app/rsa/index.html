@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="{{lang}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101b26" />
+    <meta name="robots" content="noindex" />
+    <title>{{title}}</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="app.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a id="home" href="/{{lang}}/">{{home}}</a>
+        <a id="language" class="language" href="/{{other}}/rsa/" hreflang="{{other}}" lang="{{other}}" aria-label="{{switchLabel}}">{{switchText}}</a>
+        <button id="contents" aria-haspopup="dialog">{{scenes}}</button>
+      </header>
+      <article id="frame" tabindex="-1">
+        <div class="intro">
+          <p id="section"></p>
+          <h1 id="title" aria-live="polite"></h1>
+        </div>
+        <svg id="board" role="img" aria-labelledby="drawing-title drawing-description"></svg>
+        <div class="narration">
+          <p id="caption"></p>
+          <button id="experiment" hidden></button><output id="result" aria-live="polite"></output>
+        </div>
+      </article>
+      <nav aria-label="{{controls}}">
+        <button id="back" aria-label="{{previous}}">←</button><button id="motion"></button
+        ><button id="next">{{next}}</button>
+      </nav>
+      <dialog id="menu" aria-labelledby="menu-title">
+        <div class="menu-top">
+          <h2 id="menu-title">{{scenes}}</h2>
+          <button id="close">{{close}}</button>
+        </div>
+        <label class="auto"><input id="auto" type="checkbox" /> <span id="auto-label">{{auto}}</span></label>
+        <details id="more" hidden>
+          <summary id="more-label">{{more}}</summary>
+          <p id="note"></p>
+        </details>
+        <div id="list"></div>
+      </dialog>
+      <noscript>{{noscript}}</noscript>
+    </main>
+  </body>
+</html>
