@@ -118,3 +118,13 @@ original claim identity and the consuming application's readiness afterwards.
 The selected volume must be attached and healthy. Restore the previous fragment
 through Ansible and reconfigure multipath to roll back, acknowledging that this
 can bring the mount conflict back. Do not flush maps globally.
+
+If CNPG 1.27 remains in `Not enough disk space` after Argo syncs the 6 GiB
+cluster spec, its emergency reconciliation can return before updating PVCs.
+`expand-authentik-claims.yml` finishes that approved resize on the bound
+volume identities. Pass the previously verified Cluster UID as
+`authentik_cluster_uid` and the name-to-UID mapping as `authentik_claim_uids`.
+Confirm Longhorn has capacity on each replica disk, run the play with
+`--check`, then apply from a pushed revision. Size increases are permanent.
+Check each filesystem from kubelet or inside its original pod, followed by
+replication, synchronous commits, archiving and recoverability.

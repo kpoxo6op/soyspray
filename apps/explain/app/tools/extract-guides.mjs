@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { frames } from '../rsa/story.js';
-import { lessons } from '../openshift/lessons.js';
+import { course } from '../openshift/course.js';
 import { exhibits } from '../four-d/story.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +89,7 @@ export async function extractGuides() {
     {
       slug: "openshift", title: "OpenShift", summary: "Разбери работу кластера по шагам на одном примере.",
       path: "/openshift/", store: "explain.openshift.done", link: "id", pacing: "manual",
-      chapters: lessons.map(({id,title}) => ({id,title,section:"OpenShift"})),
+      chapters: course("ru").map(({id,title,section}) => ({id,title,section:section.ru})),
     },
     {
       slug: 'four-d', title: 'Four dimensions', summary: 'Fly through four-dimensional chambers and follow twelve landmarks on a four-axis map.',

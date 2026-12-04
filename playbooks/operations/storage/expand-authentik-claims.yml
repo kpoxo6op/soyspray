@@ -1,0 +1,81 @@
+---
+- name: Reconcile the existing Authentik data claims to their approved 6 GiB size
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  module_defaults:
+    kubernetes.core.k8s_info:
+      kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/config"
+    kubernetes.core.k8s_json_patch:
+      kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/config"
+  vars:
+    cluster_name: authentik-postgresql
+    claims: [authentik-postgresql-3, authentik-postgresql-4, authentik-postgresql-5]
+  tasks:
+    - name: Read the production cluster
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+        namespace: authentik
+        name: "{{ cluster_name }}"
+      register: source
+
+    - name: Require the GitOps target and previously recorded cluster identity
+      ansible.builtin.assert:
+        that:
+          - source.resources | length == 1
+          - source.resources[0].metadata.uid == authentik_cluster_uid
+          - source.resources[0].spec.storage.size == '6Gi'
+          - source.resources[0].spec.storage.storageClass == 'longhorn'
+          - source.resources[0].spec.storage.resizeInUseVolumes
+          - source.resources[0].spec.instances == 3
+          - authentik_claim_uids.keys() | sort == claims
+
+    - name: Read the current production data claims
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        namespace: authentik
+        label_selectors:
+          - cnpg.io/cluster=authentik-postgresql
+          - cnpg.io/pvcRole=PG_DATA
+      register: original
+
+    - name: Require the complete set of three data claims
+      ansible.builtin.assert:
+        that:
+          - original.resources | map(attribute='metadata.name') | sort == claims
+
+    - name: Verify all original identities and bindings before the first request
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - item.metadata.uid == authentik_claim_uids[item.metadata.name]
+          - item.metadata.deletionTimestamp is not defined
+          - item.metadata.ownerReferences | selectattr('uid', 'equalto', authentik_cluster_uid) | selectattr('controller') | length == 1
+          - item.spec.storageClassName == 'longhorn'
+          - item.status.phase == 'Bound'
+          - item.spec.volumeName == 'pvc-' + item.metadata.uid
+          - item.spec.resources.requests.storage in ['5Gi', '6Gi']
+          - item.status.capacity.storage in ['5Gi', '6Gi']
+      loop: "{{ original.resources }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+
+    - name: Request the approved size on the same bound claim
+      kubernetes.core.k8s_json_patch:
+        api_version: v1
+        kind: PersistentVolumeClaim
+        namespace: authentik
+        name: "{{ item.metadata.name }}"
+        patch:
+          - {op: test, path: /metadata/uid, value: "{{ item.metadata.uid }}"}
+          - {op: test, path: /metadata/resourceVersion, value: "{{ item.metadata.resourceVersion }}"}
+          - {op: test, path: /spec/volumeName, value: "{{ item.spec.volumeName }}"}
+          - {op: test, path: /spec/resources/requests/storage, value: 5Gi}
+          - {op: replace, path: /spec/resources/requests/storage, value: 6Gi}
+      loop: "{{ original.resources }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      when: item.spec.resources.requests.storage == '5Gi'
