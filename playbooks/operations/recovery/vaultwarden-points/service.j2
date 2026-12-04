@@ -1,0 +1,13 @@
+[Unit]
+Description=Vaultwarden Seagate logical {{ item.0 }}
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+LimitCORE=0
+MemoryMax=384M
+MemorySwapMax=0
+Nice=10
+TimeoutStartSec=4min
+ExecStart=/usr/bin/python3 -EsB {{ vw_dir }}/points.py {{ item.0 }}

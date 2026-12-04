@@ -135,3 +135,21 @@ spec:
             severity: warning
           annotations:
             summary: "Obsidian's independent CouchDB restoration audit is missing or over 30 hours old"
+        - alert: VaultwardenHalfHourlyHomePointStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-vaultwarden-source"}) >= 3600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-vaultwarden-source"})
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The last verified Seagate Vaultwarden application point is over one hour old or missing"
+        - alert: VaultwardenHomeStockRestoreStale
+          expr: |
+            time() - max(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-vaultwarden-audit"}) > 108000
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-vaultwarden-audit"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The real isolated Vaultwarden startup check on Seagate recovery data is missing or over 30 hours old"
