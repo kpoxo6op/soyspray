@@ -9,7 +9,10 @@
     replica_disks:
       - {node: node-0, disk: replacement-pny-500gb}
       - {node: node-1, disk: default-disk-9393086242afc42e}
-      - {node: node-2, disk: default-disk-bb1706d0bbee1156}
+      - node: node-2
+        disk: default-disk-bb1706d0bbee1156
+        reserved: 69371009024
+        uuid: 062dcb89-f3cf-4eb3-af9d-683c0372e83a
     previous_reserved: 147331952640
     replica_reserved: 73665976320
   tasks:
@@ -27,13 +30,17 @@
 
     - name: Check every disk before changing any reservation
       ansible.builtin.assert:
+        quiet: true
         that:
           - item.resources | length == 1
           - item.resources[0].spec.disks[item.item.disk].path == '/storage'
           - item.resources[0].spec.disks[item.item.disk].diskType == 'filesystem'
           - item.resources[0].spec.disks[item.item.disk].allowScheduling
           - not item.resources[0].spec.disks[item.item.disk].evictionRequested
-          - item.resources[0].spec.disks[item.item.disk].storageReserved in [previous_reserved, replica_reserved]
+          - >-
+            item.resources[0].spec.disks[item.item.disk].storageReserved
+            in [previous_reserved, replica_reserved, item.item.reserved | default(replica_reserved)]
+          - item.item.uuid is not defined or item.resources[0].status.diskStatus[item.item.disk].diskUUID == item.item.uuid
           - item.resources[0].status.diskStatus[item.item.disk].storageMaximum == 491106508800
           - item.resources[0].status.diskStatus[item.item.disk].storageAvailable > 245553254400
           - >-
@@ -42,6 +49,21 @@
       loop: "{{ replica_nodes.results }}"
       loop_control:
         label: "{{ item.item.node }}"
+
+    - name: Check space for outstanding Authentik expansions on the three disks
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - >-
+            item.resources[0].status.diskStatus[item.item.disk].storageMaximum
+            - (item.item.reserved | default(replica_reserved))
+            - item.resources[0].status.diskStatus[item.item.disk].storageScheduled >= 4294967296
+      loop: "{{ replica_nodes.results }}"
+      loop_control:
+        label: "{{ item.item.node }}"
+      vars:
+        target_disk: "{{ replica_nodes.results | selectattr('item.node', 'equalto', 'node-2') | first }}"
+      when: target_disk.resources[0].spec.disks[target_disk.item.disk].storageReserved != target_disk.item.reserved
 
     - name: Change only the reservation on the verified SSD
       kubernetes.core.k8s_json_patch:
@@ -54,9 +76,10 @@
           {{ [
             {'op': 'test', 'path': '/metadata/uid', 'value': item.resources[0].metadata.uid},
             {'op': 'test', 'path': '/spec/disks', 'value': item.resources[0].spec.disks},
-            {'op': 'replace', 'path': '/spec/disks/' + item.item.disk + '/storageReserved', 'value': replica_reserved}
+            {'op': 'replace', 'path': '/spec/disks/' + item.item.disk + '/storageReserved',
+             'value': item.item.reserved | default(replica_reserved)}
           ] }}
       loop: "{{ replica_nodes.results }}"
       loop_control:
         label: "{{ item.item.node }}"
-      when: item.resources[0].spec.disks[item.item.disk].storageReserved != replica_reserved
+      when: item.resources[0].spec.disks[item.item.disk].storageReserved != (item.item.reserved | default(replica_reserved))
