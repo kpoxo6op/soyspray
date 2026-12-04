@@ -1,0 +1,14 @@
+[Unit]
+Description=Verified daily application database on Seagate for %i
+After=network-online.target
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+LimitCORE=0
+LimitFSIZE=32M
+MemoryMax=384M
+MemorySwapMax=0
+TimeoutStartSec=8min
+Nice=10
+ExecStart=/usr/bin/python3 -EsB {{ app_sql_dir }}/sqlpoints.py capture %i

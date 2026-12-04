@@ -176,3 +176,13 @@ spec:
             severity: warning
           annotations:
             summary: "The verified Seagate application source {{ $labels.lease }} is missing or over 26 hours old"
+        - alert: ApplicationSqlHomePointStale
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-sql-(booklore|dispatch)-source"}) > 93600
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-sql-booklore-source"})
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease="soyspray-home-sql-dispatch-source"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "The verified Seagate SQL application point {{ $labels.lease }} is missing or over 26 hours old"

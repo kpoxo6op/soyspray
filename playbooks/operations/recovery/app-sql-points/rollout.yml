@@ -1,0 +1,68 @@
+---
+- name: Deploy isolated daily BookLore and Dispatcharr database recovery
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    app_sql_dir: /opt/soyspray-app-sql-points
+    app_sql_action: stage
+    app_sql_selected: [booklore, dispatch]
+  tasks:
+    - name: Require the registered receiver and database profiles
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0' and app_sql_action in ['stage', 'activate']
+          - app_sql_selected | length > 0 and app_sql_selected | difference(['booklore', 'dispatch']) | length == 0
+    - name: Prepare private application operators
+      ansible.builtin.file:
+        path: "{{ app_sql_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install the application-specific source and isolated database operators
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/{{ item.src }}"
+        dest: "{{ app_sql_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: sqlpoints.py, dest: sqlpoints.py}
+        - {src: dispatch-capture.sh, dest: dispatch-capture.sh}
+        - {src: dispatch-restore.sh, dest: dispatch-restore.sh}
+        - {src: booklore-capture.sh, dest: booklore-capture.sh}
+        - {src: booklore-restore.sh, dest: booklore-restore.sh}
+        - {src: ../small-app-points/points.py, dest: small_shared.py}
+        - {src: ../small-app-points/checks.py, dest: checks.py}
+        - {src: ../small-app-points/fileset.py, dest: fileset.py}
+        - {src: ../vaultwarden-points/points.py, dest: common_points.py}
+        - {src: ../vaultwarden-points/proof.py, dest: proof.py}
+        - {src: ../vaultwarden-points/archive.py, dest: archive.py}
+        - {src: ../longhorn-home/durable/claims.json, dest: claims.json}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+    - name: Install service and source-specific native timers
+      ansible.builtin.template:
+        src: "{{ item.template }}"
+        dest: "/etc/systemd/system/{{ item.unit }}"
+        mode: '0644'
+      loop:
+        - {template: service.j2, unit: 'soyspray-app-sql@.service'}
+        - {template: timer.j2, unit: 'soyspray-app-sql@booklore.timer', minutes: '01'}
+        - {template: timer.j2, unit: 'soyspray-app-sql@dispatch.timer', minutes: '55'}
+    - name: Reload database units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Exercise production capture and isolated import
+      ansible.builtin.systemd:
+        name: "soyspray-app-sql@{{ item }}.service"
+        state: started
+      loop: "{{ app_sql_selected }}"
+      when: app_sql_action == 'activate'
+    - name: Enable the verified database schedules
+      ansible.builtin.systemd:
+        name: "soyspray-app-sql@{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: "{{ app_sql_selected }}"
+      when: app_sql_action == 'activate'

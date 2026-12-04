@@ -177,7 +177,7 @@ def repo(tree):
         fileset.need("config" in os.listdir(fd), "Incomplete repository initialization")
 
 
-def existing(tree, claim, day):
+def existing(tree, claim, day, *, filename="/point.tar"):
     tag = claim + "-" + day
     rows = json.loads(
         cli(tree, ["snapshots", "--json", "--tag", tag, "--host", "node-0-small-apps"])
@@ -187,7 +187,7 @@ def existing(tree, claim, day):
         return None
     row = rows[0]
     fileset.need(
-        row["paths"] == ["/point.tar"]
+        row["paths"] == [filename]
         and row["tags"] == [tag]
         and re.fullmatch("[0-9a-f]{64}", row["id"]),
         "Unexpected snapshot registration",
