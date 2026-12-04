@@ -1,0 +1,79 @@
+---
+- name: Verify a new Authentik recovery point after repair
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    loader: |
+      import json, sys, types
+      code = json.load(sys.stdin)
+      for name, source in zip(('pilot','steady','offline'), code[:3]):
+          m = types.ModuleType(name)
+          sys.modules[name] = m
+          exec(compile(source, name+'.py', 'exec'), m.__dict__)
+      exec(compile(code[3], 'fresh.py', 'exec'), {'__name__':'__main__'})
+    fresh_code: "{{ [lookup('file', 'pilot.py'), lookup('file', 'steady.py'), lookup('file', 'offline.py'), lookup('file', 'fresh.py')] | to_json }}"
+    run_args: ["{{ cnpg_repaired_after }}", "{{ cnpg_expected_tli }}", "{{ fresh_token }}"]
+    runner: [/usr/bin/python3, -IB, -c, "{{ loader }}"]
+  tasks:
+    - name: Check operator destinations and accepted repair coordinates
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'node-0'
+          - ansible_host == '192.168.20.10'
+          - hostvars['node-1'].ansible_host == '192.168.20.11'
+          - cnpg_repaired_after | default('') is match('^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
+          - cnpg_expected_tli | default(0) | int > 0
+    - name: Allocate a unique execution identifier
+      ansible.builtin.set_fact:
+        fresh_token: "{{ lookup('pipe', 'cat /proc/sys/kernel/random/uuid') | replace('-', '') }}"
+    - name: Check private RAM slot and host pressure
+      delegate_to: node-1
+      ansible.builtin.script:
+        cmd: "ram.py check {{ fresh_token }}"
+        executable: /usr/bin/python3
+      changed_when: false
+      check_mode: false
+    - name: Inspect source and home archive without changing their state
+      ansible.builtin.command:
+        argv: "{{ runner + ['inspect'] + run_args }}"
+        stdin: "{{ fresh_code }}"
+      changed_when: false
+      check_mode: false
+      register: fresh_inspect
+    - name: Select the completed scheduled base and wait for a sealed post-commit record
+      ansible.builtin.command:
+        argv: "{{ runner + ['capture'] + run_args }}"
+        stdin: "{{ fresh_code }}"
+      changed_when: true
+      when: not ansible_check_mode and 'Existing complete fresh PITR receipt verified' not in fresh_inspect.stdout_lines
+    - name: Isolate and verify the selected capture
+      when: not ansible_check_mode and 'Existing complete fresh PITR receipt verified' not in fresh_inspect.stdout_lines
+      block:
+        - name: Claim the bounded RAM filesystem
+          delegate_to: node-1
+          ansible.builtin.script:
+            cmd: "ram.py prepare {{ fresh_token }}"
+            executable: /usr/bin/python3
+        - name: Restore the exact point and check the post-base marker
+          ansible.builtin.command:
+            argv: "{{ runner + ['restore'] + run_args }}"
+            stdin: "{{ fresh_code }}"
+          changed_when: true
+      always:
+        - name: Check Kubernetes scratch release
+          ansible.builtin.command:
+            argv: "{{ runner + ['released'] + run_args }}"
+            stdin: "{{ fresh_code }}"
+          changed_when: false
+        - name: Release the matching RAM mount
+          delegate_to: node-1
+          ansible.builtin.script:
+            cmd: "ram.py release {{ fresh_token }}"
+            executable: /usr/bin/python3
+    - name: Write independent verification evidence
+      ansible.builtin.command:
+        argv: "{{ runner + ['commit'] + run_args }}"
+        stdin: "{{ fresh_code }}"
+      changed_when: true
+      when: not ansible_check_mode and 'Existing complete fresh PITR receipt verified' not in fresh_inspect.stdout_lines
