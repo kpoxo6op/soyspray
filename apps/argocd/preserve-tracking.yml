@@ -1,0 +1,60 @@
+---
+- name: Retain the current Argo CD 2 application ownership method before upgrading
+  hosts: localhost
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Read the running controller image
+      ansible.builtin.command:
+        argv: [kubectl, -n, argocd, get, statefulset, argocd-application-controller,
+               -o, 'jsonpath={.spec.template.spec.containers[0].image}']
+      register: controller
+      changed_when: false
+      check_mode: false
+
+    - name: Read the ConfigMap identity and its existing tracking fields
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - argocd
+          - get
+          - configmap
+          - argocd-cm
+          - -o
+          - !unsafe 'go-template={{.metadata.uid}} {{.metadata.resourceVersion}} {{index .data "application.instanceLabelKey"}} {{with index .data "application.resourceTrackingMethod"}}{{.}}{{else}}unset{{end}}'
+      register: tracking
+      changed_when: false
+      check_mode: false
+
+    - name: Require the existing label-based configuration
+      ansible.builtin.assert:
+        that:
+          - tracking.stdout.split() | length == 4
+          - tracking.stdout.split()[2] == 'argocd.argoproj.io/instance'
+          - tracking.stdout.split()[3] in ['unset', 'label']
+          - tracking.stdout.split()[3] == 'label' or controller.stdout is match('^.+/argocd:v2[.]14[.][0-9]+$')
+
+    - name: Pin label tracking on the observed ConfigMap
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - argocd
+          - patch
+          - configmap
+          - argocd-cm
+          - --type=json
+          - -p
+          - >-
+            {{ [{'op': 'test', 'path': '/metadata/uid', 'value': tracking.stdout.split()[0]},
+                {'op': 'test', 'path': '/metadata/resourceVersion', 'value': tracking.stdout.split()[1]},
+                {'op': 'add', 'path': '/data/application.resourceTrackingMethod', 'value': 'label'}] | to_json }}
+          - "{{ '--dry-run=server' if ansible_check_mode else '--dry-run=none' }}"
+          - -o
+          - 'jsonpath={.data.application\.resourceTrackingMethod}'
+      when: tracking.stdout.split()[3] == 'unset'
+      register: patched
+      changed_when: not ansible_check_mode
+      failed_when: patched.rc != 0 or patched.stdout != 'label'
+      check_mode: false
