@@ -100,6 +100,13 @@ class BarmanPluginTests(unittest.TestCase):
             if item.get("kind") == "Secret"
             and item["metadata"]["name"].startswith("plugin-barman-cloud-")
         )
+        self.assertEqual(secret["metadata"]["name"], "plugin-barman-cloud-2b4mtt7m69")
+        env = deployments[0]["spec"]["template"]["spec"]["containers"][0]["env"]
+        image_env = next(item for item in env if item["name"] == "SIDECAR_IMAGE")
+        self.assertEqual(
+            image_env["valueFrom"]["secretKeyRef"],
+            {"name": secret["metadata"]["name"], "key": "SIDECAR_IMAGE"},
+        )
         sidecar = base64.b64decode(secret["data"]["SIDECAR_IMAGE"]).decode()
         self.assertEqual(
             sidecar,

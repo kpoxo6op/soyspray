@@ -12,6 +12,8 @@ images:
 
 patches:
   - path: sidecar-image-patch.yaml
+    options:
+      allowNameChange: true
     target:
       group: ""
       version: v1

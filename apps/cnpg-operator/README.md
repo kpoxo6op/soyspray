@@ -8,7 +8,8 @@ CNPG Application.
 
 The vendored [official v0.16.0 manifest](manifests/manifest.yaml) is unchanged. Its
 controller image is pinned in `manifests/kustomization.yaml`. Its sidecar
-image is pinned by the Kustomize Secret patch. The exact image identities are:
+image is pinned by the Kustomize Secret patch. The patch retains the deployed
+configuration Secret name and its Deployment reference across upstream content hashes. The exact image identities are:
 
 ```text
 ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882
