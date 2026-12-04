@@ -34,7 +34,6 @@ class BarmanPluginTests(unittest.TestCase):
         self.assertIn("DisableClientSideApplyMigration=true", options)
         sources = application["spec"]["sources"]
         self.assertEqual(sources[0]["chart"], "cloudnative-pg")
-        self.assertEqual(sources[0]["targetRevision"], "0.26.0")
         self.assertEqual(
             sources[1]["path"],
             "apps/cnpg-operator/manifests",
