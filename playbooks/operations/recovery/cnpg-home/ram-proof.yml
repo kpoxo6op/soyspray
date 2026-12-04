@@ -3,10 +3,14 @@
   hosts: node-0
   gather_facts: false
   become: true
+  vars:
+    archive_flag: "{{ '--continuous-archive' if cnpg_continuous_archive | default(false) else '' }}"
   tasks:
     - name: Validate fixed source and host inputs
       ansible.builtin.assert:
         that:
+          - cnpg_continuous_archive | default(false) is boolean
+          - not (cnpg_continuous_archive | default(false)) or cnpg_run | default('') != 'continuous'
           - inventory_hostname == 'node-0'
           - cnpg_database | default('') in ['authentik', 'immich']
           - cnpg_run | default('') is match('^[a-z][a-z0-9]{0,11}$')
@@ -27,7 +31,7 @@
       ansible.builtin.script:
         cmd: >-
           pilot.py {{ cnpg_database }} inspect-existing {{ cnpg_run }} 24 {{ cnpg_base }}
-          --ram-token {{ ram_token }}
+          --ram-token {{ ram_token }} {{ archive_flag }}
         executable: /usr/bin/python3
       check_mode: false
       changed_when: false
@@ -47,7 +51,7 @@
           ansible.builtin.script:
             cmd: >-
               pilot.py {{ cnpg_database }} prove-existing {{ cnpg_run }} 24 {{ cnpg_base }}
-              --ram-token {{ ram_token }}
+              --ram-token {{ ram_token }} {{ archive_flag }}
             executable: /usr/bin/python3
           register: proof
         - name: Show native recovery evidence
