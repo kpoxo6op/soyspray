@@ -22,7 +22,10 @@
           - configmap
           - argocd-cm
           - -o
-          - !unsafe 'go-template={{.metadata.uid}} {{.metadata.resourceVersion}} {{index .data "application.instanceLabelKey"}} {{with index .data "application.resourceTrackingMethod"}}{{.}}{{else}}unset{{end}}'
+          - !unsafe >-
+            go-template={{.metadata.uid}} {{.metadata.resourceVersion}}
+            {{index .data "application.instanceLabelKey"}}
+            {{with index .data "application.resourceTrackingMethod"}}{{.}}{{else}}unset{{end}}
       register: tracking
       changed_when: false
       check_mode: false
