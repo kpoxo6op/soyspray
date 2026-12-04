@@ -1,42 +1,37 @@
 # Soyspray
 
-I'm Boris Khasanov, a platform engineering contractor in Auckland. I built
-Soyspray on three Lenovo ThinkCentre M920q mini PCs. They run my home
-Kubernetes cluster. Home Assistant turns on the lights when I ask, Jellyfin
-streams films to my TV, and Immich hosts the photo library. [My CV and contact details](https://github.com/kpoxo6op/cv/blob/main/cv.md)
+Soyspray is a home Kubernetes cluster that runs home automation, television
+and a photo library on three Lenovo ThinkCentre M920q mini PCs. All three
+machines run workloads and share the Kubernetes control plane.
 
-## How I run it
+## What runs here
 
-I use Kubespray and Ansible to set up the machines. When I change an app, I
-test it in GitHub CI. For code I maintain, I build a container image, then use
-a separate pull request to select the exact build to run. Argo CD deploys it
-from `main`. I've also taken each node out of the cluster and brought it back,
-one at a time, keeping its disks and checking the services after each drill.
-[Applications](apps/) · [Node recovery procedure](playbooks/operations/nodes/)
+- **Home automation.** Zigbee2MQTT sends device readings to Home Assistant
+  through the Mosquitto message broker. Voice commands stay on the local
+  network, where speech recognition and synthesis run alongside Home Assistant.
+  [Voice pipeline](apps/voice-assistant/)
+- **Television.** Jellyfin serves the media library and live channels to the
+  TV. It runs on node-0 for access to the media disk and Intel hardware video
+  transcoding. Dispatcharr supplies the live channel lineup. [Jellyfin setup](apps/jellyfin/)
+- **Photos.** Immich keeps the original files on a persistent volume and photo
+  metadata in PostgreSQL. Every 30 minutes a backup job saves a database
+  snapshot together with the originals it references. [Photo storage and backups](apps/immich/)
 
-## When sign-in stopped working
+The cluster also hosts Obsidian LiveSync, Vaultwarden and Authentik for
+single sign-on. [Application catalog](apps/)
 
-Sign-in was down for three days. The same storage fault that took out the
-database replicas also knocked out Prometheus, so I missed the outage. The
-kernel logs showed that one node had lost its storage connections. PostgreSQL
-was waiting for a replica to confirm writes, and all 100 connections had
-filled up. I rebuilt the two replicas, signed in to check the repair, and
-set an external service to check every five minutes that monitoring was alive.
-The old check ran once a day.
-[Incident report](soydocs/incidents/2026-11-20-authentik-cnpg-node1-storage.md)
+## Changes and operations
 
-## The rack I designed
+Kubespray provisions the nodes. Ansible handles private configuration and
+recovery. Application changes go through GitHub CI, then Argo CD applies the
+manifests from `main`. For locally developed services, a separate pull request
+pins the tested container image by digest. [Cluster architecture](docs/architecture.md)
 
-I kept the three ventilated trays from my old rack and designed a PETG frame
-around them, with room for the drives, switch and power bricks. When I checked the
-printer's toolpath, I found it would print a ring in mid-air around each
-screw hole in the lid. I changed the recess to close in two shallow steps. Another part
-passed those checks, but its supports fused to the shelf when I printed it.
-I printed a revised shelf. Its fit and strength still need a physical test.
-[Rack design, test pieces and assembly guide](apps/assembly-guide/)
+Prometheus evaluates alerts. Grafana shows metrics alongside pod logs and
+Kubernetes events collected in Loki. An external watchdog detects when the
+cluster stops sending alerts. [Monitoring and alert routing](apps/loki/)
 
-## Working in this repo
-
-Run `make setup` to install the tools, `make check` to run the checks and
-`make help` to list commands. [Cluster inventory](inventory/soycluster/) ·
-[Operations playbooks](playbooks/) · [Operator rules](AGENTS.md)
+Longhorn replicates persistent volumes across nodes. Restore drills check
+whether applications can use their backups. The Immich drill starts a
+separate copy of the service with a restored database and photo library.
+[Restore procedures](playbooks/operations/recovery/)
