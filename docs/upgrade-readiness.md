@@ -246,10 +246,11 @@ owns the release upgrade. Do not combine it with a Kubernetes version change.
    Finish all recovery before removing the next node.
 
 Node-0 goes last because its local PVs, `/storage`, `/srv/media`, Zigbee and GPU
-make physical recovery and downtime more consequential. Verify NVIDIA driver/
-runtime support on the selected 24.04 kernel before its upgrade; afterward test
-GPU playback, the same Zigbee coordinator without pairing, Home Assistant and
-voice. The earlier drills did not prove a release upgrade or physical playback.
+make physical recovery and downtime more consequential. Node-0 currently uses Intel UHD 630 with the i915 driver. Jellyfin mounts
+`/dev/dri/renderD128`. For each LTS hop, check that the target kernel supports
+this GPU, the same PCI device exposes the render node after boot, and the Jellyfin
+container can transcode using the device. Also test playback, the same Zigbee
+coordinator without pairing, Home Assistant and voice. The earlier drills did not prove a release upgrade or physical playback.
 If boot/network/mount identity is wrong, stop at console recovery; do not
 format disks, delete PVCs, flush active maps or continue to another node.
 
