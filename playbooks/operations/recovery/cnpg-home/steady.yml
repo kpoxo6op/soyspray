@@ -12,7 +12,7 @@
         that:
           - inventory_hostname == 'node-0'
           - cnpg_database | default('') in ['authentik', 'immich']
-          - steady_action in ['inspect', 'activate', 'pause', 'drill']
+          - steady_action in ['inspect', 'activate', 'pause', 'drill', 'refresh']
     - name: Inspect source and both independently schedulable nodes
       ansible.builtin.command:
         argv:
@@ -46,14 +46,6 @@
             owner: root
             group: root
             mode: '0700'
-        - name: Install the deterministic worker and backup helpers
-          ansible.builtin.copy:
-            src: "{{ item }}"
-            dest: "{{ tool_dir }}/{{ item }}"
-            mode: '0600'
-            owner: root
-            group: root
-          loop: [pilot.py, steady.py]
         - name: Install bounded local monitoring and weekly historical drill services
           ansible.builtin.copy:
             src: "{{ item }}"
@@ -72,16 +64,31 @@
             mode: '0644'
             owner: root
             group: root
-        - name: Enable this source's guard before the first streaming connection
-          ansible.builtin.systemd_service:
-            name: "soyspray-cnpg-home@{{ cnpg_database }}.timer"
-            daemon_reload: true
-            enabled: true
-            state: started
+    - name: Confirm the existing native guard before a helper-only update
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "soyspray-cnpg-home@{{ cnpg_database }}.timer"]
+      changed_when: false
+      when: steady_action == 'refresh'
+    - name: Install the deterministic worker and backup helpers
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ tool_dir }}/{{ item }}"
+        mode: '0600'
+        owner: root
+        group: root
+      loop: [pilot.py, steady.py]
+      when: steady_action in ['activate', 'refresh'] and not ansible_check_mode
+    - name: Enable this source's guard before the first streaming connection
+      ansible.builtin.systemd_service:
+        name: "soyspray-cnpg-home@{{ cnpg_database }}.timer"
+        daemon_reload: true
+        enabled: true
+        state: started
+      when: steady_action == 'activate' and not ansible_check_mode
     - name: Run an explicit archive operation
       ansible.builtin.command:
         argv: [python3, "{{ tool_dir }}/steady.py", "{{ cnpg_database }}", "{{ steady_action }}"]
-      when: steady_action != 'inspect' and not ansible_check_mode
+      when: steady_action in ['activate', 'pause', 'drill'] and not ansible_check_mode
       changed_when: true
     - name: Enable this source's historical restore verification
       ansible.builtin.systemd_service:

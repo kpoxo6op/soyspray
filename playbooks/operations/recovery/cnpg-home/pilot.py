@@ -387,8 +387,9 @@ class Pilot:
         self.scratch = scratch_size(occupied)
         self.spec = spec
         self.certs = status["certificates"]
+        timeout = spec["postgresql"]["parameters"]["archive_timeout"]
         print(
-            f"{self.db}: production healthy, AWS WAL timeout 5min, retention {self.days}d, "
+            f"{self.db}: production healthy, AWS WAL timeout {timeout}, retention {self.days}d, "
             f"PGDATA {occupied} bytes, sequential {self.scratch}Gi scratch",
             flush=True,
         )
