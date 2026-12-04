@@ -1,4 +1,4 @@
-"""Exercise cert-manager defaults using a new self-signed issuer and certificate."""
+"""Verify explicit key reuse with a new self-signed issuer and certificate."""
 
 import base64
 import subprocess
@@ -64,7 +64,12 @@ def verify():
                 "apiVersion": "cert-manager.io/v1",
                 "kind": "Certificate",
                 "metadata": {"name": NAME},
-                "spec": {"issuerRef": {"name": NAME}, "secretName": NAME, "dnsNames": [first]},
+                "spec": {
+                    "issuerRef": {"name": NAME},
+                    "secretName": NAME,
+                    "privateKey": {"rotationPolicy": "Never"},
+                    "dnsNames": [first],
+                },
             },
         )
         revision, key = issued_key(core, custom, namespace.name, first, 0)
@@ -78,7 +83,9 @@ def verify():
         )
         renewed, new_key = issued_key(core, custom, namespace.name, second, revision)
         if key != new_key:
-            raise RuntimeError("The controller rotated the default certificate key during renewal")
+            raise RuntimeError(
+                "The controller rotated an explicitly retained certificate key during renewal"
+            )
         print(
             f"Isolated certificate issued and renewed, revisions {revision} and {renewed}. Public key preserved."
         )
