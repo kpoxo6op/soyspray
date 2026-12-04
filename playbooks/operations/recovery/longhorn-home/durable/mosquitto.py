@@ -366,27 +366,46 @@ def maintenance_point(api, base):
     schedule.verify_members(JOB, {C["source"]})
     cron = schedule.get("cronjob", JOB)
     require(
-        cron and any(ref["kind"] == "RecurringJob" and ref["uid"] == window["job-uid"]
-                     for ref in cron["metadata"].get("ownerReferences", [])),
+        cron
+        and any(
+            ref["kind"] == "RecurringJob" and ref["uid"] == window["job-uid"]
+            for ref in cron["metadata"].get("ownerReferences", [])
+        ),
         "RecurringJob does not own the source CronJob",
     )
     name = "mqtt-maintenance-" + now.strftime("%Y%m%d")
     uid = cron["metadata"]["uid"]
     if previous := schedule.get("job", name):
-        require(previous["metadata"].get("annotations", {}).get("soyspray.vip/source-cron-uid") == uid,
-                "Conflicting maintenance job")
-        require(not any(c["type"] == "Failed" and c["status"] == "True"
-                        for c in previous.get("status", {}).get("conditions", [])),
-                "Previous maintenance job failed")
+        require(
+            previous["metadata"].get("annotations", {}).get("soyspray.vip/source-cron-uid") == uid,
+            "Conflicting maintenance job",
+        )
+        require(
+            not any(
+                c["type"] == "Failed" and c["status"] == "True"
+                for c in previous.get("status", {}).get("conditions", [])
+            ),
+            "Previous maintenance job failed",
+        )
         return name
     schedule.room((C["namespace"], CLAIM, C["source"][4:], 3), source)
     reserve(api, len(history(api)))
     require(not cron.get("status", {}).get("active"), "Scheduled source job is active")
-    job = schedule.kube("create", "job", name, "--from=cronjob/" + JOB, "--dry-run=client", "-o", "json")
+    job = schedule.kube(
+        "create", "job", name, "--from=cronjob/" + JOB, "--dry-run=client", "-o", "json"
+    )
     containers = job["spec"]["template"]["spec"]["containers"]
-    command = ["longhorn-manager", "-d", "recurring-job", JOB, "--manager-url",
-               "http://longhorn-backend:9500/v1"]
-    require(len(containers) == 1 and containers[0]["command"] == command, "Unexpected source command")
+    command = [
+        "longhorn-manager",
+        "-d",
+        "recurring-job",
+        JOB,
+        "--manager-url",
+        "http://longhorn-backend:9500/v1",
+    ]
+    require(
+        len(containers) == 1 and containers[0]["command"] == command, "Unexpected source command"
+    )
     require(job["metadata"]["ownerReferences"][0]["uid"] == uid, "Source CronJob changed")
     # Keep this one-shot out of the CronJob's scheduled success-history accounting.
     del job["metadata"]["ownerReferences"]
@@ -522,7 +541,8 @@ def status(api):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "action", choices=["qualify", "diagnose", "enable", "pause", "cycle", "status", "maintenance-point"]
+        "action",
+        choices=["qualify", "diagnose", "enable", "pause", "cycle", "status", "maintenance-point"],
     )
     parser.add_argument("--deployed-boys-sha256", default="")
     args = parser.parse_args()
