@@ -1,0 +1,42 @@
+---
+- name: Publish an encrypted personal reading supplement
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Check the supplied controller-side envelope
+      ansible.builtin.stat:
+        path: "{{ explain_personal_envelope }}"
+      delegate_to: localhost
+      become: false
+      register: envelope
+
+    - name: Require a regular file that fits a Secret
+      ansible.builtin.assert:
+        that:
+          - envelope.stat.isreg | default(false)
+          - envelope.stat.size > 28
+          - envelope.stat.size < 1048576
+
+    - name: Read the encrypted envelope on the controller
+      ansible.builtin.slurp:
+        src: "{{ explain_personal_envelope }}"
+      delegate_to: localhost
+      become: false
+      register: sealed_pages
+      no_log: true
+
+    - name: Supply the encrypted pages to Explain
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: /etc/kubernetes/admin.conf
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: explain-personal-pages
+            namespace: explain
+          type: Opaque
+          data:
+            pages.bin: "{{ sealed_pages.content }}"
+      no_log: true
