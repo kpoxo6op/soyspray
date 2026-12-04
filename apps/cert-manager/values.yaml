@@ -22,6 +22,4 @@ cainjector:
   nodeSelector: null
 startupapicheck:
   enabled: false
-acmesolver:
-  image: null
 maxConcurrentChallenges: null
