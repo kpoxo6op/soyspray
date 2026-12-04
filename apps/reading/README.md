@@ -13,7 +13,7 @@ response carries `X-Robots-Tag: noindex, nofollow`.
 `/epictetus/fragments/<chapter>/`. Assets use content hashes in their query
 strings; font filenames contain their hashes. HTML always revalidates.
 
-Beside RU/EN, **Code** (Russian **Код**) switches passages to numbered
+Beside RU/EN, **Code** (Russian **Код**) switches passages to
 monospace lines. Sentences start at the left, clauses indent, and color marks
 negations, connectors and numbers. Glossary links still open definitions.
 The choice follows the reader between chapters and languages in this browser.

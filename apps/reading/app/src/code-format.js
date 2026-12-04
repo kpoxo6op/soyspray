@@ -33,7 +33,7 @@ function formatParagraph(paragraph) {
   }
  }
  const lines = document.createDocumentFragment();
- let line, length = 0, offset = 0, previous = '', number = 0;
+ let line, length = 0, offset = 0, previous = '';
  for (const part of parts) {
   const word = part.text.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}]+(?:['’][\p{L}]+)*)([^\p{L}\p{N}]*)$/u);
   const key = word?.[2] ?? '';
@@ -42,8 +42,7 @@ function formatParagraph(paragraph) {
   const clause = /[;:][’”»)]*$/u.test(previous) || (length >= 18 && (subordinate.test(key) || (previous.endsWith(',') && (connector.test(key) || length >= 35))));
   if (!line || (!space && (sentence || clause))) {
    line = document.createElement('span');
-   line.className = 'code-line' + (number && !sentence ? ' clause' : '');
-   line.dataset.line = ++number;
+   line.className = 'code-line' + (clause && !sentence ? ' clause' : '');
    lines.append(line);
    length = 0;
   }

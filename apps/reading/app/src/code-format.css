@@ -23,25 +23,11 @@
 }
 .code-line {
   display: block;
-  position: relative;
-  margin-inline-start: 2.7ch;
-  padding-inline-start: .85ch;
-  border-inline-start: 1px solid var(--rule);
   overflow-wrap: anywhere;
   text-wrap: wrap;
   hyphens: none;
 }
-.code-line::before {
-  content: attr(data-line) / "";
-  position: absolute;
-  inset-inline-end: calc(100% + .65ch);
-  top: 0;
-  color: var(--ink2);
-  font-size: .8em;
-  line-height: 2.06;
-  user-select: none;
-}
-.code-line.clause { padding-inline-start: 2.45ch; }
+.code-line.clause { padding-inline-start: 1.6ch; }
 .syntax-negation { color: var(--negation); font-weight: bold; }
 .syntax-connector { color: var(--connector); }
 .syntax-number { color: var(--number); }
