@@ -186,6 +186,18 @@ Argo/cert-manager addons.
    through renewal before retiring the old Ingress. An isolated 1.36.4 test
    exercised this handoff with cert-manager 1.21.3, deleted the original
    Ingress and verified a new certificate with the original key and UIDs.
+   The same lab ran Envoy Gateway 1.10.0 with the standard Gateway API CRDs
+   upgraded through 1.4.1, 1.5.1 and 1.6.1, and separate Envoy extension CRDs.
+   The controller chart bundles experimental Gateway API CRDs, while the five
+   existing production CRDs use the standard channel. Manage the standard
+   bundle separately and disable bundled CRDs when installing the controller.
+   Set its Kubernetes DNS domain from inventory. The shadow gateway served
+   an HTTP-to-HTTPS redirect, the expected TLS identity and backend response,
+   and a 404 for an unmatched path. Set the temporary address through
+   `EnvoyProxy.spec.provider.kubernetes.envoyService.loadBalancerIP`.
+   With the stock MetalLB 0.13.9 the `metallb.io/loadBalancerIPs` annotation
+   alone left the proxy at its previous address. Verify both services from a
+   LAN client before publishing or moving any route.
 7. Resolve the Calico support gap. Prefer a stock upstream tag with a published
    1.36-tested Calico. If retaining stock v2.32, substitute **an isolated
    three-node VM cluster built by the exact unmodified tag**, upgraded 1.35→1.36,
