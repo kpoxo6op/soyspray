@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule Vaultwarden local {{ item.0 }}
+[Timer]
+OnCalendar={{ '*-*-* *:06,16,26,36,46,56:00 UTC' if item.0 == 'capture' else '*-*-* 17:21:00 UTC' }}
+AccuracySec=5s
+Persistent=true
+[Install]
+WantedBy=timers.target

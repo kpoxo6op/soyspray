@@ -1,0 +1,53 @@
+---
+- name: Install Vaultwarden application recovery on the guarded Seagate receiver
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    vw_dir: /opt/soyspray-vaultwarden-points
+    vw_action: stage
+  tasks:
+    - name: Require the registered node and operation
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and vw_action in ['stage', 'activate']
+    - name: Prepare the private source directory
+      ansible.builtin.file:
+        path: "{{ vw_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+    - name: Install application capture and restore verifier
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ vw_dir }}/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop:
+        - {src: capture.sh, dest: capture.sh}
+        - {src: archive.py, dest: archive.py}
+        - {src: proof.py, dest: proof.py}
+        - {src: points.py, dest: points.py}
+        - {src: ../longhorn-home/monitor/watch.py, dest: watch.py}
+    - name: Stage native half-hourly capture and rotating daily restore
+      ansible.builtin.template:
+        src: "{{ item.1 }}.j2"
+        dest: "/etc/systemd/system/soyspray-vaultwarden-points-{{ item.0 }}.{{ item.1 }}"
+        mode: '0644'
+      loop: "{{ ['capture', 'audit'] | product(['service', 'timer']) | list }}"
+    - name: Reload native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Exercise the capture entry point with a blank application restore
+      ansible.builtin.systemd:
+        name: soyspray-vaultwarden-points-capture.service
+        state: started
+      when: vw_action == 'activate'
+    - name: Enable native timers after the verified application proof
+      ansible.builtin.systemd:
+        name: "soyspray-vaultwarden-points-{{ item }}.timer"
+        enabled: true
+        state: started
+      loop: [capture, audit]
+      when: vw_action == 'activate'
