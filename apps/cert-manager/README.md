@@ -42,3 +42,15 @@ Rollback changes chart values through a CI-green PR. Keep the Application,
 namespace, CRDs, issuers, certificates and Secrets during rollback. Returning
 controller ownership to the old fork requires a deliberate reviewed transition;
 leave its cert-manager namespace deletion protection intact.
+
+For each controller upgrade, run the isolated issuance check against the
+current release and again after Argo reports the new release Healthy.
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b apps/cert-manager/verify-issuance.yml
+```
+
+It creates a uniquely named namespace, a self-signed issuer and a certificate
+that uses the controller's default key policy. Changing the test DNS name
+triggers reissuance. The check verifies the new name, increasing revision and
+matching public key, then removes the namespace using its UID.
