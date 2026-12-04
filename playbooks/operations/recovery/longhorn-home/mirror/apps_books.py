@@ -66,7 +66,7 @@ def book_content(path, suffix, size):
     return "signature_books"
 
 
-def check(root, files):
+def check(root, files, progress=None):
     counts = {
         "regular_files": 0,
         "file_bytes_read": 0,
@@ -76,6 +76,9 @@ def check(root, files):
         "config_database_verified": False,
         "downloads_verified": False,
     }
+    if progress is None:
+        progress = {}
+    progress.update(counts)
     for path, size in files(root):
         counts["regular_files"] += 1
         counts["file_bytes_read"] += size
@@ -87,10 +90,12 @@ def check(root, files):
                 require(n > 0)
                 remaining -= n
             require(not f.read(1))
+        progress.update(counts)
         suffix = path.suffix.lower()
         if suffix in FORMATS:
             counts[book_content(path, suffix, size)] += 1
         else:
             counts["other_files"] += 1
+        progress.update(counts)
     require(counts["zip_books"] + counts["signature_books"] > 0)
     return counts
