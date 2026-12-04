@@ -6,7 +6,7 @@
   any_errors_fatal: true
   vars:
     tools_dir: /opt/soyspray-mirror-proof
-    shared_programs: [anchor.py, bridge.py, fixture.py, detached_fixture.py, detached_reader.py]
+    shared_programs: [redis_point.py, anchor.py, bridge.py, fixture.py, detached_fixture.py, detached_reader.py]
     sender_programs: [receiver.py, detached.py]
     reader_programs: [detached_node1.py]
   tasks:
@@ -25,6 +25,14 @@
         group: root
         mode: '0600'
       loop: "{{ shared_programs + (sender_programs if inventory_hostname == 'node-0' else reader_programs) }}"
+    - name: Install the independent Redis proof component for this host
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../redis-anchor/{{ item }}"
+        dest: "{{ tools_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: "{{ ['redis_profile.py'] if inventory_hostname == 'node-0' else ['redis_verify.py'] }}"
     - name: Install reviewed optional application verifiers on the detached host
       ansible.builtin.copy:
         src: "{{ item }}"

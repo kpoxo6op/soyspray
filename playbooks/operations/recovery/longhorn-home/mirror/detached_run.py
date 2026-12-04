@@ -8,6 +8,7 @@ import subprocess
 
 from anchor import ANCHORS
 from bridge import require
+from redis_point import CLAIM as REDIS_CLAIM
 
 BASE = "/opt/soyspray-mirror-proof/"
 SSH = [
@@ -127,7 +128,9 @@ def run(claim, scope):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("claim", choices=["synthetic", *(r[2].split("/")[1] for r in ANCHORS)])
+    p.add_argument(
+        "claim", choices=["synthetic", REDIS_CLAIM, *(r[2].split("/")[1] for r in ANCHORS)]
+    )
     p.add_argument("--scope", choices=("application", "raw"), default="application")
     a = p.parse_args()
     if not run(a.claim, a.scope):

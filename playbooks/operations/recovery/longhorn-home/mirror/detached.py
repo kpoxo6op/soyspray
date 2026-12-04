@@ -19,6 +19,7 @@ from anchor import ANCHORS, OFFLINE_POINTS
 from bridge import MAX_PACKED, MIB, PrivateTree, mapping, require, verify_block
 from detached_reader import object_path
 from receiver import open_root
+from redis_point import CLAIM as REDIS_CLAIM
 
 HERE = Path(__file__).resolve().parent
 KUBE = ["kubectl", "--kubeconfig=/etc/kubernetes/admin.conf"]
@@ -247,6 +248,12 @@ def source_root(claim):
 
         with build() as prepared:
             yield prepared
+    elif claim == REDIS_CLAIM:
+        from redis_profile import POINT
+        from redis_profile import open_root as redis_root
+
+        with redis_root() as root:
+            yield root, POINT
     else:
         with open_root(create=False) as root:
             yield root, CLAIMS[claim]
@@ -353,7 +360,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("action", choices=("prepare", "cleanup"))
     p.add_argument("run")
-    p.add_argument("claim", choices=[*CLAIMS, "synthetic"])
+    p.add_argument("claim", choices=[*CLAIMS, REDIS_CLAIM, "synthetic"])
     p.add_argument("--namespace-uid")
     a = p.parse_args()
     require(socket.gethostname().split(".")[0] == "node-0" and os.geteuid() == 0, "requires node-0")
