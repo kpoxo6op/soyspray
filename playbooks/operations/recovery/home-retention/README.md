@@ -41,3 +41,18 @@ UID and resourceVersion preconditions to the dedicated `seagate-home` target.
 The two Boys seeds and Jellyfin seed remain pinned. Source limits, leases and
 three daily retries bound failures. Use `longhorn_rotation.py plan boys` on the
 registered source host to inspect the native catalog.
+
+## Paired Immich repository
+
+Both PostgreSQL and the three required media roots are stored in one Restic
+snapshot. The source already retains 48 recent paired snapshots and 30 UTC
+daily points. The new node-0 compactor never runs forget. It pins the source
+CronJob UID/generation, Restic repository ID, TLS endpoint and guarded 16-GiB
+filesystem. After 30 consecutive dates, 48 recent complete slots, a successful
+seven-day source observation and an actual successful application drill during
+the past eight days, it verifies the database capture time at both boundaries.
+It then checks the repository, plans compaction, repacks at most 64 MiB,
+checks all retained IDs and verifies the repository again. Each CLI call has a
+68-second deadline and the native service runs between paired backups at
+07:19 and 19:19 UTC. Enrollment uses `paired.yml -e paired_action=enroll`.
+A missing, stale or ambiguous input prevents compaction. AWS stays independent.

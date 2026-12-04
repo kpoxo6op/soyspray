@@ -1,0 +1,83 @@
+---
+- name: Compact the new paired Seagate repository after protected source and application proofs
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    paired_dir: /opt/soyspray-home-retention
+    paired_action: stage
+  tasks:
+    - name: Pin receiver and action
+      ansible.builtin.assert:
+        that: inventory_hostname == 'node-0' and paired_action in ['stage', 'enroll']
+    - name: Register private state and program directories
+      ansible.builtin.file:
+        state: directory
+        path: "{{ item }}"
+        owner: root
+        group: root
+        mode: '0700'
+      loop: ["{{ paired_dir }}", /var/lib/soyspray-home-paired-maintenance]
+    - name: Install the local-only compaction and source guards
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ paired_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0600'
+      loop: [paired.py, policy.py]
+    - name: Install native compaction service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/soyspray-paired-retention.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Verify and compact the registered local Immich paired archive
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          UMask=0077
+          Nice=15
+          LimitCORE=0
+          MemoryMax=768M
+          MemorySwapMax=0
+          TimeoutStartSec=9min
+          ExecStart=/usr/bin/python3 -EsB {{ paired_dir }}/paired.py apply
+    - name: Schedule outside regular backup slots
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/soyspray-paired-retention.timer
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Maintain the verified local paired backup repository
+          [Timer]
+          OnCalendar=*-*-* 07,19:19:00 UTC
+          AccuracySec=3s
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+    - name: Reload native units
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: Pin and inspect the existing paired repository before enrollment
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -EsB, "{{ paired_dir }}/paired.py", "{{ item }}"]
+      loop: [register, plan]
+      register: paired_plan
+      changed_when: false
+      when: paired_action == 'enroll'
+    - name: Show aggregate paired counts
+      ansible.builtin.debug:
+        msg: "{{ paired_plan.results | map(attribute='stdout') | list }}"
+      when: paired_action == 'enroll'
+    - name: Reconcile using the actual native service
+      ansible.builtin.systemd:
+        name: soyspray-paired-retention.service
+        state: started
+      when: paired_action == 'enroll'
+    - name: Persist native maintenance after the successful guard
+      ansible.builtin.systemd:
+        name: soyspray-paired-retention.timer
+        state: started
+        enabled: true
+      when: paired_action == 'enroll'
