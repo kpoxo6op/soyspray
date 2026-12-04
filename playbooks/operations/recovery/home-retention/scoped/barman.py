@@ -256,9 +256,8 @@ class Catalog:
                 ],
             )
             return {"source": self.db, "bases": len(ids), "status": "awaiting-window"}
-        planned = self.cli(
-            "barman-cloud-backup-delete", ["--dry-run", *args, candidate]
-        )
+        target = ["--backup-id", candidate, *args]
+        planned = self.cli("barman-cloud-backup-delete", ["--dry-run", *target])
         auth.need(
             candidate in planned and "Skipping deletion" in planned,
             "Unexpected Barman plan",
@@ -296,7 +295,7 @@ class Catalog:
                             "edges": edges,
                         },
                     )
-                self.cli("barman-cloud-backup-delete", [*args, candidate])
+                self.cli("barman-cloud-backup-delete", target)
                 auth.need(
                     self.catalog() == retained, "Unexpected retained Barman inventory"
                 )
