@@ -35,7 +35,14 @@ def save(stage, value):
 
 
 def sql(x, ns, pod, statement):
-    return p.sql(ns, pod, x.db, statement)
+    return p.sql(
+        ns,
+        pod,
+        x.db,
+        "BEGIN READ ONLY; SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='1s'; "
+        + statement
+        + "; COMMIT",
+    )
 
 
 class Fresh(offline.Offline):

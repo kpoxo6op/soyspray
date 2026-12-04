@@ -152,3 +152,13 @@ def test_marker_mismatch_makes_restored_sql_proof_fail():
         pytest.raises(RuntimeError),
     ):
         x.recovered_sql("scratch", "0/70", TLI)
+
+
+def test_source_marker_queries_are_read_only_and_have_database_time_limits():
+    with patch.object(f.p, "sql", return_value="t") as query:
+        assert f.sql(X, X.ns, "pod", "SELECT TRUE") == "t"
+        statement = query.call_args.args[-1]
+        assert statement.startswith("BEGIN READ ONLY;") and statement.endswith(
+            "SELECT TRUE; COMMIT"
+        )
+        assert "statement_timeout='5s'" in statement and "lock_timeout='1s'" in statement
