@@ -28,7 +28,7 @@ BookLore runs at 09:01 UTC, Dispatcharr at 09:55, with two hourly retry
 opportunities per source. Each enables a source-age alert after 26 hours.
 Use `sudo python3 -EsB /opt/soyspray-app-sql-points/sqlpoints.py status
 booklore` or `dispatch` on node-0. Both respect the existing disk reservations
-and 32-day, 512-MiB aggregate Restic repository qualification allowance.
+and a maximum of 32 concurrent daily points per source and 512 MiB across the Restic repository.
 Pausing the matching native timer preserves both the points and AWS writers.
 
 The SQL scopes cover the application databases. The previous AWS physical volume

@@ -195,3 +195,13 @@ spec:
             severity: warning
           annotations:
             summary: "The last verified independently captured Home Assistant point is missing or over 26 hours old"
+        - alert: SeagateRetentionWorkerStale
+          expr: |
+            time() - max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(booklore-config|booklore-data|lazylibrarian-books|lazylibrarian-config|qbittorrent-config|zigbee2mqtt-data|sql-booklore|sql-dispatch|redis|vaultwarden|home-assistant)-retention"}) > 93600
+            or count(max by (lease) (kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(booklore-config|booklore-data|lazylibrarian-books|lazylibrarian-config|qbittorrent-config|zigbee2mqtt-data|sql-booklore|sql-dispatch|redis|vaultwarden|home-assistant)-retention"})) < 11
+            or absent(kube_lease_renew_time{job="kube-state-metrics",namespace="monitoring",lease=~"soyspray-home-(booklore-config|booklore-data|lazylibrarian-books|lazylibrarian-config|qbittorrent-config|zigbee2mqtt-data|sql-booklore|sql-dispatch|redis|vaultwarden|home-assistant)-retention"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A registered Seagate retention worker is missing or over 26 hours old"

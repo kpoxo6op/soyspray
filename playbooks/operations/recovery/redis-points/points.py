@@ -221,15 +221,7 @@ def main(action):
             stamp = json.loads(receipt)["captured"]
             core.watch.lease(api, "redis", "source", core.moment(stamp))
             return
-        verify.need(
-            len(slots) < 32
-            and (
-                not slots
-                or now - datetime.strptime(slots[0], "%Y%m%d%H%M").replace(tzinfo=UTC).timestamp()
-                < 32 * 86400
-            ),
-            "Qualification window reached",
-        )
+        verify.need(len(slots) < 32, "Local retention backlog reached its high-water bound")
         core.receiver.capacity(
             tree.fd,
             verify.PACK_LIMIT + 1024 * MIB,

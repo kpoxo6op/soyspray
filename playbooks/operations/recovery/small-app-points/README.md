@@ -48,13 +48,12 @@ Each successful readback records a durable receipt and a source-age Lease.
 Individual age alerts fire at 26 hours. Query the per-source receipt on node-0
 with `sudo python3 -EsB /opt/soyspray-small-app-points/points.py status CLAIM`.
 
-Qualification allows 32 daily points per source. Admission caps each source at
+Admission allows 32 concurrent daily points per source. Admission caps each source at
 16 MiB of regular files, each tar at 24 MiB, each tree at 2,048 entries and
 the entire repository including overhead at 512 MiB, with an extra 48 MiB
 margin at admission. Existing receiver writers, Redis and Vaultwarden retain
 their reserved headroom. A moved pod, altered identity, unsupported filesystem,
-capacity limit or changed data fails closed. No retention deletes or fallback
-to AWS are performed. A failed attempt that recorded a source intent, lost
+capacity limit or changed data fails closed. The receiver's separate home-retention timer maintains 30 verified UTC daily points. A failed attempt that recorded a source intent, lost
 the snapshot and saw a changed source stays visible as a gap for that date.
 Pause an individual timer to end enrollment without deleting its snapshots.
 
