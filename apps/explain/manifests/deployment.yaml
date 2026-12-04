@@ -69,6 +69,16 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        - name: personal-pages
+          mountPath: /usr/share/nginx/html/openshift/personal
+          readOnly: true
       volumes:
       - name: tmp
         emptyDir: {}
+      - name: personal-pages
+        secret:
+          secretName: explain-personal-pages
+          optional: true
+          items:
+          - key: pages.bin
+            path: pages.bin
