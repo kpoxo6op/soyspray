@@ -750,6 +750,62 @@
   ]
  },
  {
+  "slug": "openshift",
+  "title": "OpenShift",
+  "summary": "Разбери работу кластера по шагам на одном примере.",
+  "path": "/openshift/",
+  "store": "explain.openshift.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "placement",
+    "title": "Восемь свободных ядер",
+    "section": "OpenShift"
+   },
+   {
+    "id": "telemetry",
+    "title": "Тихая неделя",
+    "section": "OpenShift"
+   },
+   {
+    "id": "controller",
+    "title": "Вернувшаяся реплика",
+    "section": "OpenShift"
+   },
+   {
+    "id": "autoscaling",
+    "title": "Половина запроса",
+    "section": "OpenShift"
+   },
+   {
+    "id": "storage",
+    "title": "Диск без pod",
+    "section": "OpenShift"
+   },
+   {
+    "id": "findings",
+    "title": "Сорок одинаковых предупреждений",
+    "section": "OpenShift"
+   },
+   {
+    "id": "config",
+    "title": "Метрики на внешнем адресе",
+    "section": "OpenShift"
+   },
+   {
+    "id": "patch",
+    "title": "Два разных обновления",
+    "section": "OpenShift"
+   },
+   {
+    "id": "decision",
+    "title": "Один сервис, один пилот",
+    "section": "OpenShift"
+   }
+  ]
+ },
+ {
   "slug": "four-d",
   "title": "Four dimensions",
   "summary": "Fly through four-dimensional chambers and follow twelve landmarks on a four-axis map.",

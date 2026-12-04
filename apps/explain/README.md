@@ -156,3 +156,17 @@ Check the Application is Synced and Healthy, that `/`, `/network/`,
 For the soldering release, promote the Pearl image first and verify `/soldering/`
 loads before promoting this catalog image. Check a Soldering Done tick appears in
 the catalog. Roll back in the reverse order: catalog first, Pearl second.
+
+## OpenShift
+
+Open `/openshift/` to follow a parcel service through placement, telemetry,
+ownership, autoscaling, storage, vulnerability triage and updates. Advance one
+observation at a time. Try both decisions at the end of a scene. The language
+button keeps the current step and the catalog shares the completion ticks.
+
+A personal reading link may also open an encrypted supplement. The optional
+Secret contains ciphertext only. The browser reads the key from the URL
+fragment and removes the fragment before fetching the file. Keep the personal
+link in private storage. Supply the envelope with `apps/explain/personal-pages.yml`
+and the controller-side variable `explain_personal_envelope`. The regular
+course runs independently of this supplement.

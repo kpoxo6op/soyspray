@@ -30,6 +30,7 @@ export const catalogLabels = {
       pearl: 'Pearl',
       soldering: 'Soldering',
       rsa: 'RSA',
+      openshift: 'OpenShift',
       network: 'Network',
       'four-d': '4D'
     }
@@ -57,6 +58,7 @@ export const catalogLabels = {
       pearl: 'Pearl',
       soldering: 'Пайка',
       rsa: 'RSA',
+      openshift: 'OpenShift',
       network: 'Сеть',
       'four-d': '4D'
     }
