@@ -81,3 +81,30 @@ The CSI verifier now emits two independent SHA-256 values in one traversal. The 
 New archives persist both original digests. A legacy strict mismatch requires independently pinned source replay before CSI compatibility can be credited. For the existing Mosquitto quarantine, re-run `mqtt-diagnose` to record a separate immutable replay receipt tying the freshly cloned original snapshot UID, the already retained backup UID, the old strict anchor and the field-tested normalized digest. Then re-run `mqtt-qualify`. Old strict receipts and backup objects are preserved.
 
 The two UID-bound qBittorrent scratch roles also accept the single-link Unix socket inode at `qBittorrent/ipc-socket`. Both digests include its path, socket type, mode, ownership, mtime and attributes. The verifier never opens the socket. In-flight IPC messages have no filesystem representation. A different socket path, multiple links, FIFO, device node or other special entry still blocks the proof.
+
+### Independent Jellyfin configuration feed
+
+The registered claim is `media/jellyfin-config-v2`. Jellyfin mounts it as
+`/config` and overlays its separate data volume at `/config/data`. This
+workflow covers the configuration claim, including its plugins and XML.
+Keep the separate database and media recovery routes and their independent
+disk-loss protection.
+
+Use `../jellyfin-config.yml` from this directory with the normal inventory and
+`-e jf_action=seed` to qualify a fresh frozen point. The isolated reader checks
+the full filesystem and parses the restored `ServerConfiguration` document.
+`-e jf_action=enroll` registers the same source UID for a dedicated daily
+snapshot at 04:35 UTC. The systemd reader on node-0 checks at minutes 08 and 38
+and reuses the immutable pending-point record across interruptions. It preserves
+the AWS writer and uses the shared durable-operation lock and capacity policy.
+Every captured configuration has its own native backup and isolated readback.
+The application-data overlay, full service startup and media playback are
+separate tests. The first seven-day history is earned from successful scheduled
+independent captures. A seed never counts toward it.
+
+The qualification retains up to 32 days or points. A missed capture, low
+reserve or failed read stops progress and is visible through the existing
+Prometheus Lease collector. Resolve the cause and use the enrollment command
+to re-enable the same extra group if the source guard paused it. Extending
+the qualification or retiring AWS requires verified retention, independent
+readback and a separate per-writer billing baseline.

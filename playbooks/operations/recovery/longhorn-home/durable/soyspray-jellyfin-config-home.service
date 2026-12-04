@@ -1,0 +1,15 @@
+[Unit]
+Description=Check and recover the daily Jellyfin configuration archive on Seagate
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -EsB /opt/soyspray-jellyfin-config-home/jellyfin.py cycle
+TimeoutStartSec=75min
+UMask=0077
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run/lock
+ProtectHome=true
+PrivateTmp=true

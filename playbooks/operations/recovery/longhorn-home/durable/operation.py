@@ -39,12 +39,13 @@ GROUP = "recurring-job-group.longhorn.io/durable-small"
 DAILY = "durable-small-daily"
 TAG = "soyspray.vip/durable-source"
 MIB = 1024**2
+INDEPENDENT = {"mosquitto-data": "seagate-mqtt-src", "jellyfin-config-v2": "seagate-jf-src"}
 
 
 def original(api, claim, *, independent=False):
     c = CLAIMS[claim]
     source, ns = c["source"], c["namespace"]
-    require(not independent or claim == "mosquitto-data", "Unsupported independent source")
+    require(not independent or claim in INDEPENDENT, "Unsupported independent source")
     vol = api.get("Volume", source, LH)
     pvc = api.get("PersistentVolumeClaim", claim, ns)
     pv = api.get("PersistentVolume", source)
@@ -62,7 +63,7 @@ def original(api, claim, *, independent=False):
                     "uid": c["volume_uid"],
                     "labels": {
                         (
-                            "recurring-job-group.longhorn.io/seagate-mqtt-src"
+                            "recurring-job-group.longhorn.io/" + INDEPENDENT[claim]
                             if independent
                             else GROUP
                         ): "enabled"
@@ -229,7 +230,7 @@ def space_for_receiver(api, c):
 
 def inspect(api, claim, job=DAILY):
     require(
-        job == DAILY or (job == "seagate-mqtt-src" and claim == "mosquitto-data"),
+        job == DAILY or job == INDEPENDENT.get(claim),
         "Unregistered recurring source",
     )
     if job == DAILY:
@@ -516,7 +517,7 @@ class Durable(Pilot):
             "Pinned source record differs",
         )
         if require_point:
-            if rec.get("source-job") == "seagate-mqtt-src":
+            if rec.get("source-job") and rec["source-job"] == INDEPENDENT.get(self.claim):
                 original(self.api, self.claim, independent=True)
             else:
                 original(self.api, self.claim)
@@ -524,10 +525,8 @@ class Durable(Pilot):
             require(
                 (
                     rec.get("source-job", DAILY) == DAILY
-                    or (
-                        self.claim == "mosquitto-data"
-                        and rec.get("source-job") == "seagate-mqtt-src"
-                    )
+                    or rec.get("source-job") == INDEPENDENT.get(self.claim)
+                    and self.claim in INDEPENDENT
                 )
                 and ready_point(p, rec["source"], rec.get("source-job", DAILY))
                 and p["metadata"]["uid"] == rec["point-uid"]
