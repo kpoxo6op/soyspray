@@ -391,9 +391,15 @@ def legacy_reader(pod, name, size):
     expected = reader_spec(name, size)
     worker = pod.get("spec", {}).get("initContainers", [{}])[0]
     command = worker.get("command", [])
-    if len(command) != 6 or hashlib.sha256(command[4].encode()).hexdigest() != LEGACY_PAYLOAD:
+    published = (LEGACY_PAYLOAD, "74423acec927bdf2457fcf2ea5efc4e46ea39a3f46e6b488e4e87ae7a9d959a2")
+    if (
+        len(command) != 6
+        or command[:4] != ["python", "-I", "-B", "-c"]
+        or command[5] != str(size)
+        or hashlib.sha256(command[4].encode()).hexdigest() not in published
+    ):
         return False
-    expected["initContainers"][0]["command"][4] = command[4]
+    expected["initContainers"][0]["command"] = command
     return matches(expected, pod["spec"])
 
 
@@ -442,6 +448,11 @@ def reader_spec(claim, size):
                     "-c",
                     (HERE / "payload.py").read_text(),
                     str(size),
+                    *(
+                        ["qbit-ipc"]
+                        if claim in ("lh-home-ds-2e5d6ffd-clone", "lh-home-ds-2e5d6ffd-restore")
+                        else []
+                    ),
                 ],
                 "securityContext": security,
                 "resources": {
