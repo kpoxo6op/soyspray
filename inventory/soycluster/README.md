@@ -30,7 +30,7 @@ pinned upstream requirements (Ansible 11.13.0 at v2.31.0), plus repository tooli
 
 ## Application foundation ownership
 
-Argo owns cert-manager and its own v2.14.5 runtime. Keep both
+Argo owns cert-manager and its own v2.14.21 runtime. Keep both
 `cert_manager_enabled: false` and `argocd_enabled: false`: Kubespray must not
 reconcile either installation. Argo controller settings and private inputs stay
 with Ansible. See [Argo runtime ownership](../../apps/argocd/README.md).
