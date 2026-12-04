@@ -1847,10 +1847,19 @@ def main():
     parser.add_argument("base", nargs="?", default="")
     parser.add_argument("wal", nargs="?", default="")
     parser.add_argument("--ram-token")
+    parser.add_argument("--continuous-archive", action="store_true")
     args = parser.parse_args()
     require(re.fullmatch(r"[a-z][a-z0-9]{0,11}", args.run), "Invalid run identifier")
     pilot = Pilot(args.database, args.run)
     pilot.ram_token = args.ram_token
+    if args.continuous_archive:
+        require(
+            args.action in ("inspect-existing", "prove-existing")
+            and args.ram_token
+            and args.run != "continuous",
+            "Continuous archive requires a separate RAM restore identity",
+        )
+        pilot.server = f"home-{pilot.db}-continuous"
     if pilot.ram_token:
         require(
             args.action in ("inspect-existing", "prove-existing", "inspect-ram-release"),
