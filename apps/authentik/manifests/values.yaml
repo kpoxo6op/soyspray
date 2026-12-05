@@ -40,7 +40,11 @@ server:
           - auth.soyspray.vip
 
 worker:
-  replicas: 2
+  replicas: 1
+  deploymentStrategy:
+    type: Recreate
+  nodeSelector:
+    kubernetes.io/hostname: node-1
   env:
     - name: AUTHENTIK_WORKER__THREADS
       value: "1"
