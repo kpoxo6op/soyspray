@@ -106,4 +106,6 @@
           - -s
           - "soyspray-ubuntu-{{ next_release | replace('.', '-') }}"
           - "do-release-upgrade -f DistUpgradeViewText; echo $? > /var/log/dist-upgrade/soyspray-exit"
+      environment:
+        TERM: xterm
       changed_when: true
