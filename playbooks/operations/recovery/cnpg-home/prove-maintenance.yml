@@ -1,0 +1,22 @@
+---
+- name: Verify archived WAL for this completed maintenance backup
+  hosts: node-0
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Validate the registered database, run and base
+      ansible.builtin.assert:
+        that:
+          - cnpg_database in ['authentik', 'immich']
+          - cnpg_run is match('^[a-z][a-z0-9]{0,11}$')
+          - cnpg_base is match('^[0-9]{8}T[0-9]{6}$')
+          - cnpg_continuous_archive | default(false) | bool
+    - name: Seal a post-base record if the registered local archive needs one
+      ansible.builtin.script:
+        cmd: "seal_maintenance_wal.py {{ cnpg_database }} {{ cnpg_run }} {{ cnpg_base }}"
+        executable: /usr/bin/python3
+      environment:
+        PYTHONPATH: /opt/soyspray-cnpg-home
+
+- name: Restore the exact maintenance backup independently on node-1
+  ansible.builtin.import_playbook: ram-proof.yml
