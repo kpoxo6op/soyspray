@@ -30,6 +30,12 @@ spec:
           podSelector:
             matchLabels:
               app.kubernetes.io/name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              soyspray.vip/ingress-gateway: shadow
       ports:
         - {protocol: TCP, port: 8080}
     - from:

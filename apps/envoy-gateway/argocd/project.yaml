@@ -15,6 +15,7 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: envoy-gateway-system
   clusterResourceWhitelist:
+    - {group: gateway.networking.k8s.io, kind: GatewayClass}
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
     - group: ''
@@ -26,6 +27,8 @@ spec:
     - group: rbac.authorization.k8s.io
       kind: ClusterRoleBinding
   namespaceResourceWhitelist:
+    - {group: gateway.networking.k8s.io, kind: Gateway}
+    - {group: gateway.envoyproxy.io, kind: EnvoyProxy}
     - group: ''
       kind: ConfigMap
     - group: ''

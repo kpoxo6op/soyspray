@@ -28,7 +28,25 @@ kubectl -n envoy-gateway-system get service envoy-gateway
 kubectl get gatewayclasses.gateway.networking.k8s.io
 ```
 
-This stage creates no GatewayClass or Gateway. Verify the original ingress
-addresses, TLS and redirects before adding a Gateway on a separate address.
-The chart's certgen hook manages controller certificates inside its namespace.
-Keep generated Secrets through any rollback.
+The first shadow listener serves the reader at 192.168.20.38 for LAN
+comparison. Its HTTPS listener references the reader's existing certificate
+through a named ReferenceGrant. The reader permits traffic from this gateway's
+labeled proxy pods. Its original ingress and Cloudflare Tunnel stay active.
+Before promotion, check the temporary address is free, the existing ingress is
+pinned at 192.168.20.20, and ExternalDNS watches only Ingress. The chart's
+certgen hook manages internal controller certificates in its namespace.
+
+Verify the two HTTP responses with the actual hostname before moving any route:
+
+```sh
+kubectl -n envoy-gateway-system wait --for=condition=Programmed gateway/shadow
+kubectl -n reading get httproute shadow-redirect shadow-https -o yaml
+curl --noproxy '*' --resolve reading.soyspray.vip:80:192.168.20.38 -I http://reading.soyspray.vip/
+for addr in 192.168.20.20 192.168.20.38; do
+  curl --noproxy '*' --fail --resolve reading.soyspray.vip:443:"$addr" https://reading.soyspray.vip/ | sha256sum
+done
+```
+
+Require both routes to report Accepted and ResolvedRefs, the 308 HTTPS redirect
+and matching reader content through both endpoints. Verify identical leaf
+certificates and continued service through the original public tunnel.
