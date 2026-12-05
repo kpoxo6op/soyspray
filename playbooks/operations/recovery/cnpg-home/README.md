@@ -150,3 +150,14 @@ schedule. It wakes the standby and waits for streaming catch-up before taking
 a new base. A node-1 SQL restore of that base and post-base WAL must pass before
 the schedule resumes. The minute guard records the observation gap. A failed
 or timed-out proof leaves the existing standby paused for investigation.
+
+For a maintenance promotion that outlasted the primary's WAL retention, add
+`-e cnpg_archive_catchup=true` to the node-maintenance play. The receiver
+copies the bounded range between the private capture and the latest archived
+segment from the production archive into an isolated local Barman catalog.
+It checks the live timeline history, system ID and segment address, and reads
+each immutable object back using the independent local reader. Only the
+receiver reads the offsite origin. The retained standby temporarily reads
+the local catalog alongside its normal streaming connection. The play restores
+the original upstream before taking the new home base and testing that base on
+node-1. The private maintenance receipt identifies every staged object.

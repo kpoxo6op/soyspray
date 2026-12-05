@@ -13,6 +13,11 @@
           - cnpg_database | default('') in ['authentik', 'immich']
           - cnpg_run | default('') is match('^[a-z][a-z0-9]{0,11}$')
           - cnpg_maintenance_capture is defined
+    - name: Install the maintenance WAL reader
+      ansible.builtin.copy:
+        src: maintenance_wal.py
+        dest: /opt/soyspray-cnpg-home/maintenance_wal.py
+        mode: "0700"
     - name: Install the narrowly scoped resume operation
       ansible.builtin.copy:
         src: node_maintenance.py
@@ -26,15 +31,21 @@
         force: false
     - name: Wake the registered standby and wait for isolated proof
       ansible.builtin.command:
-        argv: [python3, "{{ tool }}", "{{ cnpg_database }}", "{{ cnpg_run }}", "{{ directory }}/node-2-{{ cnpg_run }}-before.json"]
-      async: 4200
+        argv:
+          - python3
+          - "{{ tool }}"
+          - "{{ cnpg_database }}"
+          - "{{ cnpg_run }}"
+          - "{{ directory }}/node-2-{{ cnpg_run }}-before.json"
+          - "{{ cnpg_archive_catchup | default(false) | bool | ternary('archive-catchup', 'stream') }}"
+      async: 9600
       poll: 0
       register: resume_job
       changed_when: true
     - name: Wait for the new completed backup
       ansible.builtin.wait_for:
         path: "{{ directory }}/{{ cnpg_database }}-{{ cnpg_run }}-base.json"
-        timeout: 1200
+        timeout: "{{ 6600 if cnpg_archive_catchup | default(false) | bool else 1200 }}"
     - name: Read the base selected by the registered standby
       ansible.builtin.slurp:
         src: "{{ directory }}/{{ cnpg_database }}-{{ cnpg_run }}-base.json"
