@@ -6,3 +6,4 @@ resources:
   - reflector.yaml
   - test-certificate.yaml
   - prod-certificate.yaml
+  - pikvm-certificate.yaml

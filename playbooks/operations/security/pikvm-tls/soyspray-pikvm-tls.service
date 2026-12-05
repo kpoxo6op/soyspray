@@ -1,0 +1,14 @@
+[Unit]
+Description=Deliver and verify PiKVM HTTPS certificate
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/soyspray-pikvm-tls
+TimeoutStartSec=150
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

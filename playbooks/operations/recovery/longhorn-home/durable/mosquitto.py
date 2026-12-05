@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import socket
+from datetime import datetime, timezone
 from pathlib import Path
 
 import capacity
@@ -350,6 +351,70 @@ def enrollment(api, base):
     schedule.member(source, JOB, True)
 
 
+def maintenance_point(api, base):
+    """Request one extra native source point before planned maintenance."""
+    now = datetime.now(timezone.utc)
+    require(now.hour not in (15, 16, 17), "Use the regular source near its scheduled run")
+    window = base.ticket(WINDOW)
+    require(
+        window and window["source-uid"] == C["volume_uid"] and job_matches(window),
+        "The enrolled source and recurring job must match",
+    )
+    original(api, CLAIM, independent=True)
+    source = api.get("Volume", C["source"], LH)
+    require(source["metadata"]["labels"].get(schedule.group(JOB)) == "enabled", "Source paused")
+    schedule.verify_members(JOB, {C["source"]})
+    cron = schedule.get("cronjob", JOB)
+    require(
+        cron
+        and any(
+            ref["kind"] == "RecurringJob" and ref["uid"] == window["job-uid"]
+            for ref in cron["metadata"].get("ownerReferences", [])
+        ),
+        "RecurringJob does not own the source CronJob",
+    )
+    name = "mqtt-maintenance-" + now.strftime("%Y%m%d")
+    uid = cron["metadata"]["uid"]
+    if previous := schedule.get("job", name):
+        require(
+            previous["metadata"].get("annotations", {}).get("soyspray.vip/source-cron-uid") == uid,
+            "Conflicting maintenance job",
+        )
+        require(
+            not any(
+                c["type"] == "Failed" and c["status"] == "True"
+                for c in previous.get("status", {}).get("conditions", [])
+            ),
+            "Previous maintenance job failed",
+        )
+        return name
+    schedule.room((C["namespace"], CLAIM, C["source"][4:], 3), source)
+    reserve(api, len(history(api)))
+    require(not cron.get("status", {}).get("active"), "Scheduled source job is active")
+    job = schedule.kube(
+        "create", "job", name, "--from=cronjob/" + JOB, "--dry-run=client", "-o", "json"
+    )
+    containers = job["spec"]["template"]["spec"]["containers"]
+    command = [
+        "longhorn-manager",
+        "-d",
+        "recurring-job",
+        JOB,
+        "--manager-url",
+        "http://longhorn-backend:9500/v1",
+    ]
+    require(
+        len(containers) == 1 and containers[0]["command"] == command, "Unexpected source command"
+    )
+    require(job["metadata"]["ownerReferences"][0]["uid"] == uid, "Source CronJob changed")
+    # Keep this one-shot out of the CronJob's scheduled success-history accounting.
+    del job["metadata"]["ownerReferences"]
+    job["metadata"].setdefault("annotations", {})["soyspray.vip/source-cron-uid"] = uid
+    job["spec"]["ttlSecondsAfterFinished"] = 172800
+    schedule.kube("create", "-f", "-", "-o", "json", data=job)
+    return name
+
+
 def cycle(api, base):
     opns = api.get("Namespace", base.ns)
     require(opns, "Source enrollment absent")
@@ -476,7 +541,8 @@ def status(api):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "action", choices=["qualify", "diagnose", "enable", "pause", "cycle", "status"]
+        "action",
+        choices=["qualify", "diagnose", "enable", "pause", "cycle", "status", "maintenance-point"],
     )
     parser.add_argument("--deployed-boys-sha256", default="")
     args = parser.parse_args()
@@ -496,7 +562,9 @@ def main():
             print(json.dumps(cycle(api, base)))
         else:
             check_installed_boys_policy(args.deployed_boys_sha256)
-            if args.action == "diagnose":
+            if args.action == "maintenance-point":
+                print(json.dumps({"source_job": maintenance_point(api, base)}))
+            elif args.action == "diagnose":
                 from mqtt_diagnose import diagnose
 
                 print(json.dumps(diagnose(base)))

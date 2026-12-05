@@ -1,0 +1,164 @@
+---
+- name: Upgrade the Ubuntu release on one removed node
+  hosts: "{{ node | default('no_ubuntu_release_target') }}"
+  gather_facts: true
+  become: true
+  vars:
+    next_release: "{{ {'22.04': '24.04', '24.04': '26.04'}.get(ansible_distribution_version, '') }}"
+    survivor: "{{ groups['kube_control_plane'] | first }}"
+  tasks:
+    - name: Check target, release path and inventory order
+      ansible.builtin.assert:
+        that:
+          - node in ['node-0', 'node-1', 'node-2']
+          - ansible_play_hosts_all == [node]
+          - ansible_hostname == node and ansible_distribution == 'Ubuntu'
+          - node != survivor and node != groups.etcd[0]
+          - next_release != '' and next_release == ubuntu_target_release
+          - ubuntu_root_uuid is defined and ubuntu_storage_uuid is defined
+
+    - name: Read the distributions supported by the checked-out Kubespray tag
+      ansible.builtin.assert:
+        that:
+          - next_release in supported_versions
+      vars:
+        readme: "{{ lookup('ansible.builtin.file', playbook_dir + '/../../../kubespray/README.md') }}"
+        ubuntu_line: "{{ readme.splitlines() | select('match', '^- [*][*]Ubuntu[*][*]') | first }}"
+        supported_versions: "{{ ubuntu_line.split('** ') | last | split(', ') }}"
+
+    - name: Require a healthy survivor API and an absent target Node
+      ansible.builtin.shell: |
+        set -eu
+        test "$(/usr/local/bin/kubectl get --raw=/readyz)" = ok
+        test -z "$(/usr/local/bin/kubectl get node {{ node | quote }} --ignore-not-found -o name)"
+      delegate_to: "{{ survivor }}"
+      changed_when: false
+
+    - name: Inspect survivor etcd membership
+      ansible.builtin.command: /usr/local/bin/etcdctl member list -w json
+      environment:
+        ETCDCTL_ENDPOINTS: https://127.0.0.1:2379
+        ETCDCTL_CACERT: /etc/ssl/etcd/ssl/ca.pem
+        ETCDCTL_CERT: "/etc/ssl/etcd/ssl/admin-{{ survivor }}.pem"
+        ETCDCTL_KEY: "/etc/ssl/etcd/ssl/admin-{{ survivor }}-key.pem"
+      register: members
+      changed_when: false
+      delegate_to: "{{ survivor }}"
+
+    - name: Require the two expected surviving etcd peers
+      ansible.builtin.assert:
+        that:
+          - (members.stdout | from_json).members | length == 2
+          - (members.stdout | from_json).members | map(attribute='peerURLs') | flatten | sort == expected_peers | sort
+      vars:
+        survivors: "{{ groups.etcd | reject('equalto', node) | list }}"
+        expected_peers:
+          - "https://{{ hostvars[survivors[0]].ip }}:2380"
+          - "https://{{ hostvars[survivors[1]].ip }}:2380"
+
+    - name: Check retained filesystems and available release
+      ansible.builtin.shell: |
+        set -euo pipefail
+        test "$(findmnt -rn -M / -o UUID)" = {{ ubuntu_root_uuid | quote }}
+        test "$(findmnt -rn -M /storage -o UUID)" = {{ ubuntu_storage_uuid | quote }}
+        test -z "$(dpkg --audit)"
+        getent hosts archive.ubuntu.com >/dev/null
+        do-release-upgrade -c | grep -F {{ ("New release '" + next_release + ".") | quote }}
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Finish updates for the installed release
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: dist
+        force_apt_get: true
+        dpkg_options: force-confdef,force-confold
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: a
+
+    - name: Apply outstanding phased updates
+      ansible.builtin.command:
+        argv: [apt-get, -y, -o, 'APT::Get::Always-Include-Phased-Updates=true', -o, 'Dpkg::Options::=--force-confold', dist-upgrade]
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: a
+      register: phased
+      changed_when: "'0 upgraded, 0 newly installed, 0 to remove' not in phased.stdout"
+
+    - name: Check whether the current release needs a reboot
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: reboot_flag
+
+    - name: Boot the updated current release before migration
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      when: reboot_flag.stat.exists
+
+    - name: Read currently running services before opening the fallback login
+      ansible.builtin.service_facts:
+
+    - name: Keep key-based SSH available while Ubuntu replaces OpenSSH
+      ansible.builtin.command:
+        argv:
+          - systemd-run
+          - --collect
+          - --unit=soyspray-release-ssh
+          - /usr/sbin/sshd
+          - -D
+          - -p
+          - '1022'
+          - -o
+          - "ListenAddress={{ ansible_host }}"
+          - -o
+          - PidFile=/run/soyspray-release-ssh.pid
+          - -o
+          - PasswordAuthentication=no
+          - -o
+          - KbdInteractiveAuthentication=no
+          - -o
+          - PermitRootLogin=no
+          - -o
+          - AllowUsers=ubuntu
+      changed_when: true
+      when: ansible_facts.services.get('soyspray-release-ssh.service', {}).get('state') != 'running'
+
+    - name: Verify an independent SSH login with the target's known host key
+      ansible.builtin.command:
+        argv:
+          - ssh
+          - -o
+          - BatchMode=yes
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "HostKeyAlias={{ ansible_host }}"
+          - -o
+          - ConnectTimeout=5
+          - -p
+          - '1022'
+          - "ubuntu@{{ ansible_host }}"
+          - hostname
+          - -s
+      delegate_to: localhost
+      become: false
+      register: rescue_login
+      changed_when: false
+      retries: 3
+      delay: 2
+      until: rescue_login.rc == 0 and rescue_login.stdout == node
+
+    - name: Run the Canonical release upgrader in a reconnectable root terminal
+      ansible.builtin.command:
+        argv:
+          - tmux
+          - new-session
+          - -d
+          - -s
+          - "soyspray-ubuntu-{{ next_release | replace('.', '-') }}"
+          - "do-release-upgrade -f DistUpgradeViewText; echo $? > /var/log/dist-upgrade/soyspray-exit"
+      environment:
+        TERM: xterm
+      changed_when: true

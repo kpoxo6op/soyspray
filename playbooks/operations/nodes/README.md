@@ -155,3 +155,19 @@ other API settings, so a stock upstream invocation preserves authentication.
 See the
 [inventory guide](../../../inventory/soycluster/README.md) for commands and
 source rollback. Keep the fork repository untouched as that rollback reference.
+
+For an Ubuntu LTS hop, run `upgrade-ubuntu.yml` after native removal with
+`node`, `ubuntu_target_release`, `ubuntu_root_uuid` and `ubuntu_storage_uuid`
+from the pre-removal capture. The play requires the original physical volumes
+and the two survivor etcd endpoints. It patches and reboots the current release
+if needed, then starts Canonical's interactive upgrader. Connect over SSH and
+attach with `sudo tmux attach -t soyspray-ubuntu-24-04` (or `26-04` for the
+second hop). Review package and configuration prompts. After the release reboot
+verify SSH, Ubuntu, storage UUIDs, networking and drivers before stock readd.
+
+
+The Ubuntu release operation verifies a second key-based SSH login on the
+target LAN address, port 1022, before launching the upgrader. This transient
+listener ends at reboot. Ubuntu stops the regular SSH listener during package
+replacement. Its own recovery listener depends on detecting an SSH ancestor,
+which a detached tmux session does not preserve.

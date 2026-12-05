@@ -44,3 +44,5 @@ repository and password file read-only into the digest-pinned Restic container,
 with networking disabled. Match the receipt to the immutable snapshot ID, run
 restic restore --verify to empty private scratch, and use the maintained
 application and recorder checks before pointing any real service at recovered data.
+
+The scheduled cycle waits for the shared recovery lock within the existing 35-minute service timeout.
