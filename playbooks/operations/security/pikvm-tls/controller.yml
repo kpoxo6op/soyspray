@@ -1,0 +1,78 @@
+---
+- name: Prepare the PiKVM certificate controller
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    keydir: /etc/soyspray-pikvm-tls
+  tasks:
+    - name: Check the Soyspray revision before modifying the controller
+      ansible.builtin.include_tasks: ../require-delivered.yml
+      vars:
+        security_checkout: "{{ playbook_dir }}/../../../.."
+      args:
+        apply:
+          delegate_to: localhost
+          become: false
+
+    - name: Read the operator's previously trusted appliance host key
+      ansible.builtin.command: ssh-keygen -F pikvm.soyspray.vip
+      delegate_to: localhost
+      become: false
+      register: known
+      changed_when: false
+
+    - name: Select the trusted appliance ED25519 key
+      ansible.builtin.set_fact:
+        pikvm_trusted_keys: "{{ known.stdout_lines | select('search', ' ssh-ed25519 ') | list }}"
+
+    - name: Require a unique trusted appliance identity
+      ansible.builtin.assert:
+        that: pikvm_trusted_keys | length == 1
+
+    - name: Set canonical host entry
+      ansible.builtin.set_fact:
+        pikvm_host_key: "{{ pikvm_trusted_keys[0].split()[1:3] | join(' ') }}"
+
+    - name: Create restricted credential directory
+      ansible.builtin.file:
+        path: "{{ keydir }}"
+        state: directory
+        mode: '0700'
+
+    - name: Generate a dedicated delivery key on the controller
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, '', -C, soyspray-pikvm-tls, -f, "{{ keydir }}/id_ed25519"]
+        creates: "{{ keydir }}/id_ed25519"
+
+    - name: Read public delivery key
+      ansible.builtin.slurp:
+        src: "{{ keydir }}/id_ed25519.pub"
+      register: pikvm_delivery_key
+
+    - name: Pin the trusted appliance key
+      ansible.builtin.copy:
+        content: "pikvm.soyspray.vip {{ pikvm_host_key }}\n"
+        dest: "{{ keydir }}/known_hosts"
+        mode: '0600'
+
+    - name: Ensure controller program directory exists
+      ansible.builtin.file:
+        path: /usr/local/libexec
+        state: directory
+        mode: '0755'
+
+    - name: Install certificate controller
+      ansible.builtin.copy:
+        src: deliver.py
+        dest: /usr/local/libexec/soyspray-pikvm-tls
+        mode: '0755'
+
+    - name: Install controller service and timer
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: '0644'
+      loop:
+        - soyspray-pikvm-tls.service
+        - soyspray-pikvm-tls.timer

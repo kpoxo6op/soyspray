@@ -1,0 +1,87 @@
+---
+- name: Prepare the dedicated controller credentials and programs
+  ansible.builtin.import_playbook: controller.yml
+
+- name: Select the known PiKVM appliance
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Set the bootstrap SSH destination
+      ansible.builtin.add_host:
+        name: pikvm.soyspray.vip
+        groups: pikvm_tls_appliance
+        ansible_user: root
+        ansible_python_interpreter: /usr/bin/python
+        ansible_remote_tmp: /tmp/.ansible-pikvm-root
+        ansible_ssh_common_args: "-o StrictHostKeyChecking=yes {{ pikvm_ssh_options | default('') }}"
+
+- name: Install the restricted receiver on PiKVM
+  hosts: pikvm_tls_appliance
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Verify the appliance files and trusted host identity
+      ansible.builtin.shell: |
+        set -eu
+        test -d /etc/kvmd/nginx/ssl
+        test -f /etc/kvmd/nginx/ssl/server.crt
+        test -f /etc/kvmd/nginx/ssl/server.key
+        test "$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)" = {{ hostvars['node-0'].pikvm_host_key | quote }}
+        systemctl is-active --quiet kvmd-nginx.service
+        findmnt -n -o VFS-OPTIONS /
+      register: root_options
+      changed_when: false
+
+    - name: Install receiver while preserving root mount policy
+      block:
+        - name: Open the read-only filesystem for installation
+          ansible.posix.mount:
+            path: /
+            opts: rw
+            state: remounted
+          when: "'ro' in root_options.stdout.split(',')"
+          changed_when: true
+
+        - name: Ensure program directory exists
+          ansible.builtin.file:
+            path: /usr/local/libexec
+            state: directory
+            mode: '0755'
+
+        - name: Install the certificate-only command
+          ansible.builtin.copy:
+            src: receive.py
+            dest: /usr/local/libexec/soyspray-pikvm-tls
+            mode: '0755'
+
+        - name: Restrict the delivery key to the controller and certificate command
+          ansible.posix.authorized_key:
+            user: root
+            key: "{{ hostvars['node-0'].pikvm_delivery_key.content | b64decode | trim }}"
+            key_options: 'from="192.168.20.10",restrict,command="/usr/local/libexec/soyspray-pikvm-tls"'
+            state: present
+      always:
+        - name: Restore the read-only filesystem
+          ansible.posix.mount:
+            path: /
+            opts: ro
+            state: remounted
+          when: "'ro' in root_options.stdout.split(',')"
+          changed_when: true
+
+- name: Start automatic delivery and verify PiKVM now
+  hosts: node-0
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Enable checks after boot and on the five-minute interval
+      ansible.builtin.systemd_service:
+        name: soyspray-pikvm-tls.timer
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Run a synchronous certificate check
+      ansible.builtin.systemd_service:
+        name: soyspray-pikvm-tls.service
+        state: started
