@@ -4,18 +4,17 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
-TASKS = yaml.safe_load((Path(__file__).resolve().parents[1] / "bootstrap-tasks.yml").read_text())
+from tests.ansible_playbook import conditions_pass, load_playbook
+
+TASKS = load_playbook(Path(__file__).resolve().parents[1] / "bootstrap-tasks.yml")
 TOKEN = "synthetic-telegram-token"
 
 
 def allowed(expression, variables):
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = expression if isinstance(expression, list) else [expression]
-    return condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    return conditions_pass(Templar(loader=loader, variables=variables), expression)
 
 
 @pytest.mark.parametrize("existing", [True, False])
