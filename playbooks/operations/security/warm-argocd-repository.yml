@@ -1,0 +1,30 @@
+---
+- name: Finish a public origin fetch in the existing Argo repo-server cache
+  hosts: localhost
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require delivered source and a captured repository cache identity
+      ansible.builtin.include_tasks: require-delivered.yml
+
+    - name: Require the observed repo-server pod and cache identifiers
+      ansible.builtin.assert:
+        that:
+          - argocd_cache_id is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+          - argocd_pod is match('^argocd-repo-server-[a-z0-9]+-[a-z0-9]+$')
+          - argocd_pod_uid is match('^[0-9a-f-]{36}$')
+
+    - name: Check pod identity and fetch the origin configured by Argo itself
+      ansible.builtin.shell: |
+        set -eu
+        id=$(kubectl -n argocd get pod {{ argocd_pod | quote }} -o jsonpath='{.metadata.uid}')
+        test "$id" = {{ argocd_pod_uid | quote }}
+        kubectl -n argocd exec {{ argocd_pod | quote }} -c argocd-repo-server -- \
+          sh -eu -c '
+            cd "/tmp/_argocd-repo/$1"
+            test "$(git remote get-url origin)" = https://github.com/kpoxo6op/soyspray.git
+            test "$(git config --get remote.origin.fetch)" = "+refs/heads/*:refs/remotes/origin/*"
+            git -c gc.auto=0 fetch --atomic --tags origin
+            git rev-parse --verify refs/remotes/origin/main
+          ' sh {{ argocd_cache_id | quote }}
+      changed_when: true
