@@ -1,7 +1,7 @@
 # Cert-manager controllers
 
 Argo CD owns the existing cert-manager controller, webhook, cainjector and CRDs.
-The jetstack chart and images stay at `v1.17.1`, with release and namespace
+The Jetstack chart pins the controllers to `v1.18.6`, with release and namespace
 `cert-manager`. The separate [certificate configuration](../cert-manager-config)
 Application owns issuers, certificates and reflection. This chart cannot manage
 Secrets, Issuers or Certificates through its AppProject.
@@ -22,8 +22,11 @@ The Helm startup check is disabled because admission is verified directly.
 
 Values preserve the existing DNS-01 arguments, pod DNS settings and leader
 namespace. Null solver-image and concurrency overrides retain the binary's
-existing defaults and exact controller arguments. Controllers may roll once to
-adopt chart metadata; no certificate renewal or Secret rotation is requested.
+existing defaults. During the 1.18 transition the controller retains the previous
+private-key reuse default at renewal. Review this gate before advancing another
+minor. The upstream revision history default becomes one CertificateRequest per
+Certificate. Check the etcd snapshot before rollout and validate admission, CA
+injection, issuance and existing TLS keys after the controllers roll.
 
 Automated pruning and empty-source deletion retain their false defaults; the
 explicit `Prune=false,Delete=false` sync options prevent resource retirement.
@@ -39,3 +42,15 @@ Rollback changes chart values through a CI-green PR. Keep the Application,
 namespace, CRDs, issuers, certificates and Secrets during rollback. Returning
 controller ownership to the old fork requires a deliberate reviewed transition;
 leave its cert-manager namespace deletion protection intact.
+
+For each controller upgrade, run the isolated issuance check against the
+current release and again after Argo reports the new release Healthy.
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b apps/cert-manager/verify-issuance.yml
+```
+
+It creates a uniquely named namespace, a self-signed issuer and a certificate
+that uses the controller's default key policy. Changing the test DNS name
+triggers reissuance. The check verifies the new name, increasing revision and
+matching public key, then removes the namespace using its UID.

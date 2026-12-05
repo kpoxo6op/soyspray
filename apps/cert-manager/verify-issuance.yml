@@ -1,0 +1,17 @@
+---
+- name: Verify issuance and renewal with an isolated self-signed issuer
+  hosts: kube_control_plane[0]
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Issue twice, compare the public key and remove the temporary namespace by UID
+      ansible.builtin.script:
+        cmd: verify-issuance.py
+        executable: /usr/bin/python3
+      register: issuance
+      when: not ansible_check_mode
+
+    - name: Report the result of both issuances
+      ansible.builtin.debug:
+        var: issuance.stdout_lines
+      when: not ansible_check_mode
