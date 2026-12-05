@@ -171,3 +171,11 @@ target LAN address, port 1022, before launching the upgrader. This transient
 listener ends at reboot. Ubuntu stops the regular SSH listener during package
 replacement. Its own recovery listener depends on detecting an SSH ancestor,
 which a detached tmux session does not preserve.
+
+If power or SSH was lost while packages were being installed, inspect the
+installed release, the upgrader log and `dpkg --audit` on the removed node.
+When it already identifies as the target LTS, pass the same target release and
+original filesystem UUIDs with `-e '{"ubuntu_repair_interrupted":true}'`.
+The play verifies the independent SSH listener, finishes package configuration
+while retaining local configuration files, and checks the kernel, initramfs and
+SSH configuration before reboot. Verify the boot and disk identities before readd.
