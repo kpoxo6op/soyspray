@@ -77,7 +77,7 @@
             grep -Fq 'cache.commit()' /var/log/dist-upgrade/main.log
             test -z "$(pgrep -x dpkg || true)"
             test -z "$(pgrep -f '^(/usr/bin/python3 )?[^ ]*/do-release-upgrade( |$)' || true)"
-            apt-cache policy linux-generic | grep -Fq {{ (ansible_distribution_release + '-updates/') | quote }}
+            apt-cache policy linux-generic | grep -F {{ (ansible_distribution_release + '-updates/') | quote }} >/dev/null
           args:
             executable: /bin/bash
           changed_when: false
