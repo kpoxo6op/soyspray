@@ -40,7 +40,7 @@ server:
           - auth.soyspray.vip
 
 worker:
-  replicas: 1
+  replicas: 2
   env:
     - name: AUTHENTIK_WORKER__THREADS
       value: "1"
