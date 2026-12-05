@@ -1,12 +1,12 @@
 # Gateway API
 
-Argo CD owns the standard Gateway API CRDs from the upstream v1.5.1 release.
+Argo CD owns the standard Gateway API CRDs from the upstream v1.6.1 release.
 Kubespray's Gateway API addon stays disabled. The schema updates precede the ingress migration. The existing ingress controller continues serving
 traffic while the schemas are adopted.
 
 The v1.5 release adds the standard ListenerSet and TLSRoute APIs and the
 upstream safe-upgrades admission policy and binding. Check for an accepted
-policy and a binding with the Deny action after sync. The policy prevents
+policy and a binding with the Deny action after sync. The v1.6 policy prevents
 unsupported channel changes and older bundle versions.
 
 Before promotion, inventory Gateway API objects across all namespaces, inspect
