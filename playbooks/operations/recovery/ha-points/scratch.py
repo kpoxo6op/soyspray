@@ -13,16 +13,20 @@ OWN = {"soyspray.vip/ha-restic": "source-clone"}
 GIB = 1024**3
 
 
+def authentik_healthy():
+    db = schedules.get("clusters.postgresql.cnpg.io", "authentik-postgresql", "authentik")
+    return (
+        db["status"].get("readyInstances") == db["spec"]["instances"] == 3
+        and db["status"].get("phase") == "Cluster in healthy state"
+    )
+
+
 def source_room(api):
     durable.original(api, CLAIM)
     v = api.get("Volume", C["source"], durable.LH)
     schedules.room((C["namespace"], CLAIM, C["source"][4:], 3), v)
     durable.space(api, C, False)
-    db = schedules.get("clusters.postgresql.cnpg.io", "authentik-postgresql", "authentik")
-    if (
-        db["status"].get("readyInstances") != db["spec"]["instances"]
-        or db["status"].get("phase") != "Cluster in healthy state"
-    ):
+    if not authentik_healthy():
         node = next(
             x for x in schedules.items("nodes.longhorn.io") if x["metadata"]["name"] == "node-2"
         )
@@ -167,8 +171,9 @@ def open_clone(api, rec):
         )
 
     durable.wait(api, "Volume", h, durable.LH, cloned, 600)
+    replica_node = durable.reader_node(api, h)
     durable.require(
-        durable.reader_node(api, h) in ("node-0", "node-1"),
+        replica_node in ("node-0", "node-1") or (replica_node == "node-2" and authentik_healthy()),
         "Clone landed on the affected database node",
     )
     spec = {
