@@ -21,3 +21,13 @@ spec:
           annotations:
             summary: "Certificate expiring within 10 days"
             description: "Certificate {{ $labels.name }} in namespace {{ $labels.exported_namespace }} expires in less than 10 days."
+        - alert: PiKVMCertificateDeliveryStale
+          expr: |
+            (time() - max(kube_lease_renew_time{namespace="cert-manager",lease="pikvm-tls-delivery"}) > 86400)
+            or absent(kube_lease_renew_time{namespace="cert-manager",lease="pikvm-tls-delivery"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "PiKVM HTTPS certificate delivery is unverified"
+            description: "Node-0 has no recent confirmation that PiKVM serves the exact trusted certificate with at least ten days remaining. Check appliance reachability and the soyspray-pikvm-tls.service journal on node-0."
