@@ -5,6 +5,7 @@
   become: true
   vars:
     next_release: "{{ {'22.04': '24.04', '24.04': '26.04'}.get(ansible_distribution_version, '') }}"
+    repair_interrupted: "{{ ubuntu_repair_interrupted | default(false) | bool }}"
     survivor: "{{ groups['kube_control_plane'] | first }}"
   tasks:
     - name: Check target, release path and inventory order
@@ -14,13 +15,14 @@
           - ansible_play_hosts_all == [node]
           - ansible_hostname == node and ansible_distribution == 'Ubuntu'
           - node != survivor and node != groups.etcd[0]
-          - next_release != '' and next_release == ubuntu_target_release
+          - ubuntu_target_release in ['24.04', '26.04']
+          - ubuntu_target_release == (ansible_distribution_version if repair_interrupted else next_release)
           - ubuntu_root_uuid is defined and ubuntu_storage_uuid is defined
 
     - name: Read the distributions supported by the checked-out Kubespray tag
       ansible.builtin.assert:
         that:
-          - next_release in supported_versions
+          - ubuntu_target_release in supported_versions
       vars:
         readme: "{{ lookup('ansible.builtin.file', playbook_dir + '/../../../kubespray/README.md') }}"
         ubuntu_line: "{{ readme.splitlines() | select('match', '^- [*][*]Ubuntu[*][*]') | first }}"
@@ -56,11 +58,77 @@
           - "https://{{ hostvars[survivors[0]].ip }}:2380"
           - "https://{{ hostvars[survivors[1]].ip }}:2380"
 
-    - name: Check retained filesystems and available release
+    - name: Check retained filesystems
       ansible.builtin.shell: |
         set -euo pipefail
         test "$(findmnt -rn -M / -o UUID)" = {{ ubuntu_root_uuid | quote }}
         test "$(findmnt -rn -M /storage -o UUID)" = {{ ubuntu_storage_uuid | quote }}
+      args:
+        executable: /bin/bash
+      changed_when: false
+
+    - name: Finish an interrupted release on its original disks
+      when: repair_interrupted
+      block:
+        - name: Require evidence of the same in-place release upgrade
+          ansible.builtin.shell: |
+            set -euo pipefail
+            test -s /var/log/dist-upgrade/main.log
+            grep -Fq 'cache.commit()' /var/log/dist-upgrade/main.log
+            test -z "$(pgrep -x dpkg || true)"
+            test -z "$(pgrep -f '^(/usr/bin/python3 )?[^ ]*/do-release-upgrade( |$)' || true)"
+            apt-cache policy linux-generic | grep -F {{ (ansible_distribution_release + '-updates/') | quote }} >/dev/null
+          args:
+            executable: /bin/bash
+          changed_when: false
+
+        - name: Establish the fallback SSH login before package configuration
+          ansible.builtin.include_tasks: ubuntu-fallback-ssh.yml
+
+        - name: Finish unpacked packages and install the release kernel
+          ansible.builtin.shell: |
+            set -euo pipefail
+            # Resolve any unpacked dependencies from the release upgrade cache.
+            if ! dpkg --force-confold --configure -a; then
+              apt-get -y --no-download --no-remove -o Dpkg::Options::=--force-confold --fix-broken install
+              dpkg --force-confold --configure -a
+            fi
+            if [[ $(readlink /etc/resolv.conf) == *systemd/resolve/* ]] && ! getent hosts archive.ubuntu.com >/dev/null; then
+              apt-get -y --no-download --no-remove -o Dpkg::Options::=--force-confold install systemd-resolved
+              systemctl start systemd-resolved
+            fi
+            apt-get update --error-on=any
+            apt-get -y --no-remove -o Dpkg::Options::=--force-confold --fix-broken install
+            apt-get -y --no-remove -o Dpkg::Options::=--force-confold -o APT::Get::Always-Include-Phased-Updates=true dist-upgrade
+            apt-get -y --no-remove -o Dpkg::Options::=--force-confold install linux-generic
+            apt-get check
+            test -z "$(dpkg --audit)"
+            /usr/sbin/sshd -t
+            depends=$(dpkg-query -W -f='${Depends}' linux-image-generic)
+            kernel=$(printf '%s' "$depends" | tr ',' '\n' | sed -n 's/^[[:space:]]*linux-image-\([0-9][^ ]*-generic\).*/\1/p')
+            test -n "$kernel"
+            test -s "/boot/vmlinuz-$kernel"
+            test -s "/boot/initrd.img-$kernel"
+          args:
+            executable: /bin/bash
+          environment:
+            DEBIAN_FRONTEND: noninteractive
+            NEEDRESTART_MODE: l
+            UCF_FORCE_CONFFOLD: '1'
+          async: 7200
+          poll: 15
+          changed_when: true
+
+        - name: Boot the fully configured release
+          ansible.builtin.reboot:
+            reboot_timeout: 600
+
+        - name: End this OS hop for post-boot verification
+          ansible.builtin.meta: end_host
+
+    - name: Check package health and available release
+      ansible.builtin.shell: |
+        set -euo pipefail
         test -z "$(dpkg --audit)"
         getent hosts archive.ubuntu.com >/dev/null
         do-release-upgrade -c | grep -F {{ ("New release '" + next_release + ".") | quote }}
@@ -97,58 +165,8 @@
         reboot_timeout: 600
       when: reboot_flag.stat.exists
 
-    - name: Read currently running services before opening the fallback login
-      ansible.builtin.service_facts:
-
-    - name: Keep key-based SSH available while Ubuntu replaces OpenSSH
-      ansible.builtin.command:
-        argv:
-          - systemd-run
-          - --collect
-          - --unit=soyspray-release-ssh
-          - /usr/sbin/sshd
-          - -D
-          - -p
-          - '1022'
-          - -o
-          - "ListenAddress={{ ansible_host }}"
-          - -o
-          - PidFile=/run/soyspray-release-ssh.pid
-          - -o
-          - PasswordAuthentication=no
-          - -o
-          - KbdInteractiveAuthentication=no
-          - -o
-          - PermitRootLogin=no
-          - -o
-          - AllowUsers=ubuntu
-      changed_when: true
-      when: ansible_facts.services.get('soyspray-release-ssh.service', {}).get('state') != 'running'
-
-    - name: Verify an independent SSH login with the target's known host key
-      ansible.builtin.command:
-        argv:
-          - ssh
-          - -o
-          - BatchMode=yes
-          - -o
-          - StrictHostKeyChecking=yes
-          - -o
-          - "HostKeyAlias={{ ansible_host }}"
-          - -o
-          - ConnectTimeout=5
-          - -p
-          - '1022'
-          - "ubuntu@{{ ansible_host }}"
-          - hostname
-          - -s
-      delegate_to: localhost
-      become: false
-      register: rescue_login
-      changed_when: false
-      retries: 3
-      delay: 2
-      until: rescue_login.rc == 0 and rescue_login.stdout == node
+    - name: Establish the fallback SSH login
+      ansible.builtin.include_tasks: ubuntu-fallback-ssh.yml
 
     - name: Run the Canonical release upgrader in a reconnectable root terminal
       ansible.builtin.command:

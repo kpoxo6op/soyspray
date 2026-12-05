@@ -1,0 +1,53 @@
+---
+- name: Read currently running services before opening the fallback login
+  ansible.builtin.service_facts:
+
+- name: Keep key-based SSH available while Ubuntu replaces OpenSSH
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --collect
+      - --unit=soyspray-release-ssh
+      - /usr/sbin/sshd
+      - -D
+      - -p
+      - '1022'
+      - -o
+      - "ListenAddress={{ ansible_host }}"
+      - -o
+      - PidFile=/run/soyspray-release-ssh.pid
+      - -o
+      - PasswordAuthentication=no
+      - -o
+      - KbdInteractiveAuthentication=no
+      - -o
+      - PermitRootLogin=no
+      - -o
+      - AllowUsers=ubuntu
+  changed_when: true
+  when: ansible_facts.services.get('soyspray-release-ssh.service', {}).get('state') != 'running'
+
+- name: Verify an independent SSH login with the target's known host key
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - "HostKeyAlias={{ ansible_host }}"
+      - -o
+      - ConnectTimeout=5
+      - -p
+      - '1022'
+      - "ubuntu@{{ ansible_host }}"
+      - hostname
+      - -s
+  delegate_to: localhost
+  become: false
+  register: rescue_login
+  changed_when: false
+  retries: 3
+  delay: 2
+  until: rescue_login.rc == 0 and rescue_login.stdout == node
