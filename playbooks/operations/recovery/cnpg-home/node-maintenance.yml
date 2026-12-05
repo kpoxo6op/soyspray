@@ -56,7 +56,7 @@
         cnpg_continuous_archive: true
 
 - name: Restore the new base and check post-base WAL and an application row
-  ansible.builtin.import_playbook: ram-proof.yml
+  ansible.builtin.import_playbook: prove-maintenance.yml
 
 - name: Confirm the archive and schedule resumed
   hosts: node-0

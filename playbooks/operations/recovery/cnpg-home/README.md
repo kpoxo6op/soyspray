@@ -161,3 +161,11 @@ receiver reads the offsite origin. The retained standby temporarily reads
 the local catalog alongside its normal streaming connection. The play restores
 the original upstream before taking the new home base and testing that base on
 node-1. The private maintenance receipt identifies every staged object.
+
+For the explicit node-maintenance proof, an idle primary may have no WAL
+record after the backup end. The receiver checks native replay and the local
+archive first. If necessary, it creates a named PostgreSQL restore point and
+switches WAL on that primary. This adds a WAL record without changing an
+application table. To retry just the independent restore while the registered
+maintenance job is waiting, use `prove-maintenance.yml` with its original
+`cnpg_database`, `cnpg_run`, `cnpg_base` and `cnpg_continuous_archive=true`.
