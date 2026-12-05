@@ -586,22 +586,18 @@ class Steady(Pilot):
 
     def completed_bases(self, state):
         backups = json.loads(
-            kube(
-                "get",
-                "backups.postgresql.cnpg.io",
-                "-n",
-                self.ns,
-                "-l",
-                f"cnpg.io/scheduled-backup={self.daily}",
-                "-o",
-                "json",
-            )
+            kube("get", "backups.postgresql.cnpg.io", "-n", self.ns, "-o", "json")
         )["items"]
         return sorted(
             (
                 b["status"]
                 for b in backups
-                if b.get("status", {}).get("phase") == "completed"
+                if (
+                    b["metadata"].get("labels", {}).get("cnpg.io/scheduled-backup") == self.daily
+                    or b["metadata"].get("labels", {}).get("soyspray.vip/cnpg-home-continuous")
+                    == self.db
+                )
+                and b.get("status", {}).get("phase") == "completed"
                 and b.get("spec", {}).get("cluster", {}).get("name") == self.replica
                 and b["status"].get("pluginMetadata", {}).get("clusterUID") == state["cluster_uid"]
             ),
