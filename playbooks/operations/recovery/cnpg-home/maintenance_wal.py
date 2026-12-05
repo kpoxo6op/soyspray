@@ -3,6 +3,7 @@
 import base64
 import gzip
 import hashlib
+import io
 import re
 import struct
 import subprocess
@@ -21,7 +22,7 @@ from pilot import (
     wal_bounds,
     write_state,
 )
-from steady import ROOT
+from steady import ROOT, load
 
 SIZE = 16 * 1024**2
 ORIGINS = {
@@ -129,6 +130,19 @@ def prepare(p, source, saved, token):
     server = "wal-rescue"
     target = f"{p.bucket}/{scratch}{server}/wals/"
 
+    receipt = ROOT / f"{p.db}-{token}-maintenance-wal.json"
+    identity = {
+        "source": source["metadata"]["uid"],
+        "system": p.system,
+        "catalog": scratch + server,
+    }
+    previous = load(receipt) if receipt.exists() else {}
+    require(
+        not previous or all(previous.get(k) == v for k, v in identity.items()),
+        "Maintenance receipt belongs to a different source or catalog",
+    )
+    verified = previous.get("sha256", {})
+
     def put(path, data):
         packed = gzip.compress(data, compresslevel=1, mtime=0)
         _, status = signed_request(writer, ca, p.endpoint, target + path + ".gz", payload=packed)
@@ -162,6 +176,18 @@ def prepare(p, source, saved, token):
         timeline = parent if index < fork else child
         name = f"{timeline:08X}{index // 256:08X}{index % 256:08X}"
         path = name[:16] + "/" + name
+        if name in verified:
+            compressed, status = signed_request(
+                reader, ca, p.endpoint, target + path + ".gz", binary=True
+            )
+            require(status == "200", "Missing previously verified maintenance WAL " + name)
+            with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+                data = stream.read(SIZE + 1)
+            require(
+                len(data) == SIZE and hashlib.sha256(data).hexdigest() == verified[name],
+                "Previously verified maintenance WAL checksum changed: " + name,
+            )
+            return name, verified[name]
         data = read_source(path)
         require(len(data) == SIZE, "Truncated native WAL " + name)
         _, flags, page_tli, address, _, system, segment_size, block = struct.unpack_from(
@@ -177,15 +203,7 @@ def prepare(p, source, saved, token):
 
     with ThreadPoolExecutor(max_workers=3) as workers:
         hashes.update(workers.map(copy, range(oldest, newest + 1)))
-    write_state(
-        ROOT / f"{p.db}-{token}-maintenance-wal.json",
-        {
-            "source": source["metadata"]["uid"],
-            "system": p.system,
-            "catalog": scratch + server,
-            "sha256": hashes,
-        },
-    )
+    write_state(receipt, {**identity, "sha256": hashes})
     existing = get("objectstores.barmancloud.cnpg.io", p.ns, p.replica)["spec"]["configuration"]
     require(
         existing["endpointURL"] == p.endpoint
@@ -202,4 +220,11 @@ def prepare(p, source, saved, token):
         name,
         {"configuration": {**existing, "destinationPath": f"s3://{p.bucket}/{scratch}"}},
     )
-    return {"name": PLUGIN, "parameters": {"barmanObjectName": name, "serverName": server}}
+    # Include the CNPG v1 admission defaults so the compare-and-swap cleanup
+    # matches the object actually stored by the API, including after a retry.
+    return {
+        "name": PLUGIN,
+        "enabled": True,
+        "isWALArchiver": False,
+        "parameters": {"barmanObjectName": name, "serverName": server},
+    }
