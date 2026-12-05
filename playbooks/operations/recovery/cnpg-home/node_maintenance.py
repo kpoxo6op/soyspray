@@ -130,18 +130,25 @@ def restore(p, saved, state, token, archive_catchup=False):
         require(re.fullmatch(r"[0-9A-F]+/[0-9A-F]+", boundary), "Invalid WAL boundary")
 
         def caught_up():
-            return (
-                sql(
-                    p.ns,
-                    pod,
-                    "postgres",
-                    "SELECT pg_is_in_recovery() AND current_setting('archive_mode')='always' "
-                    "AND current_setting('primary_slot_name')='' AND EXISTS "
-                    "(SELECT FROM pg_stat_wal_receiver WHERE status='streaming') "
-                    f"AND pg_last_wal_replay_lsn()>='{boundary}'::pg_lsn",
+            try:
+                return (
+                    sql(
+                        p.ns,
+                        pod,
+                        "postgres",
+                        "SELECT pg_is_in_recovery() AND current_setting('archive_mode')='always' "
+                        "AND current_setting('primary_slot_name')='' AND EXISTS "
+                        "(SELECT FROM pg_stat_wal_receiver WHERE status='streaming') "
+                        f"AND pg_last_wal_replay_lsn()>='{boundary}'::pg_lsn",
+                    )
+                    == "t"
                 )
-                == "t"
-            )
+            except RuntimeError as error:
+                # CNPG can recreate this pod when the recovery plugin is removed.
+                # Retry only the SQL transport error through the normal time limit.
+                if str(error).startswith("kubectl exec failed ("):
+                    return False
+                raise
 
         wait_for(
             "streaming replay past the post-maintenance source boundary",
@@ -152,7 +159,7 @@ def restore(p, saved, state, token, archive_catchup=False):
         if archive_catchup:
             home = get(CLUSTER, p.ns, p.replica)
             patch(CLUSTER, home, "/spec/externalClusters", augmented, original)
-    require(caught_up(), "Streaming unavailable after restoring the original upstream")
+    wait_for("streaming on the original upstream after CNPG reconciliation", caught_up, 300)
     name = p.replica + "-" + token
     spec = {
         "cluster": {"name": p.replica},
