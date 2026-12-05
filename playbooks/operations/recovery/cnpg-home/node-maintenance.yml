@@ -31,7 +31,13 @@
         force: false
     - name: Wake the registered standby and wait for isolated proof
       ansible.builtin.command:
-        argv: [python3, "{{ tool }}", "{{ cnpg_database }}", "{{ cnpg_run }}", "{{ directory }}/node-2-{{ cnpg_run }}-before.json", "{{ cnpg_archive_catchup | default(false) | bool | ternary('archive-catchup', 'stream') }}"]
+        argv:
+          - python3
+          - "{{ tool }}"
+          - "{{ cnpg_database }}"
+          - "{{ cnpg_run }}"
+          - "{{ directory }}/node-2-{{ cnpg_run }}-before.json"
+          - "{{ cnpg_archive_catchup | default(false) | bool | ternary('archive-catchup', 'stream') }}"
       async: 9600
       poll: 0
       register: resume_job
