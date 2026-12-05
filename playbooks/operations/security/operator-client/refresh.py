@@ -58,6 +58,7 @@ def refresh(path):
         print("Operator client expires", current.not_valid_after_utc.date())
         return
 
+    verified_source = False
     for host in HOSTS:
         ssh = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
                "-o", "ConnectTimeout=5", f"ubuntu@{host}"]
@@ -71,6 +72,7 @@ def refresh(path):
         if (source_cluster[CA] != cluster[CA] or candidate.subject != current.subject
                 or candidate.issuer != current.issuer):
             raise ValueError("control-plane certificate identity or cluster CA changed")
+        verified_source = True
         if candidate.not_valid_after_utc <= max(horizon, current.not_valid_after_utc):
             continue
         user.update(source_user)
@@ -95,6 +97,12 @@ def refresh(path):
                 finally:
                     lock.unlink()
         print("Verified operator client at the API VIP, expires", candidate.not_valid_after_utc.date())
+        return
+    # Kubespray may renew the source later in its own renewal window.
+    if verified_source and cluster["server"] == VIP and current.not_valid_after_utc > (
+        datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)
+    ):
+        print("Awaiting control-plane renewal, operator client expires", current.not_valid_after_utc.date())
         return
     raise RuntimeError("no reachable control plane supplied a fresh certificate")
 
