@@ -7,15 +7,36 @@ metadata:
     argocd.argoproj.io/sync-wave: "-10"
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
-  description: Envoy Gateway extension schemas.
+  description: Envoy Gateway controller and its extension schemas.
   sourceRepos:
     - https://github.com/kpoxo6op/soyspray.git
+    - oci://registry-1.docker.io/envoyproxy/gateway-helm
   destinations:
     - server: https://kubernetes.default.svc
-      namespace: default
+      namespace: envoy-gateway-system
   clusterResourceWhitelist:
     - group: apiextensions.k8s.io
       kind: CustomResourceDefinition
-  namespaceResourceBlacklist:
-    - group: '*'
-      kind: '*'
+    - group: ''
+      kind: Namespace
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRole
+    - group: rbac.authorization.k8s.io
+      kind: ClusterRoleBinding
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: ConfigMap
+    - group: ''
+      kind: Service
+    - group: ''
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
+    - group: batch
+      kind: Job
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
