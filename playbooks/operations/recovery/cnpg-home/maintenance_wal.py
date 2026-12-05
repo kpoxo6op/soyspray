@@ -81,6 +81,8 @@ def source_reader(p, source):
                 "2",
                 "--max-filesize",
                 str(SIZE),
+                "--header",
+                "x-amz-content-sha256: " + hashlib.sha256(b"").hexdigest(),
                 "--aws-sigv4",
                 f"aws:amz:{region}:s3",
                 "--config",
