@@ -8,6 +8,7 @@ import sys
 import time
 from pathlib import Path
 
+from maintenance_wal import prepare
 from pilot import GIB, PG, PLUGIN, get, kube, require, sql, write_state
 from steady import CLUSTER, ROOT, SCHEDULE, Steady, load
 
@@ -69,7 +70,7 @@ def wait_for(description, check, seconds=600):
     raise RuntimeError("Timed out waiting for " + description)
 
 
-def restore(p, saved, state, token):
+def restore(p, saved, state, token, archive_catchup=False):
     source, home, daily = identity(p, saved)
     require(
         state["phase"] == "paused"
@@ -103,27 +104,62 @@ def restore(p, saved, state, token):
         int(timeline, 16) in (int(state["timeline"], 16), int(state["timeline"], 16) + 1),
         "Unexpected timeline change",
     )
-    patch(CLUSTER, home, "/metadata/annotations/cnpg.io~1hibernation", "on", "off")
-    pod = p.ready(p.ns, p.replica)
-    p.verify_placement(p.ns, pod, "node-2")
-    boundary = sql(p.ns, primary, "postgres", "SELECT pg_current_wal_flush_lsn()")
-    require(re.fullmatch(r"[0-9A-F]+/[0-9A-F]+", boundary), "Invalid WAL boundary")
-
-    def caught_up():
-        return (
-            sql(
-                p.ns,
-                pod,
-                "postgres",
-                "SELECT pg_is_in_recovery() AND current_setting('archive_mode')='always' "
-                "AND current_setting('primary_slot_name')='' AND EXISTS "
-                "(SELECT FROM pg_stat_wal_receiver WHERE status='streaming') "
-                f"AND pg_last_wal_replay_lsn()>='{boundary}'::pg_lsn",
-            )
-            == "t"
+    original = home["spec"]["externalClusters"]
+    if archive_catchup:
+        require(
+            len(original) == 1 and original[0]["name"] == "upstream",
+            "Unexpected external cluster configuration",
         )
+        plugin = prepare(p, source, saved, token)
+        home = get(CLUSTER, p.ns, p.replica)
+        current = home["spec"]["externalClusters"]
+        require(
+            len(current) == 1 and current[0].get("plugin") in (None, plugin),
+            "Unexpected recovery source",
+        )
+        original = [{k: v for k, v in current[0].items() if k != "plugin"}]
+        augmented = [{**original[0], "plugin": plugin}]
+        if current != augmented:
+            patch(CLUSTER, home, "/spec/externalClusters", original, augmented)
+        home = get(CLUSTER, p.ns, p.replica)
+    try:
+        patch(CLUSTER, home, "/metadata/annotations/cnpg.io~1hibernation", "on", "off")
+        pod = p.ready(p.ns, p.replica)
+        p.verify_placement(p.ns, pod, "node-2")
+        boundary = sql(p.ns, primary, "postgres", "SELECT pg_current_wal_flush_lsn()")
+        require(re.fullmatch(r"[0-9A-F]+/[0-9A-F]+", boundary), "Invalid WAL boundary")
 
-    wait_for("streaming replay past the post-maintenance source boundary", caught_up)
+        def caught_up():
+            try:
+                return (
+                    sql(
+                        p.ns,
+                        pod,
+                        "postgres",
+                        "SELECT pg_is_in_recovery() AND current_setting('archive_mode')='always' "
+                        "AND current_setting('primary_slot_name')='' AND EXISTS "
+                        "(SELECT FROM pg_stat_wal_receiver WHERE status='streaming') "
+                        f"AND pg_last_wal_replay_lsn()>='{boundary}'::pg_lsn",
+                    )
+                    == "t"
+                )
+            except RuntimeError as error:
+                # CNPG can recreate this pod when the recovery plugin is removed.
+                # Retry only the SQL transport error through the normal time limit.
+                if str(error).startswith("kubectl exec failed ("):
+                    return False
+                raise
+
+        wait_for(
+            "streaming replay past the post-maintenance source boundary",
+            caught_up,
+            3600 if archive_catchup else 600,
+        )
+    finally:
+        if archive_catchup:
+            home = get(CLUSTER, p.ns, p.replica)
+            patch(CLUSTER, home, "/spec/externalClusters", augmented, original)
+    wait_for("streaming on the original upstream after CNPG reconciliation", caught_up, 300)
     name = p.replica + "-" + token
     spec = {
         "cluster": {"name": p.replica},
@@ -206,7 +242,8 @@ def restore(p, saved, state, token):
 
 
 def main():
-    db, token, path = sys.argv[1:]
+    db, token, path, mode = sys.argv[1:]
+    require(mode in ("stream", "archive-catchup"), "Unknown recovery mode")
     require(
         socket.gethostname().split(".")[0] == "node-0"
         and db in ("authentik", "immich")
@@ -223,7 +260,7 @@ def main():
             return
         identity(p, saved)
         try:
-            restore(p, saved, state.copy(), token)
+            restore(p, saved, state.copy(), token, mode == "archive-catchup")
         except Exception:
             p.stop(state, PAUSED, alert=False)
             raise

@@ -44,7 +44,7 @@ worker:
   deploymentStrategy:
     type: Recreate
   nodeSelector:
-    kubernetes.io/hostname: node-1
+    kubernetes.io/hostname: node-2
   env:
     - name: AUTHENTIK_WORKER__THREADS
       value: "1"

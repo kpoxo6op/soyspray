@@ -383,10 +383,9 @@ persistent_volumes_enabled: false
 ## Amount of time to retain events. (default 1h0m0s)
 event_ttl_duration: "1h0m0s"
 
-## Automatically renew K8S control plane certificates on first Monday of each month
-auto_renew_certificates: false
-# First Monday of each month
-# auto_renew_certificates_systemd_calendar: "Mon *-*-1,2,3,4,5,6,7 03:{{ groups['kube_control_plane'].index(inventory_hostname) }}0:00"
+# Check each control plane on a separate day so renewal restarts are staggered.
+auto_renew_certificates: true
+auto_renew_certificates_systemd_calendar: "*-*-0{{ {'node-0': 1, 'node-1': 2, 'node-2': 3}[inventory_hostname] }} 03:00:00"
 
 # kubeadm patches path
 kubeadm_patches_dir: "{{ kube_config_dir }}/patches"

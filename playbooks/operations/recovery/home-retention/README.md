@@ -89,3 +89,10 @@ durable journal before a further retirement. The initial Authentik deployment
 only qualifies its existing reader. Activate that lane's maintenance role
 only after production and the WAL stream recover. Existing source and history
 alerts continue to cover Authentik while its maintenance lease is excluded.
+
+After a maintenance promotion, the local Barman worker validates an older base
+against the live primary's timeline history and requires its end LSN to precede
+the fork. The standby monitor checks the WAL ranges of both scheduled and
+explicitly registered maintenance backups. The worker can evaluate retention
+read-only across these timelines. A deletion due while the catalog spans
+timelines stops for review under the existing deletion scope.

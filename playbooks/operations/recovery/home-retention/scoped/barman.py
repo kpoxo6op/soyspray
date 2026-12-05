@@ -2,6 +2,7 @@
 
 import argparse
 import fcntl
+import gzip
 import json
 import os
 import re
@@ -135,6 +136,36 @@ class Catalog:
         )
         return cp.stdout.decode()
 
+    def ancestor_forks(self, current):
+        from pilot import get, lsn_number, sql, valid_history
+        from steady import Steady
+
+        probe = Steady(self.db)
+        source = get("clusters.postgresql.cnpg.io", probe.ns, probe.src)
+        auth.need(
+            source["metadata"]["uid"] == probe.uid and source["status"]["systemID"] == probe.system,
+            "Production system identity changed",
+        )
+        pod = source["status"]["currentPrimary"]
+        name, flush = sql(
+            probe.ns,
+            pod,
+            "postgres",
+            "SELECT pg_walfile_name(pg_current_wal_flush_lsn()), pg_current_wal_flush_lsn() "
+            "WHERE NOT pg_is_in_recovery()",
+        ).split("|")
+        auth.need(
+            re.fullmatch(r"[0-9A-F]{24}", name) and name[:8] == f"{current:08X}",
+            "Recorded and source timelines differ",
+        )
+        raw = sql(probe.ns, pod, "postgres", f"SELECT pg_read_file('pg_wal/{current:08X}.history')")
+        valid_history(gzip.compress(raw.encode()), current, lsn_number(flush))
+        return {
+            int(parts[0]): lsn_number(parts[1])
+            for line in raw.splitlines()
+            if line.strip() and not line.lstrip().startswith("#") and (parts := line.split())
+        }
+
     def catalog(self, require_wal=True):
         output = json.loads(
             self.cli(
@@ -151,14 +182,31 @@ class Catalog:
         auth.need(len(rows) < 180, "Unexpected local base count")
         ids = []
         state = json.loads((ROOT / (self.db + "-continuous.json")).read_text())
+        current = int(state["timeline"], 16)
+        self.catalog_timelines = {int(b["timeline"]) for b in rows}
+        forks = self.ancestor_forks(current) if self.catalog_timelines - {current} else {}
+        from pilot import lsn_number
+
         for b in rows:
             bid = b["backup_id"]
+            timeline = int(b["timeline"])
             auth.need(
                 re.fullmatch(r"\d{8}T\d{6}", bid)
                 and b["status"] == "DONE"
                 and b["server_name"] == "cloud"
                 and str(b["systemid"]) == str(self.sources[self.db][2])
-                and int(b["timeline"]) == int(state["timeline"], 16)
+                and (
+                    timeline == current
+                    or (
+                        timeline in forks
+                        and b.get("end_xlog")
+                        and lsn_number(b["end_xlog"]) <= forks[timeline]
+                    )
+                )
+                and all(
+                    re.fullmatch(f"{timeline:08X}" + r"[0-9A-F]{16}", b[k] or "")
+                    for k in ("begin_wal", "end_wal")
+                )
                 and (
                     not require_wal
                     or [b["begin_wal"], b["end_wal"]]
@@ -213,6 +261,13 @@ class Catalog:
         journal = ROOT / (self.db + "-retention-pending.json")
         pending = json.loads(ch.private(journal)) if journal.exists() else {}
         candidate = eligible(ids, now, self.days, state, history)
+        if len(self.catalog_timelines) > 1:
+            # New authority to delete across promotions is outside this recovery.
+            # Keep the established single-timeline restriction for actual retirement.
+            auth.need(
+                not pending and not candidate,
+                "A retention operation is due across timelines; retain the catalog for review",
+            )
         if pending:
             auth.need(
                 pending["server"] == self.server

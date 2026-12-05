@@ -21,7 +21,7 @@ PROFILES = {
     "booklore": {
         "claim": "booklore-mariadb",
         "container": "mariadb",
-        "source_node": "node-2",
+        "source_nodes": ("node-0", "node-1", "node-2"),
         "uid": 1000,
         "source_image": "lscr.io/linuxserver/mariadb@sha256:336907b0ff5bf17b26e6e1aa4bfe39c0cfedc9c3b34e79e4bdec50a908273a56",
         "image": "lscr.io/linuxserver/mariadb@sha256:336907b0ff5bf17b26e6e1aa4bfe39c0cfedc9c3b34e79e4bdec50a908273a56",
@@ -30,7 +30,7 @@ PROFILES = {
     "dispatch": {
         "claim": "dispatcharr-data",
         "container": "dispatcharr",
-        "source_node": "node-0",
+        "source_nodes": ("node-0",),
         "uid": 26,
         "source_image": "ghcr.io/dispatcharr/dispatcharr@sha256:e764cd3fb3a4b14e0c96eeb830cce645b44ef0a2494838e21462c71dde5abeb4",
         "image": "ghcr.io/cloudnative-pg/postgresql@sha256:b1deeed2aa998b2f381e39c5cadb9ec06127708c8bd62965743af19abf21628f",
@@ -59,14 +59,14 @@ def source(api, p):
         and lh["metadata"]["uid"] == c["volume_uid"]
         and lh["status"]["robustness"] == "healthy"
         and lh["spec"]["backupTargetName"] == "critical-s3"
-        and lh["status"]["currentNodeID"] == p["source_node"],
+        and lh["status"]["currentNodeID"] in p["source_nodes"],
         "Original database source identity changed",
     )
     rows = api.request("GET", "/api/v1/namespaces/media/pods")["items"]
     pods = [
         o
         for o in rows
-        if o["spec"].get("nodeName") == p["source_node"]
+        if o["spec"].get("nodeName") == lh["status"]["currentNodeID"]
         and o["status"]["phase"] == "Running"
         and not o["metadata"].get("deletionTimestamp")
         and any(

@@ -2,7 +2,9 @@
 
 The operator binds the exact original PVC, PV, Longhorn UID and container image
 and selects a single ready pod mounting that PVC. The MariaDB deployment overlaps
-application labels, so source selection uses PVC and container identity.
+application labels, so source selection uses PVC and container identity. After
+a drain it follows the healthy Longhorn attachment and requires the ready
+MariaDB container on that same cluster node. Dispatcharr stays on node-0.
 BookLore runs its installed mariadb-dump inside the source container with the
 existing application account. The dump includes the registered InnoDB schema,
 triggers, events and routines in a nonlocking consistent transaction. Dispatcharr
