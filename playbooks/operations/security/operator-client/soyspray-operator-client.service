@@ -1,0 +1,7 @@
+[Unit]
+Description=Check the Soyspray operator client certificate
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/lib/soyspray-operator-client/refresh.py
+UMask=0077
