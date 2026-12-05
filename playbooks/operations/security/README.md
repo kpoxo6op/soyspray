@@ -80,3 +80,26 @@ were unchanged. Authentik and outpost workloads remained Ready with unchanged
 specifications; all 38 Applications were Synced and Healthy. Installed source
 and blueprints had no references to these fields; envFrom exposes them but no
 runtime code consumes them.
+
+## Control terminal certificate
+
+Kubespray renews the control planes' kubeadm certificates. The control terminal
+has a separate kubeconfig. Its daily user timer refreshes the existing admin
+login when it has six months left. The replacement must match the existing CA
+and identity and authenticate through the inventory VIP before the private
+kubeconfig is atomically replaced. The source nodes require trusted SSH host
+keys and the operator's existing SSH and sudo access. The terminal needs
+Python 3 with PyYAML and cryptography 42 or later.
+
+Install from merged main on the control terminal:
+
+```sh
+src=playbooks/operations/security/operator-client
+install -Dm700 "$src/refresh.py" ~/.local/lib/soyspray-operator-client/refresh.py
+mkdir -p ~/.config/systemd/user
+install -m600 "$src"/soyspray-operator-client.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now soyspray-operator-client.timer
+systemctl --user start soyspray-operator-client.service
+journalctl --user -u soyspray-operator-client.service -n 5
+```
