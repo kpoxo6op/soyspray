@@ -1,12 +1,12 @@
 # Gateway API
 
 Argo CD owns the standard Gateway API CRDs from the upstream v1.6.1 release.
-Kubespray's Gateway API addon stays disabled. The schema updates precede the ingress migration. The existing ingress controller continues serving
-traffic while the schemas are adopted.
+Kubespray's Gateway API addon stays disabled. The schema updates precede the ingress
+migration. The existing controller continues serving traffic during adoption.
 
 The v1.5 release adds the standard ListenerSet and TLSRoute APIs and the
 upstream safe-upgrades admission policy and binding. Check for an accepted
-policy and a binding with the Deny action after sync. The v1.6 policy prevents
+policy and a binding with the Deny action after sync. The v1.6 release also adds standard TCPRoute and UDPRoute. Its policy prevents
 unsupported channel changes and older bundle versions.
 
 Before promotion, inventory Gateway API objects across all namespaces, inspect
@@ -24,7 +24,7 @@ kubectl apply --server-side --force-conflicts --field-manager=argocd-controller 
 ```
 
 Server-side apply transfers the upstream schema fields from the legacy
-kubectl manager. After sync, check that all eight CRDs are Established, the
+kubectl manager. After sync, check that all ten CRDs are Established, the
 original UIDs and stored versions are intact, and the API server serves each
 resource. Preserve the CRDs during rollback. Before reverting a schema, check
 each stored version and object for compatibility. A route or storage migration
