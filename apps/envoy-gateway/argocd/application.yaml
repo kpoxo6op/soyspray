@@ -12,16 +12,30 @@ metadata:
     soyspray.vip/backup-cause: Cluster recovery snapshots cover Envoy extension schemas and their objects.
 spec:
   project: envoy-gateway
-  source:
-    repoURL: https://github.com/kpoxo6op/soyspray.git
-    targetRevision: main
-    path: apps/envoy-gateway/manifests
+  sources:
+    - repoURL: https://github.com/kpoxo6op/soyspray.git
+      targetRevision: main
+      path: apps/envoy-gateway/manifests
+    - repoURL: oci://registry-1.docker.io/envoyproxy/gateway-helm
+      targetRevision: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+      path: .
+      helm:
+        releaseName: envoy-gateway
+        skipCrds: true
+        valuesObject:
+          crds:
+            enabled: false
+          kubernetesClusterDomain: cluster.local
   destination:
     server: https://kubernetes.default.svc
-    namespace: default
+    namespace: envoy-gateway-system
   syncPolicy:
     automated:
       prune: false
       selfHeal: true
+    managedNamespaceMetadata:
+      annotations:
+        argocd.argoproj.io/sync-options: Prune=false,Delete=false
     syncOptions:
+      - CreateNamespace=true
       - ServerSideApply=true
