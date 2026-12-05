@@ -22,7 +22,8 @@
         that:
           - next_release in supported_versions
       vars:
-        ubuntu_line: "{{ lookup('ansible.builtin.file', playbook_dir + '/../../../kubespray/README.md').splitlines() | select('match', '^- [*][*]Ubuntu[*][*]') | first }}"
+        readme: "{{ lookup('ansible.builtin.file', playbook_dir + '/../../../kubespray/README.md') }}"
+        ubuntu_line: "{{ readme.splitlines() | select('match', '^- [*][*]Ubuntu[*][*]') | first }}"
         supported_versions: "{{ ubuntu_line.split('** ') | last | split(', ') }}"
 
     - name: Require a healthy survivor API and an absent target Node
@@ -57,12 +58,14 @@
 
     - name: Check retained filesystems and available release
       ansible.builtin.shell: |
-        set -eu
+        set -euo pipefail
         test "$(findmnt -rn -M / -o UUID)" = {{ ubuntu_root_uuid | quote }}
         test "$(findmnt -rn -M /storage -o UUID)" = {{ ubuntu_storage_uuid | quote }}
         test -z "$(dpkg --audit)"
         getent hosts archive.ubuntu.com >/dev/null
         do-release-upgrade -c | grep -F {{ ("New release '" + next_release + ".") | quote }}
+      args:
+        executable: /bin/bash
       changed_when: false
 
     - name: Finish updates for the installed release
