@@ -4,19 +4,18 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
+from tests.ansible_playbook import conditions_pass, load_playbook
+
 ROOT = Path(__file__).resolve().parents[3]
-TASKS = yaml.safe_load((ROOT / "apps/cert-manager-config/bootstrap-tasks.yml").read_text())
+TASKS = load_playbook(ROOT / "apps/cert-manager-config/bootstrap-tasks.yml")
 TOKEN = "synthetic-token"
 
 
 def allowed(expression, variables):
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = expression if isinstance(expression, list) else [expression]
-    return condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    return conditions_pass(Templar(loader=loader, variables=variables), expression)
 
 
 @pytest.mark.parametrize("existing", [True, False])
@@ -77,7 +76,7 @@ def test_provider_bootstrap_preserves_identity_and_creates_only_missing_secret(
 
 
 def test_public_repository_bootstrap_preserves_existing_chart_identity():
-    tasks = yaml.safe_load((ROOT / "argocd/bootstrap/repositories.yml").read_text())
+    tasks = load_playbook(ROOT / "argocd/bootstrap/repositories.yml")
     templar = Templar(
         loader=DataLoader(),
         variables={

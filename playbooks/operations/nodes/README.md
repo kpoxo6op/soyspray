@@ -126,7 +126,7 @@ The private recovery Vault and guarded security operation maintain its valid
 UTC session cutoff. Full reconciliation and upgrades use the health and snapshot
 gates in the [inventory guide](../../../inventory/soycluster/README.md).
 
-Kubespray is pinned to upstream v2.31.0. Argo owns cert-manager v1.17.1; never
+Kubespray is pinned to upstream v2.32.0. Argo owns cert-manager v1.17.1; never
 re-enable the Kubespray addon because upstream deletes its namespace. The
 existing DNS autoscaler ConfigMap is retained. Future ConfigMap changes need
 an explicit operation; upstream does not reconcile the old fork's template.
@@ -141,7 +141,7 @@ stay unchanged. Preserve it without forcing attachment. Take the native etcd
 snapshot above and verify the laptop copy, then run full `cluster.yml` with the
 same inventory alone, without limits, tags or extra-vars files.
 
-Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.31.0/docs/operations/upgrades.md):
+Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/docs/operations/upgrades.md):
 
 1. Move one Kubespray tag at a time; never skip a minor release.
 2. Read its release notes and diff our `group_vars` against that tag's `inventory/sample`.

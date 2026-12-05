@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
 from apps.boys.restore_check import runtime_values, select_backup, verify_binding
+from tests.ansible_playbook import conditions_pass, load_playbook
 
 ROOT = Path(__file__).resolve().parents[3]
 NOW = datetime(2030, 1, 2, 1, tzinfo=timezone.utc)
@@ -107,7 +107,7 @@ def test_archived_session_key_must_match_live_before_testing_a_legacy_token():
     ],
 )
 def test_native_operations_reject_changed_identities_before_restore_or_cleanup(playbook, variable):
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery" / playbook).read_text())[0]
+    play = load_playbook(ROOT / "playbooks/operations/recovery" / playbook)[0]
     guard = next(
         condition
         for task in play["tasks"]
@@ -120,14 +120,12 @@ def test_native_operations_reject_changed_identities_before_restore_or_cleanup(p
         "item": {"metadata": {"annotations": {"soyspray.vip/backup-uid": "expected"}}},
     }
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = [guard]
-    assert condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    assert conditions_pass(Templar(loader=loader, variables=variables), guard)
     for value in ("expected", "replacement"):
         supplied = {**variables, variable: value}
-        assert condition.evaluate_conditional(
-            Templar(loader=loader, variables=supplied), supplied
-        ) is (value == "expected")
+        assert conditions_pass(Templar(loader=loader, variables=supplied), guard) is (
+            value == "expected"
+        )
 
 
 @pytest.mark.parametrize(
@@ -352,9 +350,7 @@ def test_finish_reports_workspace_cleanup_failure_and_closes_lock(tmp_path):
     ],
 )
 def test_native_restore_accepts_empty_longhorn_messages_and_rejects_errors(messages, accepted):
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery/restore-volume.yml").read_text())[
-        0
-    ]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/restore-volume.yml")[0]
     guard = next(
         condition
         for task in play["tasks"]
@@ -363,12 +359,7 @@ def test_native_restore_accepts_empty_longhorn_messages_and_rejects_errors(messa
     )
     variables = {"recovery_backup": {"resources": [{"status": {"messages": messages}}]}}
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = [guard]
-    assert (
-        condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
-        is accepted
-    )
+    assert conditions_pass(Templar(loader=loader, variables=variables), guard) is accepted
 
 
 @pytest.mark.parametrize(
@@ -382,9 +373,7 @@ def test_native_restore_accepts_empty_longhorn_messages_and_rejects_errors(messa
     ],
 )
 def test_native_completion_and_error_guards_follow_longhorn_values(field, value, accepted):
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery/restore-volume.yml").read_text())[
-        0
-    ]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/restore-volume.yml")[0]
     guard = next(
         condition
         for task in play["tasks"]
@@ -393,9 +382,4 @@ def test_native_completion_and_error_guards_follow_longhorn_values(field, value,
     )
     variables = {"recovery_backup": {"resources": [{"status": {field: value}}]}}
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = [guard]
-    assert (
-        condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
-        is accepted
-    )
+    assert conditions_pass(Templar(loader=loader, variables=variables), guard) is accepted
