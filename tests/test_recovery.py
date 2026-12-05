@@ -1,18 +1,17 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
+
+from tests.ansible_playbook import load_playbook
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize("app,uid", [("boys", 1000), ("vaultwarden", 0), ("obsidian", 0)])
 def test_restore_inspector_uses_numeric_application_identity(app, uid):
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery/restore-volume.yml").read_text())[
-        0
-    ]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/restore-volume.yml")[0]
     pod = next(
         definition
         for task in play["tasks"]
