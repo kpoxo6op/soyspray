@@ -64,11 +64,11 @@ def test_existing_issuer_and_certificate_identities_are_protected():
             == "Prune=false,Delete=false"
         )
         if resource["kind"] == "Certificate":
-            assert resource["metadata"]["name"] in {"prod-cert", "test-cert"}
+            assert resource["metadata"]["name"] in {"prod-cert", "test-cert", "pikvm"}
             assert resource["spec"]["secretName"] == resource["metadata"]["name"] + "-tls"
             expected = (
                 "letsencrypt-prod"
-                if resource["metadata"]["name"] == "prod-cert"
+                if resource["metadata"]["name"] in {"prod-cert", "pikvm"}
                 else "letsencrypt-staging"
             )
             assert resource["spec"]["issuerRef"] == {"kind": "ClusterIssuer", "name": expected}
