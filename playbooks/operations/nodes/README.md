@@ -18,7 +18,10 @@ Authentik OIDC inputs. No node-only limits, tags, `scale.yml` or check-mode dril
 - **Before removal**, use a private kubeconfig pointing to a healthy survivor
   with CA verification. Check API access and `kube-public/cluster-info`.
   Correct a discovery endpoint that names the target; preserve the CA and other
-  fields. Stale discovery blocked the node-0 readd.
+  fields. Run `set-discovery-endpoint.yml -e node=<target>` through the inventory
+  while all three control planes are online. It verifies authenticated access to
+  the inventory VIP from each host and checks the public CA. Use `--check` to
+  submit the patch as a server-side dry run.
 - Identify completed backups, accessible off-cluster credentials and existing
   restore evidence. Repeat a restore only for recovery or a relevant gap.
 
