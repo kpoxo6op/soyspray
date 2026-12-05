@@ -141,3 +141,12 @@ The proof selects a completed daily home backup started after the repair. It val
 After base completion the proof records a transaction boundary, waits for an ordinary committed Authentik task log row and selects a closed WAL record beyond it. It verifies local base and WAL coverage, the exact PostgreSQL recovery stop and the same task log row in a read-only query on the isolated restored database. The restore uses the home reader and an exclusive 3 GiB tmpfs on node-1. Evidence is written under `/var/lib/soyspray-cnpg-home/authentik-fresh-20261204-*` on node-0. The final root-owned receipt requires scratch cleanup. The row identifier and contents stay inside PostgreSQL. A real login or token exchange requires a separate application check.
 
 For the December 4 Authentik incident, use `incident-resume.yml` only after the old primary and both replacement quorum members are healthy on timeline 28. Pass the independently recorded SHA-256 fingerprints of the uncompressed E3 and E4 WAL segments as `authentik_wal_e3` and `authentik_wal_e4`. Inspect in check mode, then set `authentik_incident_action=resume` to wake the preserved standby. The play checks source and receiver headroom, existing identities and closed WAL. It restores the schedule only after catch-up and records the actual gap.
+
+After the node-2 OS upgrade, recover each deliberately paused standby with
+`node-maintenance.yml`. Supply its `cnpg_database`, a unique short `cnpg_run`
+and the private pre-removal `cnpg_maintenance_capture`. The helper checks the
+registered source, physical slots, timeline, receiver reserve, PVC, volume and
+schedule. It wakes the standby and waits for streaming catch-up before taking
+a new base. A node-1 SQL restore of that base and post-base WAL must pass before
+the schedule resumes. The minute guard records the observation gap. A failed
+or timed-out proof leaves the existing standby paused for investigation.
