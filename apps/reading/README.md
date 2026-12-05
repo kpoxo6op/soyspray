@@ -117,3 +117,9 @@ After the first promotion merges, a separate Argo registration PR adds
 Check the Application is Synced and Healthy, open `/`, `/epictetus/` and
 `/epictetus/handbook/1/` from a tailnet device and from outside it. Later source merges leave the running image unchanged until promotion.
 Roll back by reverting a digest promotion. No backup is required.
+
+The Envoy shadow Gateway uses the existing reader Service and TLS Secret for
+LAN checks at 192.168.20.38. The reader accepts traffic from its labeled proxy
+pods on port 8080. The public tunnel and original private Ingress remain active.
+See the [Gateway checks](../envoy-gateway/README.md) for the redirect, TLS and
+content comparisons.

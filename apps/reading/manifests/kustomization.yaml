@@ -8,6 +8,7 @@ resources:
   - service.yaml
   - service-origin.yaml
   - ingress.yaml
+  - shadow-route.yaml
   - networkpolicy.yaml
   - cloudflared-calico-networkpolicy.yaml
   - cloudflared-host-boundary.yaml
