@@ -1,6 +1,6 @@
 ---
 - name: Upgrade the Ubuntu release on one removed node
-  hosts: "{{ node | mandatory }}"
+  hosts: "{{ node | default('no_ubuntu_release_target') }}"
   gather_facts: true
   become: true
   vars:
