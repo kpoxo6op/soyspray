@@ -15,6 +15,7 @@ resources:
   - ../apps/memes/argocd
   - ../apps/external-dns/argocd
   - ../apps/gateway-api/argocd
+  - ../apps/envoy-gateway/argocd
   - ../apps/domain-health/argocd
   - ../apps/otv-horoscope/argocd
   - ../apps/ai/argocd
