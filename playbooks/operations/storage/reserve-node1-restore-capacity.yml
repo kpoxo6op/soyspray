@@ -1,0 +1,75 @@
+---
+- name: Grant bounded node-1 capacity for independent restores
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/config"
+    disk: default-disk-9393086242afc42e
+    old_reserved: 67223525376
+    new_reserved: 62928558080
+  tasks:
+    - name: Read node-1 storage configuration
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: node-1
+        kubeconfig: "{{ kubeconfig_path }}"
+      register: node
+
+    - name: Read Longhorn scheduling safeguards
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Setting
+        namespace: longhorn-system
+        name: "{{ item }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+      loop:
+        - storage-over-provisioning-percentage
+        - storage-minimal-available-percentage
+      register: safeguards
+
+    - name: Check scheduling safeguards
+      ansible.builtin.assert:
+        that:
+          - safeguards.results[0].resources | length == 1
+          - safeguards.results[0].resources[0].value | int == 100
+          - safeguards.results[1].resources | length == 1
+          - safeguards.results[1].resources[0].value | int == 25
+        quiet: true
+
+    - name: Check identity, capacity and existing reservation
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - node.resources | length == 1
+          - node.resources[0].spec.allowScheduling
+          - node.resources[0].spec.disks[disk].path == '/storage'
+          - node.resources[0].spec.disks[disk].diskType == 'filesystem'
+          - node.resources[0].spec.disks[disk].allowScheduling
+          - not node.resources[0].spec.disks[disk].evictionRequested
+          - node.resources[0].status.diskStatus[disk].diskUUID == '96833268-f6cb-4dd8-b52c-27e0777b1a02'
+          - node.resources[0].status.diskStatus[disk].storageMaximum == 491106508800
+          - node.resources[0].spec.disks[disk].storageReserved in [old_reserved, new_reserved]
+          - node.resources[0].status.diskStatus[disk].storageAvailable - 4294967296 > 245553254400
+          - node.resources[0].status.diskStatus[disk].storageMaximum - new_reserved - node.resources[0].status.diskStatus[disk].storageScheduled >= 5368709120
+          - node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
+          - node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
+
+    - name: Change only the verified reservation
+      kubernetes.core.k8s_json_patch:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: node-1
+        kubeconfig: "{{ kubeconfig_path }}"
+        patch: >-
+          {{ [
+            {'op': 'test', 'path': '/metadata/uid', 'value': node.resources[0].metadata.uid},
+            {'op': 'test', 'path': '/metadata/resourceVersion', 'value': node.resources[0].metadata.resourceVersion},
+            {'op': 'test', 'path': '/spec/disks/' + disk + '/storageReserved', 'value': old_reserved},
+            {'op': 'replace', 'path': '/spec/disks/' + disk + '/storageReserved', 'value': new_reserved}
+          ] }}
+      when: node.resources[0].spec.disks[disk].storageReserved == old_reserved
