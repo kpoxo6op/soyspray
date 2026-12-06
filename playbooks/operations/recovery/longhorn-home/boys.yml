@@ -1,6 +1,6 @@
 ---
 - name: Prove actual Boys data from its frozen Longhorn point
-  hosts: kube_control_plane[0]
+  hosts: node-1
   gather_facts: false
   become: true
   vars:
