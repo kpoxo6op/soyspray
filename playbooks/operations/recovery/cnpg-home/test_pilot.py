@@ -1,5 +1,6 @@
 import gzip
 import hashlib
+import json
 import os
 import struct
 import subprocess
@@ -14,6 +15,7 @@ from pilot import (
     Pilot,
     denied,
     existing_scratch,
+    historical_history_receipt,
     local_region,
     metadata_tail,
     receiver_preflight,
@@ -138,6 +140,101 @@ class PilotSafety(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Required local WAL missing"):
                 self.pilot.base_coverage("20261203T023155", repair=True)
             sql.assert_not_called()
+
+    def test_history_receipt_rejects_unprotected_or_mismatched_evidence(self):
+        base = "20261203T041048"
+        name = "00000007.history"
+        receipt = {
+            "system": "1234",
+            "base": base,
+            "timeline": 7,
+            "history": name,
+            "readback_verified_at": 1,
+            "sha256": "a" * 64,
+        }
+        original_open, original_fstat = os.open, os.fstat
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            path = directory / f"home-immich-{base}-history.json"
+            path.write_text(json.dumps(receipt))
+            os.chmod(path, 0o600)
+
+            def open_redirect(path_arg, flags, *args, **kwargs):
+                if path_arg == "/var/lib/soyspray-cnpg-home":
+                    path_arg = root
+                return original_open(path_arg, flags, *args, **kwargs)
+
+            def root_owned(fd):
+                info = original_fstat(fd)
+                return SimpleNamespace(
+                    st_uid=0, st_mode=info.st_mode, st_nlink=info.st_nlink, st_size=info.st_size
+                )
+
+            with (
+                patch("pilot.os.open", side_effect=open_redirect),
+                patch("pilot.os.fstat", side_effect=root_owned),
+            ):
+                args = ("home-immich", base, "1234", 7, name)
+                self.assertEqual(historical_history_receipt(*args), "a" * 64)
+                os.chmod(path, 0o644)
+                with self.assertRaisesRegex(RuntimeError, "Unprotected history receipt"):
+                    historical_history_receipt(*args)
+                os.chmod(path, 0o600)
+                for key, bad in (
+                    ("system", "other"),
+                    ("base", "20261203T094700"),
+                    ("timeline", 8),
+                    ("history", "00000008.history"),
+                    ("sha256", "bad"),
+                    ("readback_verified_at", 0),
+                ):
+                    path.write_text(json.dumps({**receipt, key: bad}))
+                    with (
+                        self.subTest(key=key),
+                        self.assertRaisesRegex(RuntimeError, "identity mismatch"),
+                    ):
+                        historical_history_receipt(*args)
+                path.unlink()
+                path.symlink_to("missing")
+                with self.assertRaises(OSError):
+                    historical_history_receipt(*args)
+                path.unlink()
+                os.chmod(directory, 0o755)
+                with self.assertRaisesRegex(RuntimeError, "Unprotected history receipt directory"):
+                    historical_history_receipt(*args)
+
+    def test_historical_history_requires_verified_archive_and_never_bypasses_repair_guard(self):
+        base = "20261203T041048"
+        raw = b"1\t0/10\torigin\n"
+        catalog = ({"begin_xlog": "0/20"}, "archive/", 7, 2**24)
+        self.pilot.system = "1234"
+        self.pilot.primary = "primary"
+        pod = {
+            "spec": {
+                "containers": [
+                    {"name": "plugin-barman-cloud", "image": __import__("pilot").BARMAN_IMAGE}
+                ]
+            }
+        }
+        with (
+            patch.object(self.pilot, "archive_catalog", return_value=catalog),
+            patch.object(self.pilot, "archive_signing", return_value=([], "/ca")),
+            patch("pilot.signed_request", return_value=(gzip.compress(raw), "200")),
+            patch("pilot.get", return_value=pod),
+            patch("pilot.sql", return_value="1234|000000080000000000000001"),
+            patch(
+                "pilot.historical_history_receipt", return_value=hashlib.sha256(raw).hexdigest()
+            ) as receipt,
+            patch("pilot.kube") as kube,
+        ):
+            self.pilot.timeline_history(base, historical=True)
+            receipt.assert_called_once_with(self.pilot.server, base, "1234", 7, "00000007.history")
+            kube.assert_not_called()
+            receipt.return_value = "0" * 64
+            with self.assertRaisesRegex(RuntimeError, "differs from prior"):
+                self.pilot.timeline_history(base, historical=True)
+            with self.assertRaisesRegex(RuntimeError, "original active timeline"):
+                self.pilot.timeline_history(base, historical=True, repair=True)
 
     def test_history_binds_all_ancestors_before_base_without_echoing_reason(self):
         text = b"1\t0/10\tfirst\n4\t0/20\tsecond\n"
