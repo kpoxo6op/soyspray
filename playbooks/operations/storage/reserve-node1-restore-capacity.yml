@@ -54,9 +54,15 @@
           - node.resources[0].status.diskStatus[disk].storageMaximum == 491106508800
           - node.resources[0].spec.disks[disk].storageReserved in [old_reserved, new_reserved]
           - node.resources[0].status.diskStatus[disk].storageAvailable - 4294967296 > 245553254400
-          - node.resources[0].status.diskStatus[disk].storageMaximum - new_reserved - node.resources[0].status.diskStatus[disk].storageScheduled >= 5368709120
-          - node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
-          - node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
+          - >-
+            node.resources[0].status.diskStatus[disk].storageMaximum - new_reserved
+            - node.resources[0].status.diskStatus[disk].storageScheduled >= 5368709120
+          - >-
+            node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Ready')
+            | map(attribute='status') | list == ['True']
+          - >-
+            node.resources[0].status.diskStatus[disk].conditions | selectattr('type', 'equalto', 'Schedulable')
+            | map(attribute='status') | list == ['True']
 
     - name: Change only the verified reservation
       kubernetes.core.k8s_json_patch:

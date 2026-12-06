@@ -108,7 +108,8 @@
         baseline_reserved: "{{ item.item.reserved | default(replica_reserved) }}"
         current_reserved: "{{ item.resources[0].spec.disks[item.item.disk].storageReserved }}"
         desired_reserved: >-
-          {{ current_reserved | int if item.item.node == 'node-1' and current_reserved | int == replica_reserved - rejoin_increment - node1_restore_increment
+          {{ current_reserved | int
+             if item.item.node == 'node-1' and current_reserved | int == replica_reserved - rejoin_increment - node1_restore_increment
              else (baseline_reserved | int - rejoin_increment)
              if authentik_rejoin_reserve | default(false) | bool or current_reserved | int == baseline_reserved | int - rejoin_increment
              else baseline_reserved | int }}
