@@ -4,7 +4,7 @@ metadata:
   name: immich-paired-backup
 spec:
   schedule: "7,37 * * * *"
-  suspend: false
+  suspend: true
   startingDeadlineSeconds: 300
   jobTemplate:
     spec:
