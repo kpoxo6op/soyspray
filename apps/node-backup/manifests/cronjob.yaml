@@ -9,7 +9,8 @@ metadata:
 spec:
   schedule: "0 3 * * *"
   timeZone: Pacific/Auckland
-  suspend: false
+  # Resume after node-0 media filesystem and receivers are verified.
+  suspend: true
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
   successfulJobsHistoryLimit: 3

@@ -2,7 +2,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: {name: jellyfin}
 spec:
-  replicas: 1
+  # Temporarily paused while node-0 media filesystem is recovered.
+  replicas: 0
   strategy: {type: Recreate}
   selector: {matchLabels: {app: jellyfin}}
   template:
