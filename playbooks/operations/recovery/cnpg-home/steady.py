@@ -717,7 +717,7 @@ class Steady(Pilot):
         ]
         index = eligible[-1] if eligible else 1
         base, later = completed[index - 1], completed[index]
-        self.base_coverage(base["backupId"])
+        self.base_coverage(base["backupId"], historical=True)
         target = later["beginLSN"]
         require(
             re.fullmatch("[0-9A-F]+/[0-9A-F]+", target)

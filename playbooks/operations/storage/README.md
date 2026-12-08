@@ -147,3 +147,18 @@ the unchanged data plane and next regular backups, and count target-sync
 events across equal five-minute windows. This corrects one live lost-owner
 timer. A subsequent ownership change on this Longhorn version can reintroduce
 it. Measure billed LIST operations separately using matched AWS usage reports.
+
+### Node-1 independent restore capacity
+
+The guarded `reserve-node1-restore-capacity.yml` grants 4 GiB additional
+scheduling capacity on the identified node-1 SSD, on top of the existing
+Authentik allocation. It requires the existing reservation, disk identity,
+at least 5 GiB total scheduling headroom after the change, over 50% physical
+free after an additional 4 GiB, and the unchanged 100% over-provisioning and
+25% minimum-free settings. Run `--check` first, then apply from merged main
+while holding the shared maintenance locks. Concurrent node updates cause the
+resource-version test to fail safely; inspect current state before retrying.
+The general reservation operation preserves this extra allocation. Rollback is
+only safe once scheduled replicas fit the previous reservation; never delete
+data to make it fit. The historic Authentik replacement preflight rejects this
+new reservation until separately updated, rather than changing it silently.

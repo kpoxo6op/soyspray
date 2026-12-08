@@ -1,6 +1,6 @@
 ---
 - name: Verify and enroll one explicitly identified native snapshot source
-  hosts: kube_control_plane[0]
+  hosts: node-1
   become: true
   gather_facts: false
   vars:

@@ -59,6 +59,52 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
+def historical_history_receipt(server, base_id, system, timeline, name):
+    """Read only a protected receipt produced by the original history repair."""
+    require(
+        re.fullmatch(r"[a-z0-9-]+", server) and re.fullmatch(r"\d{8}T\d{6}", base_id),
+        "Invalid receipt identity",
+    )
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC
+    directory = os.open("/var/lib/soyspray-cnpg-home", flags | os.O_DIRECTORY)
+    try:
+        info = os.fstat(directory)
+        require(
+            info.st_uid == 0 and stat.S_IMODE(info.st_mode) == 0o700,
+            "Unprotected history receipt directory",
+        )
+        fd = os.open(f"{server}-{base_id}-history.json", flags, dir_fd=directory)
+        try:
+            info = os.fstat(fd)
+            require(
+                stat.S_ISREG(info.st_mode)
+                and info.st_uid == 0
+                and stat.S_IMODE(info.st_mode) == 0o600
+                and info.st_nlink == 1
+                and 0 < info.st_size <= 4096,
+                "Unprotected history receipt",
+            )
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                value = json.load(stream)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(directory)
+    require(
+        isinstance(value, dict)
+        and value.get("system") == system
+        and value.get("base") == base_id
+        and value.get("timeline") == timeline
+        and value.get("history") == name
+        and isinstance(value.get("readback_verified_at"), int)
+        and value["readback_verified_at"] > 0
+        and isinstance(value.get("sha256"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", value["sha256"]),
+        "History receipt identity mismatch",
+    )
+    return value["sha256"]
+
+
 def kube(*args, body=None):
     result = subprocess.run(
         KUBE + list(args), input=body, text=True, capture_output=True, timeout=45, check=False
@@ -945,7 +991,9 @@ class Pilot:
             "Insufficient verified receiver capacity for WAL repair",
         )
 
-    def timeline_history(self, base_id, *, repair=False, inspect=False, expected=None):
+    def timeline_history(
+        self, base_id, *, repair=False, inspect=False, expected=None, historical=False
+    ):
         values, root, timeline, _ = self.archive_catalog(base_id)
         if timeline == 1:
             require(not expected, "Timeline 1 has no history file")
@@ -974,6 +1022,25 @@ class Pilot:
             "postgres",
             "SELECT system_identifier, pg_walfile_name(pg_current_wal_flush_lsn()) FROM pg_control_system() WHERE NOT pg_is_in_recovery()",
         ).split("|")
+        if (
+            historical
+            and not repair
+            and not inspect
+            and code == "200"
+            and len(identity) == 2
+            and identity[0] == self.system
+            and identity[1][:8] != name[:8]
+        ):
+            digest = historical_history_receipt(self.server, base_id, self.system, timeline, name)
+            require(
+                hashlib.sha256(raw).hexdigest() == digest,
+                "Archived history differs from prior verified receipt",
+            )
+            print(
+                f"{self.server}/{base_id}: historical timeline verified against prior independent readback",
+                flush=True,
+            )
+            return
         require(
             len(identity) == 2 and identity[0] == self.system and identity[1][:8] == name[:8],
             "History requires original active timeline and system",
@@ -1074,11 +1141,18 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             )
 
     def base_coverage(
-        self, base_id, *, repair=False, expected=None, inspect_repair=False, through_lsn=None
+        self,
+        base_id,
+        *,
+        repair=False,
+        expected=None,
+        inspect_repair=False,
+        through_lsn=None,
+        historical=False,
     ):
         values, root, timeline, size = self.archive_catalog(base_id)
         if not expected and not inspect_repair:
-            self.timeline_history(base_id, repair=repair)
+            self.timeline_history(base_id, repair=repair, historical=historical)
         first, last = values["begin_wal"], values["end_wal"]
         begin, _ = wal_bounds(first, size)
         finish, _ = wal_bounds(last, size)

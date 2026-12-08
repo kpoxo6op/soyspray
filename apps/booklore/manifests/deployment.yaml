@@ -7,7 +7,8 @@ metadata:
   labels:
     app: booklore
 spec:
-  replicas: 1
+  # Temporarily paused while node-0 media filesystem is recovered.
+  replicas: 0
   strategy:
     type: Recreate
   selector:
