@@ -9,7 +9,7 @@ import { createSheets } from './sheets.js';
 import { autoplay, autoLoop, createLoop } from './loop.js';
 import { createTapTracker, loopWanted, parseHash } from './nav.js';
 
-export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = false, onGraphicsFailure, loop: loopDefault = false, sheets: sheetOptions }) {
+export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = false, onGraphicsFailure, loop: loopDefault = false, chapterLoop = false, sheets: sheetOptions }) {
   const root = document.getElementById('app');
   const stageEl = document.getElementById('stage');
   const loading = document.getElementById('loading');
@@ -55,12 +55,12 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
     if (bar) bar.style.transform = 'scaleX(1)';
     const timeline = buildTimeline(chapters);
     const direct = stage && makeDirector(stage, S, timeline);
-    const player = new Player(timeline);
+    const looping = loopWanted(window.location.search, loopDefault);
+    const player = new Player(timeline, chapterLoop && looping && !reducedMotion.matches);
     const film = timeline.chapters.some((c) => c.beats.some((b) => b.film)) ? createFilm({ container: stageEl }) : null;
     const allBeats = timeline.chapters.flatMap((c) => c.beats);
     const beatAt = (t) => allBeats.find((b) => t < b.end) || allBeats[allBeats.length - 1];
-    const looping = loopWanted(window.location.search, loopDefault);
-    const cancelLoop = autoLoop(player, looping, reducedMotion, stage?.controls);
+    const cancelLoop = autoLoop(player, looping && !chapterLoop, reducedMotion, stage?.controls);
     let sheets = null;
     const ui = createUI({ root, player, timeline, stage, reducedMotion, onActivity: () => schedule(), dialogsOpen: () => sheets?.anyOpen() });
     sheets = createSheets({
@@ -154,6 +154,7 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
       }, reason === 'tick' ? 1000 : 250);
     });
     reducedMotion.addEventListener?.('change', () => {
+      player.repeatChapter = chapterLoop && looping && !reducedMotion.matches;
       if (stage) stage.controls.enableDamping = !reducedMotion.matches;
       if (reducedMotion.matches) {
         cancelLoop();
