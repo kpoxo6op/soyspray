@@ -199,7 +199,7 @@ reviewed recovery procedure, not an improvised reset or etcd restore.
 ### December 2026 maintenance exception
 
 For this rollout, the protected-workload scope and accepted disposable-media
-outage in the [node operation guide](../playbooks/operations/nodes/README.md#december-2026-protected-workload-maintenance-scope)
+outage in the [node operation guide](https://github.com/kpoxo6op/soyspray/blob/main/playbooks/operations/nodes/README.md#december-2026-protected-workload-maintenance-scope)
 qualify the blanket application and alert gates above. Investigate and record
 actual exceptions; retain checks for Authentik, Obsidian, Home Assistant and
 Zigbee, quorum, relevant storage and system integrity. Do not report an offline
