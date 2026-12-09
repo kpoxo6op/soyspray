@@ -79,6 +79,14 @@ function pose(S, u, k, shot) {
     const assembled = mode === 'road',
         wide = mode === 'bench',
         front = mode === 'post';
+    C.batch.visible = mode === 'batch';
+    if (C.batch.visible) {
+        C.batchBoards.forEach((board, i) => {
+            const count = i < shot.finished ? 7 : 0;
+            seat(board, count, -1, 1, count);
+            lightPost(board, 0, 0, false);
+        });
+    }
     C.base.visible = assembled;
     C.work.g.visible = front || wide;
     C.holder.visible = wide;
@@ -257,8 +265,8 @@ function chapter(id, title, goal, work, beats) {
 }
 const road = (extra, props = {}) => ({ mode: 'road', extra, ...props });
 const ready = road(5, { poles: 4, on: true });
-export const preparation = chapter('bench', 'Твой перекрёсток', 'Узнай детали и закрепи первую стойку.', '5 мин', [
-    beat('Вот что ты соберёшь. На каждом углу дороги три огня и цифра обратного отсчёта.', hero, ready, [], {
+export const preparation = chapter('bench', 'Твой перекрёсток', 'Закрепи первую из четырёх стоек. Остальные пока отложи.', '5 мин', [
+    beat('Собери первую стойку целиком, затем вторую, третью и четвёртую. В основание вставишь все четыре позже.', hero, ready, [], {
         d: 9,
         cam2: camera([0, 23, 0], [71, 76, 141]),
     }),
@@ -405,18 +413,24 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
         camera([2.5, pin ? 33.44 : 42.38, -2], [-27, 7, -30], 25),
         { n: 2, done: 2, part: 1, trimPin: pin }, [], { d: 11 },
     )),
+    flatBeat(
+        'R1 и R2 готовы. Оставь эту стойку в зажимах. Открой главу 3 «Собери четыре стойки»: дальше на этой же плате идёт Q1.',
+        camera([0, 49, 1], [8, 22, 70]), { faceUp: true, n: 2 },
+        [workLabel('q1', 'Дальше Q1', 0.6, 40)], { d: 11, move: 0, link: { text: 'Продолжить с Q1', href: '#light' } },
+    ),
 ]);
+const batchView = camera([0, 8, -1], [0, 168, 64], 44);
 export const signals = chapter(
     'light',
     'Собери четыре стойки',
-    'Проверь Q1, точку индикатора и полярность двенадцати огней.',
+    'Закончи первую стойку, затем собери по очереди ещё три такие же.',
     '25 мин',
     [
         flatBeat(
-            'Установи транзистор 8550 в Q1. Плоская сторона корпуса совпадает с прямой линией контура.',
+            'На той же стойке с R1 и R2 вставь транзистор 8550 в Q1. Плоскую сторону совмести с прямой линией контура.',
             camera([0.5, 53, 1], [11, 12, 43]),
             { faceUp: true, n: 3, drop: 2, done: 2 },
-            [workLabel('q', 'Q1 · 8550', 0.5, 40)],
+            [workLabel('q', 'Q1 · 8550', 0.5, 40)], { d: 10 },
         ),
         flatBeat(
             'Переверни плату выводами вверх и закрепи горизонтально. Припаяй три вывода Q1. Дай остыть и подрежь.',
@@ -452,10 +466,20 @@ export const signals = chapter(
             [], { d: 10, move: 0 },
         ),
         flatBeat(
-            'Повтори сборку ещё на трёх стойках. На каждой красный сверху, зелёный снизу. Контакты язычка оставь чистыми.',
+            'Проверь первую стойку: R1, R2, Q1, индикатор и три светодиода на месте. Дай швам остыть, сними плату с зажимов.',
             post,
             { faceUp: true, n: 7 },
             [workLabel('tab', 'Язычок', 0, 3, 0)],
+        ),
+        beat(
+            'Отложи готовую первую стойку. Возьми вторую пустую. Начни с R1 и R2 в главе 2, затем вернись сюда для Q1, SEG и огней.',
+            batchView, { mode: 'batch', finished: 1 },
+            [label('next', 'Возьми вторую', [-27, 10, 0])], { d: 12, move: 0, link: { text: 'Начать следующую стойку', href: '#first' } },
+        ),
+        beat(
+            'Так же собери третью и четвёртую по одной. Когда готовы все четыре, отложи их и открой главу 4 про большую плату.',
+            batchView, { mode: 'batch', finished: 4 },
+            [label('done', 'Все четыре готовы', [0, 10, 0])], { d: 11, move: 0, link: { text: 'Перейти к большой плате', href: '#base' } },
         ),
     ],
 );

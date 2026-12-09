@@ -652,6 +652,16 @@ export function crossing() {
     const pcb = postBoard(),
         work = makePost(pcb),
         road = roadBoard();
+    // A separate bench row shows which loose uprights have been completed.
+    // Share the populated board geometry with the working model.
+    const batch = new Group();
+    const batchBoards = [-81, -27, 27, 81].map(x => {
+        const board = makePost(pcb);
+        place(batch, board.g, x + 15, 9, 24);
+        board.g.rotation.x = -pi / 2;
+        return board;
+    });
+    root.add(batch);
     const boardUnit = new Group(),
         top = new Group(),
         under = new Group();
@@ -696,6 +706,8 @@ export function crossing() {
     place(root, work.g, 0, 13, 0);
     return {
         root,
+        batch,
+        batchBoards,
         base,
         work,
         posts,
