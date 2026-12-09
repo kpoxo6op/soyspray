@@ -31,6 +31,20 @@ it returns. No formatting, storage initialization or media migration.
 [Node-local backups](../../../apps/node-backup/README.md) cover selected Jellyfin
 data and books; large media trees are excluded.
 
+### December 2026 protected-workload maintenance scope
+
+For the authorized Ubuntu and Kubespray rollout, independently preserve and
+restore-check Authentik (including signing and recovery inputs), Obsidian notes
+and attachments, and Home Assistant (including secrets, registries and Zigbee
+coordinator/pairing state). Compare recovery points with current production and
+retain private escrow. Keep three-node quorum, identity, storage and system
+integrity checks. An unavailable disposable media mount or its dependent apps
+is not a gate for this rollout; report their actual state and prevent writes to
+an absent mount from falling through to the root filesystem. Do not delete PVCs,
+format disks or remove existing backups. If the mount cannot safely be restored,
+leave affected disposable services offline and record the exception. Verify the
+same Zigbee coordinator and protected application access after node-0 returns.
+
 From the repository root:
 
 ```bash
