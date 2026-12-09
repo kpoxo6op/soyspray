@@ -10,9 +10,10 @@ Kubernetes to 1.36, preserving data and identities.”** For OS maintenance, ask
 time, with console access and the existing removal/readd gates.”** These are
 separate maintenance requests; stop at a failed safety gate.
 
-Allow at least **72 hours of stable operation after the foundation changes**
-before starting a live upgrade. A new relevant health or recovery failure resets
-that observation gate; this runbook does not shorten it.
+Before each live upgrade stage, check current cluster health, relevant recovery
+state and the stage-specific safety prerequisites. Investigate active failures
+and stop when a required safety check fails; no elapsed observation period or
+blanket alert-history gate is required.
 
 Complete the Kubernetes work before **2027-02-28**, Kubernetes 1.35's
 [end of life](https://kubernetes.io/releases/). Complete the OS work before
@@ -204,8 +205,7 @@ qualify the blanket application and alert gates above. Investigate and record
 actual exceptions; retain checks for Authentik, Obsidian, Home Assistant and
 Zigbee, quorum, relevant storage and system integrity. Do not report an offline
 application as healthy. A disposable-media restore or its related alert alone
-does not prevent the next eligible hop. Assess any stability-window exception
-against its actual cause and relevance before proceeding.
+does not prevent the next eligible hop. Assess active failures against their actual cause and relevance before proceeding.
 
 ## Ubuntu 22.04 → 24.04, one node at a time
 
