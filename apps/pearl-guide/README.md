@@ -71,10 +71,10 @@ chapters, R rewinds, V resets the view and F toggles full screen. Media keys sup
 PlayPause, Play, Pause, Stop (pause and return to the start), TrackNext,
 TrackPrevious, FastForward (+10 seconds) and Rewind (−10 seconds).
 
-Soldering loops by default; Pearl does not. `?loop` forces looping on and `?loop=0`
-turns it off. A completed forward playthrough restarts after 2.5 seconds; any other
-player event cancels the pending restart. Dragging or pinching the view defers the
-restart until 2.5 seconds after release. Reduced motion disables looping.
+Soldering repeats the current chapter from its first frame. Choose another chapter
+or seek into it to switch the repeat target. `?loop=0` plays through the guide.
+Pearl only repeats the full timeline when opened with `?loop=1`. Reduced motion
+disables automatic repeats.
 
 ## Source
 
