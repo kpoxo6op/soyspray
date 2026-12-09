@@ -43,29 +43,57 @@ assert not any(
     for x in get("volumeattachments.storage.k8s.io")["items"]
 ), "CSI attachment still exists"
 vol = get("volumes.longhorn.io", ns, a.volume)
-assert vol["status"]["state"] == "attached" and vol["status"]["currentNodeID"] == a.target
 engines = [
-    e
-    for e in get("engines.longhorn.io", ns)["items"]
-    if e["spec"]["volumeName"] == a.volume and e["status"]["currentState"] == "running"
+    e for e in get("engines.longhorn.io", ns)["items"] if e["spec"]["volumeName"] == a.volume
 ]
-assert len(engines) == 1 and engines[0]["spec"]["nodeID"] == a.target
-replicas = {
-    r["metadata"]["name"]: r["spec"]["nodeID"]
-    for r in get("replicas.longhorn.io", ns)["items"]
-    if r["spec"]["volumeName"] == a.volume and r["status"]["currentState"] == "running"
-}
-rw = {
-    replicas[name]
-    for name, mode in engines[0]["status"]["replicaModeMap"].items()
-    if mode == "RW" and name in replicas
-}
-assert set(["node-0", "node-1", "node-2"]) - {a.target} <= rw, (
-    "both survivors must have RW replicas"
-)
-print(
-    "Verified sole orphan ticket, no CSI attachment, and RW replicas on both survivors", flush=True
-)
+replicas = [
+    r for r in get("replicas.longhorn.io", ns)["items"] if r["spec"]["volumeName"] == a.volume
+]
+survivors = {"node-0", "node-1", "node-2"} - {a.target}
+if vol["status"]["state"] == "attached":
+    assert vol["status"]["currentNodeID"] == a.target
+    running = [e for e in engines if e["status"]["currentState"] == "running"]
+    assert len(running) == 1 and running[0]["spec"]["nodeID"] == a.target
+    names = {
+        r["metadata"]["name"]: r["spec"]["nodeID"]
+        for r in replicas
+        if r["status"]["currentState"] == "running"
+    }
+    rw = {
+        names[n]
+        for n, mode in running[0]["status"]["replicaModeMap"].items()
+        if mode == "RW" and n in names
+    }
+    assert survivors <= rw, "both survivors must have RW replicas"
+elif vol["status"]["state"] == "attaching":
+    assert not vol["status"]["currentNodeID"] and vol["spec"]["nodeID"] == a.target
+    assert engines and all(e["status"]["currentState"] == "stopped" for e in engines), (
+        "engine must be stopped"
+    )
+    assert all(e["spec"]["nodeID"] == a.target for e in engines), "unexpected engine node"
+    good = {
+        r["spec"]["nodeID"]
+        for r in replicas
+        if r["status"]["currentState"] == "running"
+        and not r["spec"].get("failedAt")
+        and r["spec"].get("healthyAt")
+    }
+    assert survivors <= good, "both survivor replicas must be running and previously healthy"
+    subprocess.run(
+        [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "ubuntu@" + a.target,
+            "! systemctl is-active --quiet kubelet && ! systemctl is-active --quiet containerd",
+        ],
+        check=True,
+    )
+else:
+    raise AssertionError("unexpected volume state")
+print("Verified orphan ticket and survivor replica safeguards", flush=True)
 if a.apply:
     path = "/spec/attachmentTickets/" + a.ticket.replace("~", "~0").replace("/", "~1")
     patch = [
