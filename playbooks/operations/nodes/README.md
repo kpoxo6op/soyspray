@@ -196,3 +196,15 @@ original filesystem UUIDs with `-e '{"ubuntu_repair_interrupted":true}'`.
 The play verifies the independent SSH listener, finishes package configuration
 while retaining local configuration files, and checks the kernel, initramfs and
 SSH configuration before reboot. Verify the boot and disk identities before readd.
+
+### Orphan snapshot attachment tickets
+
+A stale Longhorn `snapshot-controller` ticket can prevent detachment after its
+snapshot object has disappeared. Inspect the affected volume and snapshot
+history first. For one confirmed orphan during an authorized cordoned-node
+operation, run `release-orphan-snapshot-ticket.yml` with explicit
+`orphan_volume`, `orphan_ticket`, `orphan_target` and `orphan_apply=true`.
+The operation requires no CSI attachment, no matching snapshot, a sole ticket,
+and running RW replicas on both survivors. It uses a resource-version test and
+removes only the specified ticket. Verify Longhorn detachment and workload
+recovery; it does not delete a volume, claim or snapshot.
