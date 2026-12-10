@@ -15,3 +15,8 @@ after delivery. The AppProject permits only ConfigMaps and PrometheusRules in
 The ConfigMaps are Grafana sidecar inputs, not Grafana's database backup.
 Prometheus rules describe alert conditions; a resolved alert by itself does
 not prove that an application recovered.
+
+The Capacity and service health and Security progress dashboards use dated
+Soyspray measurements and labelled rehearsal outcomes. They use Grafana’s
+built-in TestData plugin so the presentation can be replayed after Prometheus
+retention expires. Open `/fieldwork/` on Explain for the commands and evidence.
