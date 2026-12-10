@@ -1,0 +1,30 @@
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const escape = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+export function renderFieldwork(source, destination) {
+  const scenes = JSON.parse(readFileSync(join(source, 'scenes.json')));
+  mkdirSync(destination, {recursive:true});
+  for (const name of ['literata.woff2','OFL.txt','style.css','player.js','capacity.png','security.png','fieldwork.tar.gz']) {
+    cpSync(join(source,name),join(destination,name));
+  }
+  const chapters = scenes.map((scene,index) => {
+    const {id,title,body,section,output,command,details,talk,image,link} = scene;
+    const fullImage = image ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id==='capacity' ? 'Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue.' : 'Grafana security review showing two credential mounts, zero production fixes and three trial checks.'}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a></figcaption></figure>` : '';
+    const result = output ? `<div class="result"><p class="caption">${command.includes('./practice oc') || id==='trial' ? 'Local simulation' : id==='proposal' ? 'Server-side dry run' : 'Recorded output'}</p><pre>${escape(scene.excerpt || output)}</pre></div>` : '';
+    const terminal = command ? `<details><summary>Run this step</summary><div class="terminal"><button type="button" class="copy">Copy command</button><pre><code>${escape(command)}</code></pre></div>${scene.excerpt ? `<p class="caption">Full recorded output</p><pre>${escape(output)}</pre>` : ''}</details>` : '';
+    const first = index===0 ? '<div class="opening-figure"><span>79<span class="unit">mCPU</span></span><p>Scheduling shortfall recorded in the change request</p></div>' : '';
+    return `<article id="${id}"${image?' class="with-image"':''}><div class="chapter"><p class="phase">${escape(section)} <span>·</span> ${index+1} of ${scenes.length}</p><h1>${escape(title)}</h1><p class="body">${escape(body)}</p>${first}${result}${fullImage}</div><div class="practice">${terminal}<details><summary>Speaker notes</summary><blockquote>${escape(talk)}</blockquote>${details?`<p>${escape(details)}</p>`:''}${link?`<p><a href="${escape(link[1])}">${escape(link[0])}</a></p>`:''}</details></div></article>`;
+  }).join('\n');
+  const toc = scenes.map((s,i)=>`<li><a href="#${s.id}">${i+1}. ${escape(s.title)}</a></li>`).join('');
+  writeFileSync(join(destination,'index.html'),`<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Room for maintenance · Explain</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script defer src="player.js"></script></head><body>
+<header><a href="/en/">Explain</a><span>Soyspray field notes</span><details id="contents"><summary>Contents</summary><nav aria-label="Contents"><ol>${toc}</ol><a href="fieldwork.tar.gz" download>Download the practice files</a></nav></details></header>
+<main>${chapters}</main>
+<footer><div class="controls" aria-label="Playback"><button id="back" type="button">← Back</button><button id="play" type="button">Play tour</button><button id="next" type="button">Next →</button></div><details id="setup"><summary>Practise in your terminal</summary><p>Download the folder. It contains the guide, command replay, Prometheus results and Grafana dashboard exports. Python 3 runs the replay offline. For live checks, use your Soyspray Kubernetes context and the checkout at <code>~/code/soyspray</code>.</p><p><a download href="fieldwork.tar.gz">Download practice files</a></p><pre>cd ~/Downloads
+tar -xzf fieldwork.tar.gz
+cd soyspray-fieldwork
+./practice reset
+./practice estate</pre></details></footer>
+</body></html>`);
+}

@@ -87,6 +87,11 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
+      slug: 'fieldwork', title: 'Room for maintenance', summary: 'Follow a Soyspray capacity change and a disk monitoring review from first measurement to customer handover.',
+      path: '/fieldwork/', store: 'explain.fieldwork.done', link: 'id', pacing: 'manual',
+      chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/scenes.json'), 'utf8')).map(({id, title, section}) => ({id, title, section})),
+    },
+    {
       slug: "openshift", title: "OpenShift", summary: "Разбери работу кластера по шагам на одном примере.",
       path: "/openshift/", store: "explain.openshift.done", link: "id", pacing: "manual",
       chapters: course("ru").map(({id,title,section}) => ({id,title,section:section.ru})),

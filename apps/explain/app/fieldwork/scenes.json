@@ -1,0 +1,179 @@
+[
+  {
+    "id": "start",
+    "section": "Discover",
+    "title": "Room for maintenance",
+    "body": "On 5 December, Soyspray needed room to take a node out for maintenance. Its capacity check put the shortfall at 79 millicores. One small web service was holding 250.",
+    "talk": "“I started with the maintenance problem. How much room did we need, and which service could spare it?”",
+    "details": "This walkthrough follows a merged capacity change and a separate disk-monitoring proposal. The numbers come from Soyspray, a Kubernetes cluster. OpenShift commands run in a local replay. All times are Auckland time. One core is 1,000 millicores. A request reserves room when Kubernetes places a pod."
+  },
+  {
+    "id": "inventory",
+    "section": "Discover",
+    "title": "Look across the cluster",
+    "body": "Start with the running services, scheduled jobs and storage. On 11 December the survey covered 61 namespaces. Four jobs had their schedules paused. A paused backup deserves a conversation with its owner.",
+    "talk": "“Before I call anything waste, I want to know what happens when it runs and who relies on it.”",
+    "command": "./practice estate",
+    "output": "Soyspray · 11 December 2026 · captured\nCronJob                   16\nDaemonSet                 12\nDeployment                67\nNamespace                 61\nPersistentVolumeClaim     38\nStatefulSet                5\nSuspended schedules: 4",
+    "details": "The replay reads a saved inventory. For a fresh survey, run kubectl get deploy,sts,ds,cronjob,pvc -A. In OpenShift, oc get projects gives you the project list your account may see. A partial inventory needs its access limits recorded."
+  },
+  {
+    "id": "storage",
+    "section": "Discover",
+    "title": "Who owns the quiet backup?",
+    "body": "The home photo backup was paused. Its Argo label points to the backup application. All 38 persistent volumes were bound when we checked. That tells us which ones have claims. It says little about when their data will next be needed.",
+    "talk": "“I’d ask the backup owner whether this is a standby copy and when they last restored from it. I’d leave it in place until we knew.”",
+    "command": "kubectl -n immich get cronjob immich-paired-backup-home \\\n  -o custom-columns='JOB:.metadata.name,PAUSED:.spec.suspend,ARGO:.metadata.labels.argocd\\.argoproj\\.io/instance'\nkubectl get pv -o custom-columns=PHASE:.status.phase --no-headers | sort | uniq -c",
+    "output": "JOB                         PAUSED   ARGO\nimmich-paired-backup-home   true     immich-offsite-backup\n     38 Bound",
+    "details": "For a storage candidate, trace the claim to its volume, workloads, scheduled jobs and backup policy. Check the retention agreement, reclaim policy and an isolated restore with the data owner before proposing retirement. A Bound claim can be dormant."
+  },
+  {
+    "id": "rank",
+    "section": "Analyse",
+    "title": "Which reservation is worth investigating?",
+    "body": "The largest reservation in this snapshot belonged to the horoscope namespace. It booked 3.5 CPU cores. That figure includes workloads at different stages of their lives. It gives us a place to ask questions.",
+    "talk": "“I’d look at actual demand during the busiest part of the job. The largest reservation alone wouldn’t persuade me to cut it.”",
+    "command": "./practice reservations",
+    "output": "NAMESPACE        REQUESTED CORES\notv-horoscope    3.500\nhome-automation  2.075\nkube-system      1.950\nlonghorn-system  1.596\nmonitoring       0.835\nauthentik        0.600\nmedia            0.390\nmemes            0.100",
+    "details": "These are namespace sums from kube-state-metrics, including reported requests for pods that may be pending. They are a screening measure. For the change we can verify, follow the Memes web container through its history.",
+    "excerpt": "NAMESPACE        REQUESTED CORES\notv-horoscope    3.500\nhome-automation  2.075\nkube-system      1.950\nlonghorn-system  1.596"
+  },
+  {
+    "id": "owner",
+    "section": "Analyse",
+    "title": "Follow the pod back to Git",
+    "body": "Kubernetes names the controller responsible for the pod. Follow that name twice, then ask Argo where the Deployment came from. The repository names the maintainer who reviews the file.",
+    "talk": "“Now I know where the change belongs. I’d still ask the service owner about busy periods and the acceptable interruption.”",
+    "command": "ns=memes\nrs=$(kubectl -n \"$ns\" get pod -l app.kubernetes.io/name=memes -o jsonpath='{.items[0].metadata.ownerReferences[0].name}')\nkubectl -n \"$ns\" get rs \"$rs\" -o custom-columns='REPLICASET:.metadata.name,DEPLOYMENT:.metadata.ownerReferences[0].name'\nkubectl -n \"$ns\" get deploy memes -o jsonpath='{.metadata.labels.argocd\\.argoproj\\.io/instance}{\"\\n\"}'\nkubectl -n argocd get application memes -o jsonpath='{.spec.source.path}{\"\\n\"}'\ngit -C ~/code/soyspray show HEAD:CODEOWNERS",
+    "output": "REPLICASET        DEPLOYMENT\nmemes-b69c467f5   memes\nmemes\napps/memes/manifests\n* @kpoxo6op",
+    "details": "The technical controller, repository reviewer and business approver can be three different people. Record the application owner and their decision in the change ticket. A GitHub username identifies the code owner here."
+  },
+  {
+    "id": "change",
+    "section": "Prioritise",
+    "title": "Would you approve this change?",
+    "body": "The original PR reported a 30-day peak below half a millicore, using one-minute rates. Reserving 100 would release 150, enough to cover the reported 79 shortfall. The service could still burst to one full CPU.",
+    "talk": "“We can free the room needed for maintenance. There’s one trade-off. This service has one copy, and its rollout briefly interrupts access. Can we agree a time?”",
+    "command": "git -C ~/code/soyspray show 852458ed -- apps/memes/manifests/deployment.yaml | tail -10",
+    "output": "+++ b/apps/memes/manifests/deployment.yaml\n@@ -40,7 +40,7 @@ spec:\n             - ALL\n         resources:\n           requests:\n-            cpu: 250m\n+            cpu: 100m\n             memory: 128Mi\n           limits:\n             cpu: '1'",
+    "details": "Real PR #839 changed one request. Client approval would cover the interruption, the rollback and who checks the service afterwards. Other choices are to defer maintenance or find headroom elsewhere. The job brief leaves that priority decision with the client.",
+    "link": [
+      "Read the merged capacity PR",
+      "https://github.com/kpoxo6op/soyspray/pull/839"
+    ],
+    "excerpt": "-            cpu: 250m\n+            cpu: 100m"
+  },
+  {
+    "id": "rollout",
+    "section": "Remediate",
+    "title": "Change the reservation in Git",
+    "body": "The merged patch replaced 250m with 100m in the web container. Its one-core ceiling stayed in place. Argo applied the Deployment from Git. This workload uses Recreate, so schedule the restart with its owner.",
+    "talk": "“I’d check the page after the restart, confirm the storage claim still points to the same volume, and check the maintenance alert again. If the service struggles, I’d revert the one-line change.”",
+    "command": "kubectl -n memes get deployment memes -o custom-columns='STRATEGY:.spec.strategy.type,REQUEST:.spec.template.spec.containers[0].resources.requests.cpu,LIMIT:.spec.template.spec.containers[0].resources.limits.cpu'\ngit -C ~/code/soyspray diff 852458ed 852458ed^ -- apps/memes/manifests/deployment.yaml | tail -9",
+    "output": "STRATEGY   REQUEST   LIMIT\nRecreate   100m      1\n@@ -40,7 +40,7 @@ spec:\n             - ALL\n         resources:\n           requests:\n-            cpu: 100m\n+            cpu: 250m\n             memory: 128Mi\n           limits:\n             cpu: '1'",
+    "details": "The diff here runs backwards so you can read the proposed rollback. The historical PR records the expected interruption. No continuous endpoint trace was available for the restart. Follow the same check in both directions.",
+    "excerpt": "STRATEGY   REQUEST   LIMIT\nRecreate   100m      1"
+  },
+  {
+    "id": "measurement",
+    "section": "Measure",
+    "title": "Check the saving against service health",
+    "body": "Compare two 12-hour windows ending at 09:00. The web service reserved 250 millicores before the change and 100 afterwards. Prometheus saw one available replica at each of the 144 five-minute points in both windows.",
+    "talk": "“We released 60 percent of this service’s reservation. The sampled replica checks looked healthy on either side. They can miss a short interruption during the rollout.”",
+    "command": "./practice capacity",
+    "output": "WINDOW END (NZDT)  RESERVED  PEAK USED   AVAILABLE  CHECKS\n04 Dec 09:00       250m      0.34m       1          144\n06 Dec 09:00       100m      0.42m       1          144\n11 Dec 12:22       100m      no samples  0          144",
+    "details": "PEAK USED is the highest five-minute CPU rate sampled every five minutes. AVAILABLE is the minimum available replica count. CHECKS counts availability samples. The 4 and 6 December windows each had 144 reservation, usage and availability samples. The third window had no running-container CPU samples. The figures and exact PromQL are in evidence/prometheus.json in the download. Verify a real change with an endpoint request, error rate and latency as well as replica health. The original PR used a separate 30-day, one-minute peak check; each figure here refers only to its own observation window."
+  },
+  {
+    "id": "prometheus",
+    "section": "Measure",
+    "title": "Read the original measurement",
+    "body": "The reservation comes from kube-state-metrics. Ask Prometheus what it recorded at the end of the first window. One quarter of a core is 250 millicores.",
+    "talk": "“Anyone on the team can repeat the query. I’ve kept a copy of the original result for when those samples age out.”",
+    "command": "query='sum(kube_pod_container_resource_requests{namespace=\"memes\",container=\"web\",resource=\"cpu\"})'\nargs=$(jq -nr --arg q \"$query\" '$q | @uri')\napi='/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy'\nkubectl get --raw \"$api/api/v1/query?query=$args&time=1796328000\" | jq -r '.data.result[].value[1]'",
+    "output": "0.25",
+    "details": "The endpoint is read through the Kubernetes API using your current context. This cluster keeps 15 days of Prometheus history. If the original date is outside retention, use ./practice capacity. The full comparison uses five-minute observations over 12 hours."
+  },
+  {
+    "id": "placement",
+    "section": "Measure",
+    "title": "Why is it down today?",
+    "body": "On 11 December, neither current node met the web service’s placement rule. This is a new question for the owner. The scheduler gave a concrete reason for the pending pod.",
+    "talk": "“The saving was real. Today the page has no available copy. I’d ask whether the designated host is coming back and where its data can be mounted safely.”",
+    "command": "kubectl get nodes -o custom-columns=NODE:.metadata.name\nkubectl -n memes get deploy memes -o jsonpath='{.spec.template.spec.nodeSelector}{\"\\n\"}'\nkubectl -n memes get pods -o custom-columns='PHASE:.status.phase,REASON:.status.conditions[?(@.type==\"PodScheduled\")].reason'",
+    "output": "NODE\nnode-1\nnode-2\n{\"kubernetes.io/hostname\":\"node-0\"}\nPHASE     REASON\nPending   Unschedulable",
+    "details": "The two windows are historical observations. Today’s scheduling message mentions node affinity or selector mismatch. Moving a volume-backed workload to another node requires the storage and service owners. Changing its CPU limit would leave the placement problem unresolved."
+  },
+  {
+    "id": "capacity",
+    "section": "Measure",
+    "title": "Where should the web service run?",
+    "body": "Its reservation fell by 60%. On 11 December it had no running copy. The service owner needs to confirm where the data can be mounted before moving the workload.",
+    "talk": "“Here’s what changed, what we measured afterwards, and what still needs a decision.”",
+    "image": "capacity.png"
+  },
+  {
+    "id": "security",
+    "section": "Discover",
+    "title": "Does a disk monitor need an API credential?",
+    "body": "Two running monitors read disk health on the nodes. Both received a service account credential. Both also run with privileged hardware access. Trace these as separate findings.",
+    "talk": "“I’d start with the credential. I can check whether the monitor needs it and test a small change without redesigning access across the cluster.”",
+    "command": "./practice exposure",
+    "output": "Observed on 11 Dec · Soyspray\nNODE    API TOKEN MOUNTED  PRIVILEGED\nnode-1  yes                yes\nnode-2  yes                yes",
+    "details": "The captured check matched each projected service account token volume to a mount in the running exporter container. It never read the token. The manifest supplies local disk paths. That makes the credential worth investigating. It does not establish the effective permissions, an attack or a CVE. The platform monitoring team owns the proposed template change."
+  },
+  {
+    "id": "classify",
+    "section": "Analyse",
+    "title": "Which team can fix it?",
+    "body": "A platform configuration finding, a vendor advisory and an application image alert follow different routes. For a scanner alert, record the running digest, the affected package build and the vendor’s advisory before assigning severity.",
+    "talk": "“If the affected image belongs to an application, I give its owner the digest and evidence. For a platform component I check the vendor’s supported fix and ask the client to prioritise it.”",
+    "command": "kubectl -n monitoring get pods -l app.kubernetes.io/name=smartctl-exporter \\\n  -o jsonpath='{.items[0].status.containerStatuses[0].imageID}{\"\\n\"}'",
+    "output": "quay.io/prometheuscommunity/smartctl-exporter@sha256:cfe22c36d7d2fac48ebf619707305acb65eb0fb670656eb80f356e606d782bc1",
+    "details": "A version match alone can be misleading when a vendor backports a fix. Check whether the affected feature is enabled and reachable, who has access, and how much damage a failure could cause. Package, deployment and a fresh scan must agree before closure. The inventory did not establish scanner coverage. A major OpenShift upgrade, application rebuild or infrastructure fix goes to its owner. Example triage: a scanner flags an application library. If the vendor lists the deployed build as fixed, record the advisory and ask for a fresh scan. If it is affected and the feature is reachable, hand the digest, severity and exposure to the application owner with a review date.",
+    "link": [
+      "Red Hat’s backporting policy",
+      "https://access.redhat.com/security/updates/backporting"
+    ]
+  },
+  {
+    "id": "openshift",
+    "section": "Analyse",
+    "title": "What would OpenShift add?",
+    "body": "On a client cluster, check which OpenShift release is running and whether its monitoring operator is healthy. The operator manages the platform monitoring stack. The security context constraint recorded on a pod helps explain how it was admitted.",
+    "talk": "“I’d check the exact release and its advisory first. I’d keep a platform issue with the platform team and give application findings to their owners.”",
+    "command": "./practice oc get clusterversion\n./practice oc get clusteroperator monitoring\n./practice oc get pod disk-monitor-demo -o 'jsonpath={.metadata.annotations.openshift\\.io/scc}'",
+    "output": "SIMULATED OPENSHIFT\nNAME     VERSION  AVAILABLE  PROGRESSING\nversion  4.20.0   True       False\nSIMULATED OPENSHIFT\nNAME        AVAILABLE  PROGRESSING  DEGRADED\nmonitoring  True       False        False\nSIMULATED OPENSHIFT\nprivileged",
+    "details": "These three commands are local simulations. On OpenShift use the correct project and pod. The first two checks require cluster-level visibility. In Observe → Metrics, query actual CPU and memory, requests and restarts over the agreed window. The SCC name describes admission. Inspect the running pod and its service account to understand actual access."
+  },
+  {
+    "id": "proposal",
+    "section": "Prioritise",
+    "title": "An example change for review",
+    "body": "Proposed change for the platform monitoring owner. Disable automatic API credentials on the disk-monitor template. Kubernetes accepted the proposed field in a server-side dry run. Existing pods kept running.",
+    "talk": "“This is the line I’d ask you to approve. Before rollout I’d agree which disk readings must keep arriving and who will watch them.”",
+    "command": "kubectl -n monitoring patch ds smartctl-exporter --type=merge \\\n  -p '{\"spec\":{\"template\":{\"spec\":{\"automountServiceAccountToken\":false}}}}' \\\n  --dry-run=server -o jsonpath='{.spec.template.spec.automountServiceAccountToken}{\"\\n\"}'",
+    "output": "false",
+    "details": "Example PR for discussion. File: apps/prometheus/smartctl-exporter-daemonset.yaml. Add automountServiceAccountToken: false under spec.template.spec, beside serviceAccountName. Evidence: two mounts observed. Scope: this one exporter. Risk: a hidden API dependency could interrupt disk telemetry. Rollback: revert the line and recreate the affected pods from the prior template. A successful dry run validates admission only."
+  },
+  {
+    "id": "trial",
+    "section": "Remediate",
+    "title": "Replace one monitor and check its readings",
+    "body": "Rehearse an approved rollout. Hold automatic replacement while testing the first node. Check a fresh disk sample for each expected device, its timestamp and the monitor’s reachability. Continue to the second node only after those checks pass.",
+    "talk": "“If a reading stops, I stop the rollout. I restore the previous template, replace the trial pod and check the readings again.”",
+    "command": "./practice trial first\n./practice exposure\n./practice trial check\n./practice trial second\n./practice exposure\n./practice reset",
+    "output": "REPLAY · node-1 replaced. Node-2 still runs the original template.\nSimulation after trial\nNODE    API TOKEN MOUNTED  PRIVILEGED\nnode-1  no                 yes\nnode-2  yes                yes\nREPLAY · node-1: credential absent, target up, all expected disks supplied a newer sample.\nREPLAY · node-2 replaced. Both targets up. Both nodes supplied fresh readings.\nSimulation after trial\nNODE    API TOKEN MOUNTED  PRIVILEGED\nnode-1  no                 yes\nnode-2  no                 yes\nReplay reset to the captured starting point.",
+    "details": "This replay changes only a local exercise file. In production a DaemonSet rolling update can advance as soon as readiness passes. Plan a staged mechanism such as OnDelete with controlled replacement before relying on a human checkpoint. Also check a newly created pod for the absent credential mount. Reverting a template alone does not restore an existing pod.",
+    "excerpt": "REPLAY · node-1 replaced. Node-2 still runs the original template.\nREPLAY · node-1: credential absent, target up, all expected disks supplied a newer sample.\nREPLAY · node-2 replaced. Both targets up. Both nodes supplied fresh readings."
+  },
+  {
+    "id": "close",
+    "section": "Measure",
+    "title": "Two decisions for the customer",
+    "body": "Ask the web service owner to confirm placement. Ask the monitoring owner to approve a one-node trial. Record both decisions and check the results at the next review.",
+    "talk": "“We released 150 millicores against a reported shortfall of 79. I haven’t verified that the alert cleared. I’d follow up with the web owner about placement. For disk monitoring, I’m asking for a controlled trial. I’ll close that finding when both nodes report fresh readings without the credential.”",
+    "details": "For the handover, record the owner, decision date and evidence link for each finding. Recheck large reservations after peak periods. Review suspended schedules with backup owners, and rerun the same configuration check after platform changes. Show before and after using matching windows and keep unverified items open.",
+    "image": "security.png"
+  }
+]

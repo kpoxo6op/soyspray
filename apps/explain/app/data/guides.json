@@ -750,6 +750,102 @@
   ]
  },
  {
+  "slug": "fieldwork",
+  "title": "Room for maintenance",
+  "summary": "Follow a Soyspray capacity change and a disk monitoring review from first measurement to customer handover.",
+  "path": "/fieldwork/",
+  "store": "explain.fieldwork.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "start",
+    "title": "Room for maintenance",
+    "section": "Discover"
+   },
+   {
+    "id": "inventory",
+    "title": "Look across the cluster",
+    "section": "Discover"
+   },
+   {
+    "id": "storage",
+    "title": "Who owns the quiet backup?",
+    "section": "Discover"
+   },
+   {
+    "id": "rank",
+    "title": "Which reservation is worth investigating?",
+    "section": "Analyse"
+   },
+   {
+    "id": "owner",
+    "title": "Follow the pod back to Git",
+    "section": "Analyse"
+   },
+   {
+    "id": "change",
+    "title": "Would you approve this change?",
+    "section": "Prioritise"
+   },
+   {
+    "id": "rollout",
+    "title": "Change the reservation in Git",
+    "section": "Remediate"
+   },
+   {
+    "id": "measurement",
+    "title": "Check the saving against service health",
+    "section": "Measure"
+   },
+   {
+    "id": "prometheus",
+    "title": "Read the original measurement",
+    "section": "Measure"
+   },
+   {
+    "id": "placement",
+    "title": "Why is it down today?",
+    "section": "Measure"
+   },
+   {
+    "id": "capacity",
+    "title": "Where should the web service run?",
+    "section": "Measure"
+   },
+   {
+    "id": "security",
+    "title": "Does a disk monitor need an API credential?",
+    "section": "Discover"
+   },
+   {
+    "id": "classify",
+    "title": "Which team can fix it?",
+    "section": "Analyse"
+   },
+   {
+    "id": "openshift",
+    "title": "What would OpenShift add?",
+    "section": "Analyse"
+   },
+   {
+    "id": "proposal",
+    "title": "An example change for review",
+    "section": "Prioritise"
+   },
+   {
+    "id": "trial",
+    "title": "Replace one monitor and check its readings",
+    "section": "Remediate"
+   },
+   {
+    "id": "close",
+    "title": "Two decisions for the customer",
+    "section": "Measure"
+   }
+  ]
+ },
+ {
   "slug": "openshift",
   "title": "OpenShift",
   "summary": "Разбери работу кластера по шагам на одном примере.",
