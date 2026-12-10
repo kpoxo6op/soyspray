@@ -87,7 +87,7 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
-      slug: 'fieldwork', title: 'Room for maintenance', summary: 'Follow a Soyspray capacity change and a disk monitoring review from first measurement to customer handover.',
+      slug: 'fieldwork', title: 'Soyspray field notes', summary: 'Inside a home Kubernetes cluster: a CPU change, a missing node and a trial on two disk monitors.',
       path: '/fieldwork/', store: 'explain.fieldwork.done', link: 'id', pacing: 'manual',
       chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/scenes.json'), 'utf8')).map(({id, title, section}) => ({id, title, section})),
     },

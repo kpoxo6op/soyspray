@@ -183,3 +183,6 @@ Open `/fieldwork/` for the worked capacity and monitoring cases. Right and Left
 change pages. Play tour advances to the final handover and stops there.
 `/fieldwork/?tour=1` starts playback unless the browser requests reduced motion.
 The terminal download includes the evidence, local replay and Grafana exports.
+For an interview, `/fieldwork/?interview=1` opens an eight-slide manual route
+beginning with two photographs of the original rack. The Contents menu links
+back to the complete terminal walkthrough.

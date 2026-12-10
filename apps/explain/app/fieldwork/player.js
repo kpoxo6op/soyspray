@@ -1,4 +1,17 @@
-const pages = [...document.querySelectorAll("article")];
+const allPages = [...document.querySelectorAll("article")];
+const interview = new URLSearchParams(location.search).get("interview") === "1";
+const shortRoute = ["start", "maintenance", "owner", "change", "capacity", "security", "proposal", "close"];
+const pages = interview ? allPages.filter(page => shortRoute.includes(page.id)) : allPages;
+if (interview) {
+    document.documentElement.classList.add("interview");
+    allPages.forEach(page => { if (!pages.includes(page)) page.hidden = true; });
+    pages.forEach((page, i) => page.querySelector(".count").textContent = (i + 1) + " of " + pages.length);
+    document.querySelectorAll("#contents li").forEach(li => {
+        const i = pages.findIndex(page => "#" + page.id === li.querySelector("a").hash);
+        if (i === -1) li.hidden = true;
+        else li.querySelector("a").textContent = (i + 1) + ". " + pages[i].querySelector("h1").textContent;
+    });
+}
 const el = (id) => document.getElementById(id);
 let index = 0;
 let playing = false;

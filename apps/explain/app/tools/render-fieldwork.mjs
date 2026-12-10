@@ -20,6 +20,8 @@ export function renderFieldwork(source, destination) {
         "player.js",
         "capacity.png",
         "security.png",
+        "rack-december.jpg",
+        "rack-rear.jpg",
     ]) {
         cpSync(join(source, name), join(destination, name));
     }
@@ -28,14 +30,15 @@ export function renderFieldwork(source, destination) {
     try {
         const kit = join(tmp, "soyspray-fieldwork");
         cpSync(join(source, "kit"), kit, { recursive: true });
-        for (const image of ["capacity.png", "security.png"])
+        for (const image of ["capacity.png", "security.png", "rack-december.jpg", "rack-rear.jpg"])
             cpSync(join(source, image), join(kit, image));
         const intro =
-            "# Soyspray in the terminal\n\nRun the Bash commands in this folder. Start with `./practice reset`. The replay uses Python 3 and the saved evidence. The live steps use kubectl, jq and your checkout at ~/code/soyspray. The Grafana exports use the captured-evidence datasource defined in provisioning/datasources/evidence.yaml.\n";
+            "# Soyspray in the terminal\n\nRun the Bash commands in this folder. Start with `./practice reset`. The replay uses Python 3 and the saved measurements. The live steps use kubectl, jq and your checkout at ~/code/soyspray. The Grafana exports use the captured-evidence datasource defined in provisioning/datasources/evidence.yaml.\n";
         const sections = scenes.map((s) =>
             [
                 "## " + s.section + " · " + s.title,
                 s.body,
+                s.id === "start" && "![The three mini PCs](rack-december.jpg)\n\n![Rear cabling](rack-rear.jpg)\n\nSoyspray, December 2024.",
                 s.command && "```bash\n" + s.command + "\n```",
                 s.output && "```text\n" + s.output + "\n```",
                 s.image && "![Grafana dashboard](" + s.image + ")",
@@ -84,10 +87,10 @@ export function renderFieldwork(source, destination) {
                 ? `<details><summary>Run this step</summary><div class="terminal"><button type="button" class="copy">Copy command</button><pre><code>${escape(command)}</code></pre></div>${scene.excerpt ? `<p class="caption">Full recorded output</p><pre>${escape(output)}</pre>` : ""}</details>`
                 : "";
             const first =
-                index === 0
+                id === "start" ? '<figure class="rack-photos"><div><a href="rack-december.jpg"><img src="rack-december.jpg" alt="Three mini PCs stacked in the yellow printed rack" width="619" height="1100"></a><a href="rack-rear.jpg"><img src="rack-rear.jpg" alt="Rear view of the same rack with its network and power cables" width="619" height="1100"></a></div><figcaption>Soyspray rack · December 2024</figcaption></figure>' : id === "maintenance"
                     ? '<div class="opening-figure"><span>79<span class="unit">mCPU</span></span><p>Scheduling shortfall recorded in the change request</p></div>'
                     : "";
-            return `<article id="${id}"${image ? ' class="with-image"' : ""}><div class="chapter"><p class="phase">${escape(section)} <span>·</span> ${index + 1} of ${scenes.length}</p><h1>${escape(title)}</h1><p class="body">${escape(body)}</p>${first}${result}${fullImage}</div><div class="practice">${terminal}<details><summary>Speaker notes</summary><blockquote>${escape(talk)}</blockquote>${details ? `<p>${escape(details)}</p>` : ""}${link ? `<p><a href="${escape(link[1])}">${escape(link[0])}</a></p>` : ""}</details></div></article>`;
+            return `<article id="${id}"${id === "start" ? ' class="cover"' : image ? ' class="with-image"' : ""}><div class="chapter"><p class="phase"><span class="section-name">${id === "start" ? "Soyspray" : escape(section)}</span> · <span class="count">${index + 1} of ${scenes.length}</span></p><h1>${escape(title)}</h1><p class="body">${escape(body)}</p>${first}${result}${fullImage}</div><div class="practice">${terminal}<details><summary>Speaker notes</summary><blockquote>${escape(talk)}</blockquote>${details ? `<p>${escape(details)}</p>` : ""}${link ? `<p><a href="${escape(link[1])}">${escape(link[0])}</a></p>` : ""}</details></div></article>`;
         })
         .join("\n");
     const toc = scenes
@@ -99,8 +102,8 @@ export function renderFieldwork(source, destination) {
     writeFileSync(
         join(destination, "index.html"),
         `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Room for maintenance · Explain</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script defer src="player.js"></script></head><body>
-<header><a href="/en/">Explain</a><span>Soyspray field notes</span><details id="contents"><summary>Contents</summary><nav aria-label="Contents"><ol>${toc}</ol><a href="fieldwork.tar.gz" download>Download the practice files</a></nav></details></header>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Soyspray field notes · Explain</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script defer src="player.js"></script></head><body>
+<header><a href="/en/">Explain</a><span>Soyspray field notes</span><details id="contents"><summary>Contents</summary><nav aria-label="Contents"><a href="?interview=1">Interview presentation</a><a href="./">Full practice guide</a><ol>${toc}</ol><a href="fieldwork.tar.gz" download>Download the practice files</a></nav></details></header>
 <main>${chapters}</main>
 <footer><div class="controls" aria-label="Playback"><button id="back" type="button">← Back</button><button id="play" type="button">Play tour</button><button id="next" type="button">Next →</button></div><details id="setup"><summary>Practise in your terminal</summary><p>Download the folder. It contains the guide, command replay, Prometheus results and Grafana dashboard exports. Python 3 runs the replay offline. For live checks, use your Soyspray Kubernetes context and the checkout at <code>~/code/soyspray</code>.</p><p><a download href="fieldwork.tar.gz">Download practice files</a></p><pre>cd ~/Downloads
 tar -xzf fieldwork.tar.gz

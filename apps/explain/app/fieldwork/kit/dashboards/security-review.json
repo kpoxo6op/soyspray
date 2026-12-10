@@ -85,7 +85,7 @@
       "id": 2
     },
     {
-      "title": "Verified production fixes",
+      "title": "Production changes made",
       "type": "stat",
       "gridPos": {
         "x": 12,
@@ -132,7 +132,7 @@
         },
         "overrides": []
       },
-      "description": "One configuration finding. Remediation has only been rehearsed.",
+      "description": "The one-node trial is still a proposal.",
       "id": 4
     },
     {
@@ -163,7 +163,7 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Check,Observed on 11 December,Trial passes when\nCredential in running pods,Mounted on both nodes,Absent on the replacement\nMonitor reachability,2 of 2 targets responding,Both targets respond\nDisk readings,Record each device before trial,Each device reports a newer reading"
+          "csvContent": "Check,11 December,Trial passes when\nCredential in running pods,Mounted on both nodes,Absent on the replacement\nMonitor reachability,2 of 2 targets responding,Both targets respond\nDisk readings,Record each device before trial,Each device reports a newer reading"
         }
       ],
       "fieldConfig": {

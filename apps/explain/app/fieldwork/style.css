@@ -346,3 +346,14 @@ footer {
         margin: 0;
     }
 }
+.phase .section-name,.phase .count{margin:0}
+.cover .chapter{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.1fr);column-gap:clamp(1.5rem,4vw,4rem);align-content:start}
+.cover h1,.cover .phase,.cover .body{grid-column:1}
+.cover .rack-photos{grid-column:2;grid-row:1/5;margin:0;align-self:start}
+.rack-photos div{display:flex;gap:.5rem;align-items:start}
+.rack-photos a{display:block;min-width:0}
+.rack-photos img{width:100%;height:auto;max-height:57vh;object-fit:contain}
+.cover h1{max-width:14ch}
+.cover .body{max-width:35ch}
+.interview #setup,.interview .practice,.interview #play{display:none}
+@media(max-width:760px){.cover .chapter{display:block}.cover .rack-photos{margin:1rem 0}.rack-photos img{max-height:39vh}}
