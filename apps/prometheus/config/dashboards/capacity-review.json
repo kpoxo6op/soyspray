@@ -1,0 +1,268 @@
+{
+  "uid": "capacity-review",
+  "title": "Capacity and service health",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "Pacific/Auckland",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "tags": [
+    "customer-review"
+  ],
+  "links": [],
+  "panels": [
+    {
+      "title": "Web service \u00b7 December 2026",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## 150 millicores released on 5 December\nBoth comparison windows had an available replica. On 11 December the service had none. Its placement rule needs an owner decision."
+      },
+      "id": 1
+    },
+    {
+      "title": "Reduction in the web service reservation",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Value\n60"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        },
+        "overrides": []
+      },
+      "description": "150 divided by the original 250 millicores.",
+      "id": 2
+    },
+    {
+      "title": "Available replicas \u00b7 11 December",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "options": {
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Value\n0"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          }
+        },
+        "overrides": []
+      },
+      "description": "11 Dec 2026. Both nodes failed the placement rule.",
+      "id": 4
+    },
+    {
+      "title": "CPU reserved \u00b7 millicores",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 7
+      },
+      "options": {
+        "orientation": "horizontal",
+        "showValue": "always",
+        "groupWidth": 0.7,
+        "barWidth": 0.64,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "xField": "Period"
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Period,Reservation\n4 Dec \u00b7 250,250\n6 Dec \u00b7 100,100"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "max": 300,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 82,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "description": "",
+      "id": 5
+    },
+    {
+      "title": "Replica checks on 4 and 6 December",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 7
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Check,Before,After\nReplicas available,1 of 1,1 of 1\nFive-minute checks,144 of 144,144 of 144\nPeak CPU used,0.34 mCPU,0.42 mCPU"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "description": "",
+      "id": 6
+    },
+    {
+      "title": "Could users reach the page?",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Prometheus checked one available replica at **144 points in each 12-hour window**. A short interruption between checks is possible. We have no user request measurements for these windows."
+      },
+      "id": 7
+    },
+    {
+      "title": "Service owner \u00b7 follow up",
+      "type": "text",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**11 December.** Only node-0 is eligible to run this service. Neither current node matches. Confirm the intended host and storage before moving it. [Open security review \u2192](/d/security-review/security-progress?kiosk&theme=light)"
+      },
+      "id": 8
+    }
+  ]
+}
