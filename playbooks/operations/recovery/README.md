@@ -45,7 +45,7 @@ AWS route, deletes old objects, or enables paid fallback.
 
 ## Recovery checkpoint on 10 December 2026
 
-At 05:10 UTC, all 15 protected Longhorn volumes still used the AWS recovery target. No writer qualified for retirement. The Kubernetes API showed two Ready nodes and no node-0. Both production PostgreSQL clusters had two of three instances ready. The separate home PostgreSQL clusters reported plugin errors and both home ScheduledBackups were suspended.
+At 05:10 UTC, the 15 production volumes assigned to the Longhorn AWS recovery target retained that assignment. No writer qualified for retirement. The Kubernetes API showed two Ready nodes and no node-0. Both production PostgreSQL clusters had two of three instances ready. The separate home PostgreSQL clusters reported plugin errors and both home ScheduledBackups were suspended. CNPG recorded hibernation on 7 December at 01:30:07 for Immich and 01:31:08 for Authentik.
 
 | Writer | Latest verified evidence (UTC) | Home recovery gate |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ sudo jq '{phase,last_ready,last_rpo_breach,rpo_observed_since,closed_wal}' \
   /var/lib/soyspray-cnpg-home/authentik-continuous.json
 ```
 
-Match the receipt time to the run, verify successful completion and the recovered SQL target, and require the full tested depth plus continuous recovery evidence. On 10 December the private 5/6 December drill receipts on node-0 were inaccessible. The 4 December Authentik PITR remains valid for its original target. The archive interruption leaves the next qualifying date open until the native recorder establishes a new continuous start. Continue the existing AWS history and use matched UTC S3 billing windows before attributing any change in spend.
+Match the receipt time to the run, verify successful completion and the recovered SQL target, and require the full tested depth plus continuous recovery evidence. On 10 December the private 5/6 December drill receipts on node-0 were inaccessible. On 4 December at 09:27:05 UTC, the [isolated Authentik PITR](https://github.com/kpoxo6op/soyspray/pull/827) recovered a post-base application row from scheduled base `20261204T091700` at `76/F609D4E8` in 57.8 seconds. The owner separately confirmed Argo CD login. The archive interruption leaves the next qualifying date open until the native recorder establishes a new continuous start. Preserve the existing AWS history. The last verified daily S3 export ended on 30 November and excludes 1–10 December. For the 4 December poller change, the matching full UTC weeks are 27 November–3 December and 5–11 December. Neither complete week has been verified. Writer retirement has no cutover date. Measure requests separately from residual object storage and GST.
 
 ## Read native backup state
 
