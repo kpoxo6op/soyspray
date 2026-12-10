@@ -75,7 +75,7 @@ export function renderFieldwork(source, destination) {
                 link,
             } = scene;
             const fullImage = image
-                ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id === "capacity" ? "Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue." : "Grafana security review showing two credential mounts, zero production fixes and three trial checks."}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a></figcaption></figure>`
+                ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id === "capacity" ? "Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue." : "Grafana security review showing two credential mounts, zero production fixes and three trial checks."}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a> · <a href="https://grafana.soyspray.vip/d/${id === "capacity" ? "capacity-review/capacity-and-service-health" : "security-review/security-progress"}?kiosk&amp;theme=light">Open in Grafana</a></figcaption></figure>`
                 : "";
             const result = output
                 ? `<div class="result"><p class="caption">${command.includes("./practice oc") || id === "trial" ? "Local simulation" : id === "proposal" ? "Server-side dry run" : "Recorded output"}</p><pre>${escape(scene.excerpt || output)}</pre></div>`
