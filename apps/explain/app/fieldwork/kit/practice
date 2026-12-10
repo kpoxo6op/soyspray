@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Replay only the commands printed in the guide. Never contacts a cluster."""
+import json
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parent
+inventory = json.loads((root / 'evidence/inventory.json').read_text())
+metrics = json.loads((root / 'evidence/prometheus.json').read_text())
+key = tuple(sys.argv[1:])
+state = root / '.practice-rollout'
+stage = state.read_text().strip() if state.exists() else 'baseline'
+changed = stage in ('first', 'checked', 'both')
+
+def grid(rows):
+    widths = [max(len(str(row[i])) for row in rows) + 2 for i in range(len(rows[0]))]
+    for row in rows:
+        print(''.join(str(v).ljust(w) for v, w in zip(row, widths)).rstrip())
+
+if key == ('estate',):
+    print('Soyspray · 11 December 2026 · captured')
+    for kind, count in sorted(inventory['inventory'].items()):
+        print(f'{kind:<24} {count:>3}')
+    print('Suspended schedules:', len(inventory['suspended_jobs']))
+elif key == ('reservations',):
+    grid([('NAMESPACE','REQUESTED CORES')] + [(r['metric']['namespace'],f"{float(r['value'][1]):.3f}") for r in metrics['namespace_cpu']['result']])
+elif key == ('capacity',):
+    rows = [('WINDOW END (NZDT)','RESERVED','PEAK USED','AVAILABLE','CHECKS')]
+    for ts, series in metrics['observations'].items():
+        def value(label):
+            result = series[label]['result']
+            return float(result[0]['value'][1]) if result else None
+        peak = value('CPU used max_over_time')
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        end = datetime.fromisoformat(ts).astimezone(ZoneInfo('Pacific/Auckland'))
+        rows.append((end.strftime('%d %b %H:%M'), f"{1000*value('CPU reserved min_over_time'):.0f}m", 'no samples' if peak is None else f'{1000*peak:.2f}m',int(value('replicas available min_over_time')),int(value('replicas available count_over_time'))))
+    grid(rows)
+elif key == ('oc','get','clusterversion'):
+    print('SIMULATED OPENSHIFT')
+    grid([('NAME','VERSION','AVAILABLE','PROGRESSING'),('version','4.20.0','True','False')])
+elif key == ('oc','get','clusteroperator','monitoring'):
+    print('SIMULATED OPENSHIFT')
+    grid([('NAME','AVAILABLE','PROGRESSING','DEGRADED'),('monitoring','True','False','False')])
+elif key == ('oc','get','pod','disk-monitor-demo','-o','jsonpath={.metadata.annotations.openshift\\.io/scc}'):
+    print('SIMULATED OPENSHIFT\nprivileged')
+elif key == ('exposure',):
+    print('Simulation after trial' if changed else 'Observed on 11 Dec · Soyspray')
+    grid([('NODE','API TOKEN MOUNTED','PRIVILEGED')] + [(p['node'], 'no' if stage == 'both' or (stage in ('first','checked') and p['node'] == 'node-1') else ('yes' if p['token_mounted'] else 'no'), 'yes' if p['privileged'] else 'no') for p in sorted(inventory['disk_monitors'],key=lambda p:p['node'])])
+elif key == ('trial','first'):
+    state.write_text('first')
+    print('REPLAY · node-1 replaced. Node-2 still runs the original template.')
+elif key == ('trial','check'):
+    if not changed:
+        sys.exit('Start the trial on the first node.')
+    if stage == 'first':
+        state.write_text('checked')
+    print('REPLAY · node-1: credential absent, target up, all expected disks supplied a newer sample.')
+elif key == ('trial','second'):
+    if stage != 'checked':
+        sys.exit('Check the first node before continuing.')
+    state.write_text('both')
+    print('REPLAY · node-2 replaced. Both targets up. Both nodes supplied fresh readings.')
+elif key == ('reset',):
+    state.unlink(missing_ok=True)
+    print('Replay reset to the captured starting point.')
+else:
+    sys.exit('Use one of the practice commands printed in the guide. No live commands are executed.')

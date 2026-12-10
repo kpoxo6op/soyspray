@@ -176,3 +176,13 @@ fragment and removes the fragment before fetching the file. Keep the personal
 link in private storage. Supply the envelope with `apps/explain/personal-pages.yml`
 and the controller-side variable `explain_personal_envelope`. The regular
 course runs independently of this supplement.
+
+## Platform fieldwork
+
+Open `/fieldwork/` for the worked capacity and monitoring cases. Right and Left
+change pages. Play tour advances to the final handover and stops there.
+`/fieldwork/?tour=1` starts playback unless the browser requests reduced motion.
+The terminal download includes the evidence, local replay and Grafana exports.
+For an interview, `/fieldwork/?interview=1` opens an eight-slide manual route
+beginning with two photographs of the original rack. The Contents menu links
+back to the complete terminal walkthrough.

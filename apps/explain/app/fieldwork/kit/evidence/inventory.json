@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-11T12:24:46.413607+13:00",
+  "inventory": {
+    "Namespace": 61,
+    "Deployment": 67,
+    "StatefulSet": 5,
+    "DaemonSet": 12,
+    "CronJob": 16,
+    "PersistentVolumeClaim": 38
+  },
+  "nodes": [
+    "node-1",
+    "node-2"
+  ],
+  "suspended_jobs": [
+    "immich-home-feed-status",
+    "immich-home-restore-status",
+    "immich-paired-backup-home",
+    "node-backup"
+  ],
+  "disk_monitors": [
+    {
+      "node": "node-2",
+      "phase": "Running",
+      "token_mounted": true,
+      "privileged": true
+    },
+    {
+      "node": "node-1",
+      "phase": "Running",
+      "token_mounted": true,
+      "privileged": true
+    }
+  ],
+  "web_placement": {
+    "node_selector": {
+      "kubernetes.io/hostname": "node-0"
+    },
+    "reason": "Unschedulable",
+    "message": "0/2 nodes are available: 2 node(s) didn't match Pod's node affinity/selector. no new claims to deallocate, preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling."
+  }
+}
