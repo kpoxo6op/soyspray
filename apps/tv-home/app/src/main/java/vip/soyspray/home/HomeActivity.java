@@ -377,6 +377,14 @@ public class HomeActivity extends Activity {
             full();
         } else if (Tiles.GUIDE.equals(tile.action)) {
             openGuide();
+        } else if (Tiles.EXPLAIN.equals(tile.action)) {
+            Intent catalog = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://explain.soyspray.vip/"))
+                    .setPackage(tile.pkg);
+            try {
+                startActivity(catalog);
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                card.shake();
+            }
         } else {
             launch(tile.pkg, card);
         }

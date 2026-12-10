@@ -31,6 +31,20 @@ it returns. No formatting, storage initialization or media migration.
 [Node-local backups](../../../apps/node-backup/README.md) cover selected Jellyfin
 data and books; large media trees are excluded.
 
+### December 2026 protected-workload maintenance scope
+
+For the authorized Ubuntu and Kubespray rollout, independently preserve and
+restore-check Authentik (including signing and recovery inputs), Obsidian notes
+and attachments, and Home Assistant (including secrets, registries and Zigbee
+coordinator/pairing state). Compare recovery points with current production and
+retain private escrow. Keep three-node quorum, identity, storage and system
+integrity checks. An unavailable disposable media mount or its dependent apps
+is not a gate for this rollout; report their actual state and prevent writes to
+an absent mount from falling through to the root filesystem. Do not delete PVCs,
+format disks or remove existing backups. If the mount cannot safely be restored,
+leave affected disposable services offline and record the exception. Verify the
+same Zigbee coordinator and protected application access after node-0 returns.
+
 From the repository root:
 
 ```bash
@@ -182,3 +196,18 @@ original filesystem UUIDs with `-e '{"ubuntu_repair_interrupted":true}'`.
 The play verifies the independent SSH listener, finishes package configuration
 while retaining local configuration files, and checks the kernel, initramfs and
 SSH configuration before reboot. Verify the boot and disk identities before readd.
+
+### Orphan snapshot attachment tickets
+
+A stale Longhorn `snapshot-controller` ticket can prevent detachment after its
+snapshot object has disappeared. Inspect the affected volume and snapshot
+history first. For one confirmed orphan during an authorized cordoned-node
+operation, run `release-orphan-snapshot-ticket.yml` with explicit
+`orphan_volume`, `orphan_ticket`, `orphan_target` and `orphan_apply=true`.
+The operation requires no CSI attachment, no matching snapshot, a sole ticket,
+and running RW replicas on both survivors. After a reset, it instead requires
+a stopped engine, inactive kubelet and containerd on the target, and running,
+previously healthy survivor replicas with no recorded failure. This does not
+prove current writes; verify recovery after release. It uses a resource-version test and
+removes only the specified ticket. Verify Longhorn detachment and workload
+recovery; it does not delete a volume, claim or snapshot.

@@ -13,6 +13,7 @@ final class Tiles {
     }
 
     static final String WATCH = "watch";
+    static final String EXPLAIN = "explain";
     static final String GUIDE = "guide";
 
     static final class Tile {
@@ -50,6 +51,8 @@ final class Tiles {
                 Tiles::infinity, false),
         new Tile("Crossover", "vip.soyspray.crossover", null, 0xFFB04AA6, 0xFF3A1B3C,
                 Tiles::crossing, false),
+        new Tile("Explain", "com.phlox.tvwebbrowser", EXPLAIN, 0xFF007C78, 0xFF124046,
+                Tiles::play, false),
     };
 
     private Tiles() {}

@@ -6,7 +6,8 @@ export const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 const RESTART_GRACE = 1.5; // "previous" restarts the current chapter when this far into it
 
 export class Player {
-  constructor({ duration, chapters }) {
+  constructor({ duration, chapters }, repeatChapter = false) {
+    this.repeatChapter = repeatChapter;
     this.duration = duration;
     this.chapters = chapters;
     this.time = 0;
@@ -43,7 +44,7 @@ export class Player {
   }
 
   play() {
-    if (this.time >= this.duration - 1e-6) this.time = 0;
+    if (this.time >= this.duration - 1e-6) this.time = this.repeatChapter ? this.chapters[this.chapterIndex].start : 0;
     this.direction = 1;
     this.emit('play');
   }
@@ -144,6 +145,14 @@ export class Player {
 
   /** Commit a wall-clock step or an absolute time supplied by a media decoder. */
   advanceTo(time) {
+    if (this.repeatChapter && this.direction > 0) {
+      const chapter = this.chapters[this.chapterIndex];
+      if (time >= chapter.end) {
+        this.time = chapter.start;
+        this.emit('loop');
+        return true;
+      }
+    }
     const next = clamp(time, 0, this.duration);
     const moved = next !== this.time;
     this.time = next;
