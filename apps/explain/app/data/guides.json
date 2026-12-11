@@ -765,27 +765,27 @@
    },
    {
     "id": "start",
-    "title": "Discover the estate",
+    "title": "Discover",
     "section": "Discover"
    },
    {
     "id": "capacity",
-    "title": "Analyse capacity and exposure",
+    "title": "Analyse",
     "section": "Analyse"
    },
    {
     "id": "decisions",
-    "title": "Prioritise the changes",
+    "title": "Prioritise",
     "section": "Prioritise"
    },
    {
     "id": "security",
-    "title": "Remediate through GitOps",
+    "title": "Remediate",
     "section": "Remediate"
    },
    {
     "id": "usage",
-    "title": "Measure the outcome",
+    "title": "Measure",
     "section": "Measure"
    }
   ]
