@@ -57,6 +57,13 @@ spec:
               [security]
               allow_embedding = true
               disable_initial_admin_creation = true
+              [database]
+              max_open_conn = 1
+              max_idle_conn = 1
+              wal = true
+              transaction_retries = 10
+              [unified_alerting]
+              enabled = false
               [analytics]
               reporting_enabled = false
               check_for_updates = false
