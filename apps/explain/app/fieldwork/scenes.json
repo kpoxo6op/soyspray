@@ -2,8 +2,8 @@
   {
     "id": "start",
     "section": "Discover",
-    "title": "Identify the services on the three nodes",
-    "body": "These three machines run our photo library, home automation and TV. I keep their configuration in Git and use Grafana to check how the services are running.",
+    "title": "What I run on Soyspray",
+    "body": "Soyspray is my home Kubernetes cluster. I built it from three Lenovo ThinkCentre mini PCs and printed the rack they sit in. I use Immich for our family photos, Home Assistant for the Zigbee devices around the house, and Jellyfin to watch our media library and live TV.",
     "talk": "“I built the rack for these three mini PCs. When something goes down at home, I’m the person who gets called. Let me show you a change I made to get ready for maintenance.”",
     "details": "The two photographs show the rack I printed, with the three machines installed and cabled in November 2026."
   },
