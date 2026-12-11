@@ -100,3 +100,4 @@ nav a{font-size:.95em;margin:.08em 0}
 .feed-preview figcaption { margin-top: .5em; max-width: 42em; }
 .phone-reading { display: none; }
 @media screen and (max-width: 760px) { .phone-reading { display: inline; } }
+.dashboard-capture figcaption { margin: .55em 0 0; max-width: 44em; font-size: .74em; line-height: 1.45; }
