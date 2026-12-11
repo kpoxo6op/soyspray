@@ -28,12 +28,11 @@
   {
     "id": "storage",
     "section": "Discover",
-    "title": "Check why the home photo backup was paused",
-    "body": "The home backup kept retrying after its destination disk became unreachable. We paused that schedule. The separate AWS backup stayed enabled, but the library gets no new home copy until the disk is available and a restore has been checked.",
-    "talk": "“It’s my photo library. I want to know which copy I can restore before I even discuss deleting storage.”",
-    "command": "kubectl -n immich get cronjob immich-paired-backup-home \\\n  -o custom-columns='JOB:.metadata.name,PAUSED:.spec.suspend,ARGO:.metadata.labels.argocd\\.argoproj\\.io/instance'\nkubectl get pv -o custom-columns=PHASE:.status.phase --no-headers | sort | uniq -c",
-    "output": "JOB                         PAUSED   ARGO\nimmich-paired-backup-home   true     immich-offsite-backup\n     38 Bound",
-    "details": "Pull request #891 records why the receiver was taken out of service. Before restarting the home schedule, verify the mounted disk and restore a recovery point."
+    "title": "Check for volumes without a storage claim",
+    "body": "Count volumes by their Kubernetes status. All 38 were bound to claims in the saved inventory. To find out whether a service still needs one, follow its claim to the workload that mounts it.",
+    "command": "kubectl get pv -o custom-columns=PHASE:.status.phase --no-headers | sort | uniq -c",
+    "output": "     38 Bound",
+    "details": "Bound means the claim still has a volume assigned. Check the consuming workload and its owner before proposing removal."
   },
   {
     "id": "security",

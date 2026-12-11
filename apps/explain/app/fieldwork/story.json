@@ -31,9 +31,10 @@
   },
   {
     "id": "discovery",
-    "title": "We paused the home photo backup after its storage went offline",
-    "body": "The home backup kept retrying a disk it could no longer reach. We paused that schedule and kept the separate AWS backup enabled. Until we reconnect the right disk and test a restore, the photo library gets no new backup at home.",
-    "phase": "Discover"
+    "title": "I found three projects with no owner listed",
+    "body": "I checked the cluster inventory to see what we could safely remove. All 38 storage volumes still had a claim. In the ownership exercise, three idle projects had no contact listed, so I checked what each one ran and who could decide its future.",
+    "phase": "Discover",
+    "after": "That review led to one removal. The media project had no running copies, incoming traffic route, scheduled jobs or storage. We kept the photos and monitoring projects and recorded who looks after them."
   },
   {
     "id": "capacity",
@@ -52,7 +53,7 @@
   {
     "id": "decisions",
     "title": "Database recovery came first",
-    "body": "We prioritised the sign-in database because its volume had just 6 MiB free. A month of CPU readings supported a smaller reservation for Memes. The home photo backup stayed paused while its storage was offline.",
+    "body": "The sign-in database had only 6 MiB free, so recovery came first. I scheduled the Memes change separately. A month of CPU readings showed that we could reduce its reservation and free capacity for maintenance.",
     "after": "The Soyspray changes went through pull requests. For a customer rollout, each proposed change goes to the client with the expected gain, the owner and a way to undo it.",
     "phase": "Prioritise",
     "phaseTitle": "Prioritise"
