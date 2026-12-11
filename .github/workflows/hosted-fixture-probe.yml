@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - name: Inspect isolated runner capabilities
         run: |
@@ -26,12 +26,13 @@ jobs:
           done
           if grep -Eq '(^| )(vmx|svm)( |$)' /proc/cpuinfo; then echo virtualization_flag=present; else echo virtualization_flag=absent; fi
       - name: Check unprivileged software emulator availability
-        timeout-minutes: 3
+        timeout-minutes: 7
         run: |
           set -eu
-          mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root"
+          mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root" "$RUNNER_TEMP/qemu-probe/lists/partial"
+          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" -o APT::Get::List-Cleanup=0 update
           cd "$RUNNER_TEMP/qemu-probe/packages"
-          apt-get download qemu-system-x86 qemu-system-common qemu-system-data
+          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download qemu-system-x86 qemu-system-common qemu-system-data
           for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
           binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
           "$binary" --version
