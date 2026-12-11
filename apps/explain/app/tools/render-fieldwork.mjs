@@ -18,6 +18,10 @@ export function renderFieldwork(source, destination) {
         "OFL.txt",
         "style.css",
         "report.css",
+        "cpu-before.png",
+        "cpu-after.png",
+        "policy-before.png",
+        "policy-after.png",
         "player.js",
         "capacity.png",
         "security.png",
@@ -78,14 +82,13 @@ tar -xzf fieldwork.tar.gz
 cd soyspray-fieldwork
 ./practice reset</pre><details><summary>Contents</summary><nav><ol>${scenes.map(s => `<li><a href="#${s.id}">${escape(s.title)}</a></li>`).join("")}</ol></nav></details>${guideSections}</main></body></html>`);
     const story = JSON.parse(readFileSync(join(source, "story.json")));
-    const history = JSON.parse(readFileSync(join(source, "kit/evidence/capacity-history.json"))).points;
-    const before = history[0].cores * 1000;
-    const after = history.find(row => row.at.startsWith("2026-12-05T12")).cores * 1000;
-    const bar = (name, value) => `<div class="bar-row"><span>${name}</span><strong style="width:${value / before * 100}%">${value}</strong></div>`;
+    const comparison = (name, before, after) => [
+        ["Before", before], ["After", after],
+    ].map(([label, alt]) => `<div class="result-row"><span>${label}</span><img src="${name}-${label.toLowerCase()}.png" alt="${alt}"></div>`).join("");
     const figures = {
         start: '<figure class="photos"><img src="rack-december.jpg" alt="Three mini PCs stacked in the yellow rack"><img src="rack-rear.jpg" alt="Power and network cables behind the rack"></figure>',
-        capacity: `<figure class="chart"><figcaption>CPU reserved for Memes, in millicores</figcaption>${bar("Before", before)}${bar("After", after)}</figure>`,
-        security: '<figure class="chart"><figcaption>Monitor configuration missing the safeguard</figcaption><div class="policy-row"><span>Before</span><strong>Accepted</strong></div><div class="policy-row"><span>After</span><strong>Blocked</strong></div></figure>'
+        capacity: `<figure class="chart"><figcaption>CPU reserved for Memes, in millicores</figcaption>${comparison("cpu","250 millicores","100 millicores")}</figure>`,
+        security: `<figure class="chart policy"><figcaption>Monitor configuration missing the safeguard</figcaption>${comparison("policy","Accepted","Blocked")}</figure>`
     };
     const dashboards = {capacity:"capacity-review/capacity-and-service-health", security:"security-review/security-progress"};
     const report = story.map(({id,title,body,after}, i) => {
