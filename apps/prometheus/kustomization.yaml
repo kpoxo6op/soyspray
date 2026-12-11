@@ -9,5 +9,6 @@ helmCharts:
     valuesFile: values.yaml
 
 resources:
+  - retained-certificate.yaml
   - authentik-forward-auth.yaml
   - smartctl-exporter-daemonset.yaml

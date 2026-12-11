@@ -26,3 +26,12 @@ patches:
       - op: add
         path: /metadata/annotations/argocd.argoproj.io~1sync-options
         value: Prune=false,Delete=false
+  - target:
+      group: cert-manager.io
+      version: v1
+      kind: Certificate
+      name: barman-cloud-(client|server)
+    patch: |-
+      - op: add
+        path: /spec/privateKey
+        value: {rotationPolicy: Never}

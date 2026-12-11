@@ -29,6 +29,7 @@ spec:
     - {group: apps, kind: DaemonSet}
     - {group: apps, kind: Deployment}
     - {group: batch, kind: Job}
+    - {group: cert-manager.io, kind: Certificate}
     - {group: monitoring.coreos.com, kind: Alertmanager}
     - {group: monitoring.coreos.com, kind: PodMonitor}
     - {group: monitoring.coreos.com, kind: Prometheus}

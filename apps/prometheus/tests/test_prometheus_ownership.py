@@ -74,6 +74,7 @@ def test_projects_keep_crd_permissions_separate_from_stack_permissions():
         ("apps", "DaemonSet"),
         ("apps", "Deployment"),
         ("batch", "Job"),
+        ("cert-manager.io", "Certificate"),
         ("monitoring.coreos.com", "Alertmanager"),
         ("monitoring.coreos.com", "PodMonitor"),
         ("monitoring.coreos.com", "Prometheus"),

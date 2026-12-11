@@ -184,3 +184,7 @@ Revert the faulty change through GitHub. Verify all three Applications are Synce
 Healthy after the revert reaches `main`. Do not delete Applications,
 CRDs, claims, volumes, namespaces, or Secrets during rollback. Backup and restore
 are unsupported; rollback cannot recover lost metrics.
+
+The monitoring namespace retains the existing `prometheus-tls` Certificate
+with its original issuer and Secret. Its explicit private key policy preserves
+that key on renewal. The active Prometheus Ingress serves `prod-cert-tls`.
