@@ -162,3 +162,16 @@ The general reservation operation preserves this extra allocation. Rollback is
 only safe once scheduled replicas fit the previous reservation; never delete
 data to make it fit. The historic Authentik replacement preflight rejects this
 new reservation until separately updated, rather than changing it silently.
+
+### Outage replica rebuild capacity
+
+After the December 11 control-plane outage, Longhorn reported insufficient
+scheduling capacity for existing protected volume replicas on node-0 and
+node-2 despite substantial physical free space. `reserve-outage-rebuild-capacity.yml`
+releases 8 GiB of reservation on each identified disk, retaining the 100%
+over-provisioning and 25% minimum-free settings. It verifies both disk identities,
+current reservations, scheduling, and physical headroom before changing either.
+Run with `--check`, then apply from merged main while holding the shared maintenance
+locks. Concurrent node updates fail the resource-version guard; recheck before
+retrying. Monitor replica rebuilds and disk free space. Rollback to the previous
+reservations is safe only after scheduled replicas fit; never delete data to fit.
