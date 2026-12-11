@@ -1,73 +1,27 @@
 ---
-- name: Prepare the three fieldwork projects
+- name: Connect the ownership exercise to its GitOps definitions
   hosts: localhost
   connection: local
   gather_facts: false
-  vars:
-    project_names:
-      - fieldwork-photos
-      - fieldwork-media
-      - fieldwork-monitor
-    project_labels:
-      soyspray.vip/exercise: ownership
   tasks:
-    - name: Inspect the named projects
+    - name: Check all three exercise namespaces before adoption
       kubernetes.core.k8s_info:
         api_version: v1
         kind: Namespace
         name: "{{ item }}"
-      loop: "{{ project_names }}"
-      register: project_lookup
+      loop: [fieldwork-media, fieldwork-photos, fieldwork-monitor]
+      register: ownership_namespaces
 
-    - name: Refuse to adopt an unrelated namespace
+    - name: Require the exercise marker on any existing namespace
       ansible.builtin.assert:
         that:
           - item.resources | length == 0 or item.resources[0].metadata.labels.get('soyspray.vip/exercise') == 'ownership'
-      loop: "{{ project_lookup.results }}"
+      loop: "{{ ownership_namespaces.results }}"
       loop_control:
         label: "{{ item.item }}"
 
-    - name: Create the exercise projects
+    - name: Register the scoped Argo project and main-branch application
       kubernetes.core.k8s:
         state: present
-        definition:
-          apiVersion: v1
-          kind: Namespace
-          metadata:
-            name: "{{ item }}"
-            labels: "{{ project_labels | combine({'pod-security.kubernetes.io/enforce':'restricted'}) }}"
-      loop: "{{ project_names }}"
-
-    - name: Register one idle workload in each project
-      kubernetes.core.k8s:
-        state: present
-        definition:
-          apiVersion: apps/v1
-          kind: Deployment
-          metadata:
-            namespace: "{{ item }}"
-            name: example
-            labels: "{{ project_labels }}"
-          spec:
-            replicas: 0
-            selector:
-              matchLabels:
-                app: fieldwork-example
-            template:
-              metadata:
-                labels:
-                  app: fieldwork-example
-              spec:
-                automountServiceAccountToken: false
-                securityContext:
-                  runAsNonRoot: true
-                  seccompProfile:
-                    type: RuntimeDefault
-                containers:
-                  - name: example
-                    image: registry.k8s.io/pause:3.10
-                    securityContext:
-                      allowPrivilegeEscalation: false
-                      capabilities:
-                        drop: ["ALL"]
-      loop: "{{ project_names }}"
+        src: "{{ playbook_dir }}/control/{{ item }}.yaml"
+      loop: [project, application]

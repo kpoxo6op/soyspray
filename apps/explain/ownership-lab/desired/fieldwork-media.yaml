@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fieldwork-media
+  labels:
+    soyspray.vip/exercise: ownership
+    soyspray.vip/owner: boris
+    soyspray.vip/team: platform
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    soyspray.vip/review-due: '2027-01-11'
+    soyspray.vip/review-queue: repository-maintainers
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example
+  namespace: fieldwork-media
+  labels:
+    soyspray.vip/exercise: ownership
+    soyspray.vip/owner: boris
+    soyspray.vip/team: platform
+  annotations:
+    soyspray.vip/review-due: '2027-01-11'
+    soyspray.vip/review-queue: repository-maintainers
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: fieldwork-example
+  template:
+    metadata:
+      labels:
+        app: fieldwork-example
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - image: registry.k8s.io/pause:3.10
+        imagePullPolicy: IfNotPresent
+        name: example
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
