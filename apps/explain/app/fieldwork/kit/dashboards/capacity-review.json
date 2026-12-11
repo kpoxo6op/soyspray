@@ -1,13 +1,13 @@
 {
   "uid": "capacity-review",
-  "title": "Capacity and service health",
+  "title": "Before · Memes CPU reservation",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
   "timezone": "Pacific/Auckland",
   "time": {
-    "from": "now-7d",
-    "to": "now"
+    "from": "2026-12-04T08:55:00+13:00",
+    "to": "2026-12-04T09:00:00+13:00"
   },
   "timepicker": {
     "hidden": true
@@ -19,28 +19,13 @@
   "links": [],
   "panels": [
     {
-      "title": "Web service · December 2026",
-      "type": "text",
+      "title": "Before · Memes CPU reservation",
+      "type": "stat",
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 4
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "## 150 millicores released on 5 December\nBoth comparison windows had an available replica. On 11 December the service had none. Its placement rule needs an owner decision."
-      },
-      "id": 1
-    },
-    {
-      "title": "Reduction in the web service reservation",
-      "type": "stat",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 4
+        "h": 11
       },
       "options": {
         "textMode": "value",
@@ -53,6 +38,9 @@
           ],
           "fields": "",
           "values": false
+        },
+        "text": {
+          "valueSize": 96
         }
       },
       "datasource": {
@@ -67,281 +55,34 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Value\n60"
+          "csvContent": "Value\n250"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "decimals": 0,
+          "min": 0,
+          "max": 1000,
           "color": {
             "mode": "fixed",
-            "fixedColor": "blue"
-          }
+            "fixedColor": "semi-dark-green"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "250": {
+                  "text": "250 mCPU"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
-      "description": "150 divided by the original 250 millicores.",
-      "id": 2
-    },
-    {
-      "title": "Available replicas · 11 December",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 4
-      },
-      "options": {
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "datasource": {
-        "type": "grafana-testdata-datasource",
-        "uid": "captured-evidence"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-testdata-datasource",
-            "uid": "captured-evidence"
-          },
-          "scenarioId": "csv_content",
-          "csvContent": "Value\n0"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "orange"
-          }
-        },
-        "overrides": []
-      },
-      "description": "11 Dec 2026. Both nodes failed the placement rule.",
-      "id": 4
-    },
-    {
-      "title": "Five readings across the cut · millicores",
-      "type": "barchart",
-      "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 12,
-        "h": 7
-      },
-      "options": {
-        "orientation": "horizontal",
-        "showValue": "always",
-        "groupWidth": 0.7,
-        "barWidth": 0.64,
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        },
-        "xField": "Period"
-      },
-      "datasource": {
-        "type": "grafana-testdata-datasource",
-        "uid": "captured-evidence"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-testdata-datasource",
-            "uid": "captured-evidence"
-          },
-          "scenarioId": "csv_content",
-          "csvContent": "Period,Reservation\n4 Dec · 09:00,250\n5 Dec · 09:00,250\n5 Dec · 12:00,100\n6 Dec · 09:00,100\n11 Dec · 09:00,100"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "min": 0,
-          "max": 300,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          },
-          "custom": {
-            "fillOpacity": 82,
-            "axisPlacement": "auto"
-          }
-        },
-        "overrides": []
-      },
-      "description": "",
-      "id": 5
-    },
-    {
-      "title": "Replica checks on 4 and 6 December",
-      "type": "table",
-      "gridPos": {
-        "x": 12,
-        "y": 8,
-        "w": 12,
-        "h": 7
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false
-        }
-      },
-      "datasource": {
-        "type": "grafana-testdata-datasource",
-        "uid": "captured-evidence"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-testdata-datasource",
-            "uid": "captured-evidence"
-          },
-          "scenarioId": "csv_content",
-          "csvContent": "Check,Before,After\nReplicas available,1 of 1,1 of 1\nFive-minute checks,144 of 144,144 of 144\nPeak CPU used,0.34 mCPU,0.42 mCPU"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "left",
-            "minWidth": 90
-          }
-        },
-        "overrides": []
-      },
-      "description": "",
-      "id": 6
-    },
-    {
-      "title": "Could users reach the page?",
-      "type": "text",
-      "gridPos": {
-        "x": 0,
-        "y": 15,
-        "w": 12,
-        "h": 5
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Prometheus checked one available replica at **144 points in each 12-hour window**. A short interruption between checks is possible. We have no user request measurements for these windows."
-      },
-      "id": 7
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "CPU reserved over the selected dates · millicores",
-      "gridPos": {
-        "x": 0,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"})",
-          "legendFormat": "CPU reserved",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 9,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Available copies over the selected dates",
-      "gridPos": {
-        "x": 12,
-        "y": 20,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"})",
-          "legendFormat": "Available copies",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 9,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      }
+      "description": "Minimum reserved CPU in the 12 hours ending 2026-12-04T09:00:00+13:00",
+      "id": 1,
+      "transparent": true
     }
-  ]
+  ],
+  "description": "Minimum reserved CPU in the 12 hours ending 2026-12-04T09:00:00+13:00"
 }

@@ -87,9 +87,9 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
-      slug: 'fieldwork', title: 'Soyspray field notes', summary: 'Inside a home Kubernetes cluster: a CPU change, an offline host and a new rule for the domain monitor.',
+      slug: 'fieldwork', title: 'Waste, Hygiene and Vulnerability Reduction', summary: 'A Soyspray cluster review covering capacity, storage, security and service ownership.',
       path: '/fieldwork/', store: 'explain.fieldwork.done', link: 'id', pacing: 'manual',
-      chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/scenes.json'), 'utf8')).filter(scene => scene.present).map(({id, title, section}) => ({id, title, section})),
+      chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/story.json'), 'utf8')).filter(scene => scene.phaseTitle || scene.id === 'brief').map(({id, phase, phaseTitle}) => ({id, title: phaseTitle || 'TL;DR', section: phase || 'Soyspray'})),
     },
     {
       slug: "openshift", title: "OpenShift", summary: "Разбери работу кластера по шагам на одном примере.",
