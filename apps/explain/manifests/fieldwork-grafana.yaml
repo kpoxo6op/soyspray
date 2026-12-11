@@ -38,8 +38,9 @@ spec:
                 - name: Fieldwork
                   type: file
                   allowUiUpdates: false
+                  updateIntervalSeconds: 12
                   options:
-                    path: /report/soyspray-fieldwork/dashboards
+                    path: /var/lib/grafana/report-dashboards
               PROVIDER
               cat > /report/viewer.ini <<'CONFIG'
               [server]
@@ -57,6 +58,12 @@ spec:
               [security]
               allow_embedding = true
               disable_initial_admin_creation = true
+              [database]
+              query_retries = 10
+              wal = true
+              transaction_retries = 10
+              [unified_alerting]
+              enabled = false
               [analytics]
               reporting_enabled = false
               check_for_updates = false
@@ -84,6 +91,26 @@ spec:
             - {name: GF_PATHS_PROVISIONING, value: /report/soyspray-fieldwork/provisioning}
             - {name: GF_PATHS_DATA, value: /var/lib/grafana}
             - {name: GF_PATHS_LOGS, value: /tmp}
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    base=http://127.0.0.1:3000/fieldwork/grafana/api
+                    until wget -qO /dev/null "$base/health"; do sleep 1; done
+                    mkdir -p /var/lib/grafana/report-dashboards
+                    cp /report/soyspray-fieldwork/dashboards/*.json /var/lib/grafana/report-dashboards/
+                    for dashboard in /var/lib/grafana/report-dashboards/*.json; do
+                      uid=$(basename "$dashboard" .json)
+                      tries=0
+                      until wget -qO /dev/null "$base/dashboards/uid/$uid"; do
+                        tries=$((tries + 1))
+                        test "$tries" -lt 30
+                        sleep 2
+                      done
+                    done
           ports:
             - {name: http, containerPort: 3000}
           readinessProbe:
