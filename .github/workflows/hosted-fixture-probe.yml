@@ -30,9 +30,11 @@ jobs:
         run: |
           set -eu
           mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root" "$RUNNER_TEMP/qemu-probe/lists/partial"
-          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" -o APT::Get::List-Cleanup=0 update
+          . /etc/os-release
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu %s main universe\n' "$VERSION_CODENAME" > "$RUNNER_TEMP/qemu-probe/sources.list"
+          apt-get -o Dir::Etc::sourcelist="$RUNNER_TEMP/qemu-probe/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" -o APT::Get::List-Cleanup=0 update
           cd "$RUNNER_TEMP/qemu-probe/packages"
-          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download \
+          apt-get -o Dir::Etc::sourcelist="$RUNNER_TEMP/qemu-probe/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download \
             qemu-system-x86 qemu-system-common qemu-system-data libpmem1 libfdt1 \
             librdmacm1t64 libndctl6 libdaxctl1 seabios
           for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
