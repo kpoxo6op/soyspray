@@ -59,8 +59,12 @@
           - item.resources[0].status.diskStatus[item.item.disk].storageMaximum == 491106508800
           - item.resources[0].status.diskStatus[item.item.disk].storageAvailable | int - allocation | int > 245553254400
           - item.resources[0].status.diskStatus[item.item.disk].storageScheduled | int <= 491106508800 - (item.item.old | int - allocation | int)
-          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
-          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
+          - >-
+            item.resources[0].status.diskStatus[item.item.disk].conditions
+            | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
+          - >-
+            item.resources[0].status.diskStatus[item.item.disk].conditions
+            | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
       loop: "{{ nodes.results }}"
       loop_control:
         label: "{{ item.item.node }}"
