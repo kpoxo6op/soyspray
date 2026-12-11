@@ -20,7 +20,7 @@ export function renderFieldwork(source, destination) {
         "report.css",
         "jd-discover.webp",
         "jd-prioritise.webp",
-        "jd-remediate.webp",
+        "monitor-gauge.webp",
         "player.js",
         "rack-front-november.jpg",
         "rack-rear-november.jpg",
@@ -95,7 +95,7 @@ cd soyspray-fieldwork
     const illustrations = {
         discovery: ["jd-discover.webp","Three service records have an empty owner field."],
         decisions: ["jd-prioritise.webp","Boris puts storage for logins ahead of CPU tuning for Memes."],
-        security: ["jd-remediate.webp","The domain monitor passes the deployment check. A version allowed to gain extra permissions is blocked."]
+        security: ["monitor-gauge.webp","A pressure gauge sits outside a locked valve enclosure. Anyone can read the pressure while the valve stays locked."]
     };
     const chapters = [{id: "brief", title: "TL;DR"}, ...story.filter(s => s.phaseTitle).map(s => ({id: s.id, title: s.phaseTitle}))];
     const readingMap = '<nav class="reading-map" aria-label="Report sections">' + chapters.map(({id,title}) =>
