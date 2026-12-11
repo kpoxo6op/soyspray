@@ -176,6 +176,15 @@
     "talk": "“The name can change without losing the service record.”"
   },
   {
+    "id": "retire-inspect",
+    "section": "Remediate",
+    "title": "Check the media project before removing it",
+    "body": "Repeat the two reads from the practice folder. The files preserve the cluster responses from before PR #911.",
+    "command": "jq -r '.[1].workloads[] | select(.namespace==\"fieldwork-media\") | [.name,.replicas,.owner] | @tsv' evidence/ownership-history.json\njq '.items | length' evidence/media-dependencies.json",
+    "output": "example\t0\tboris\n0",
+    "details": "The saved inventory shows deployment example, zero requested copies and owner boris. The second count comes from the Kubernetes check for pods, services, ingresses, scheduled jobs and volume claims. It found none. This practice deployment had started at zero. To repeat the dependency query against the project today, run kubectl -n fieldwork-media get pods,pvc,svc,ingress,cronjobs -o json."
+  },
+  {
     "id": "retire-workload",
     "section": "Remediate",
     "title": "Verify removal of the media deployment",
