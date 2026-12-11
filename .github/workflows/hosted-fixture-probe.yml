@@ -129,5 +129,12 @@ jobs:
           "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22225 cirros@127.0.0.1 'sudo ip addr add 10.77.2.3/24 dev eth1'
           "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.2.3'
           echo private_guest_connectivity=verified
+          # Read-only capability evidence; these tiny guests are not yet a Longhorn fixture.
+          for n in 1 2 3; do
+            port=$((22222+n))
+            echo "guest${n}_kernel_storage_capabilities:"
+            "$sshpass" -p 'gocubsgo' ssh $sshopt -p "$port" cirros@127.0.0.1 \
+              'uname -r; cat /proc/filesystems; cat /proc/partitions; df -k /; for tool in iscsiadm mount.nfs mkfs.ext4 losetup; do command -v "$tool" || echo "$tool: absent"; done; for module in iscsi_tcp dm_crypt; do test -d "/sys/module/$module" && echo "$module: loaded" || echo "$module: not-loaded"; done'
+          done
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
