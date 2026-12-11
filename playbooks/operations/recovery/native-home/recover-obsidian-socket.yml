@@ -1,0 +1,37 @@
+---
+- name: Recover the existing Obsidian receiver listener
+  hosts: node-0
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require an independently verified physical serial
+      ansible.builtin.assert:
+        that:
+          - obsidian_receiver_serial | default('') | length > 0
+      no_log: true
+    - name: Verify the existing device chain and private receiver
+      ansible.builtin.script:
+        cmd: "verify-obsidian-socket.py {{ obsidian_receiver_serial | quote }}"
+        executable: /usr/bin/python3
+      changed_when: false
+      no_log: true
+    - name: Clear the failed state of the existing socket
+      ansible.builtin.command: systemctl reset-failed soyspray-native-obsidian-proxy.socket
+      changed_when: false
+    - name: Start the existing Obsidian socket only
+      ansible.builtin.systemd_service:
+        name: soyspray-native-obsidian-proxy.socket
+        state: started
+    - name: Install the reviewed receiver verifier
+      ansible.builtin.copy:
+        src: native.py
+        dest: /opt/soyspray-native-home/native.py
+        owner: root
+        group: root
+        mode: "0600"
+    - name: Verify the actual LAN endpoint and access policy
+      ansible.builtin.command: >-
+        /usr/bin/python3 /opt/soyspray-native-home/native.py lan obsidian
+        {{ "--offline-immich" if obsidian_offline_immich | default(false) | bool else "" }}
+      changed_when: false

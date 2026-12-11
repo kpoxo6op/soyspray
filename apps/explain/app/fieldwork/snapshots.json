@@ -10,7 +10,8 @@
         "value": 250,
         "label": "250 mCPU",
         "image": "cpu-before.png",
-        "url": "https://grafana.soyspray.vip/d/capacity-review?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/capacity-review?kiosk&theme=light",
+        "caption": "Kubernetes set aside a quarter of a CPU core for the Memes web service."
       },
       {
         "phase": "After",
@@ -19,7 +20,8 @@
         "value": 100,
         "label": "100 mCPU",
         "image": "cpu-after.png",
-        "url": "https://grafana.soyspray.vip/d/fw-cpu-after?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-cpu-after?kiosk&theme=light",
+        "caption": "The new reservation leaves 150 millicores available for other workloads."
       }
     ]
   },
@@ -34,7 +36,8 @@
         "value": 0.34,
         "label": "0.34 mCPU",
         "image": "usage-before.png",
-        "url": "https://grafana.soyspray.vip/d/fw-usage-before?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-usage-before?kiosk&theme=light",
+        "caption": "Before the change, the busiest five-minute interval averaged 0.34 millicores."
       },
       {
         "phase": "After",
@@ -43,7 +46,8 @@
         "value": 0.42,
         "label": "0.42 mCPU",
         "image": "usage-after.png",
-        "url": "https://grafana.soyspray.vip/d/fw-usage-after?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-usage-after?kiosk&theme=light",
+        "caption": "After the change, the peak was 0.42 millicores. One copy was ready at every check."
       }
     ]
   },
@@ -58,7 +62,8 @@
         "value": 6,
         "label": "6 MiB",
         "image": "disk-before.png",
-        "url": "https://grafana.soyspray.vip/d/fw-disk-before?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-disk-before?kiosk&theme=light",
+        "caption": "By 9 am, the sign-in database had just 6 MiB of free space left on this volume."
       },
       {
         "phase": "After",
@@ -67,13 +72,14 @@
         "value": 5196,
         "label": "5,196 MiB",
         "image": "disk-after.png",
-        "url": "https://grafana.soyspray.vip/d/fw-disk-after?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-disk-after?kiosk&theme=light",
+        "caption": "Two mornings later, the same volume had 5,196 MiB free after expansion and database recovery."
       }
     ]
   },
   {
     "key": "policy",
-    "question": "Monitor submitted without the safeguard",
+    "question": "Would Kubernetes accept a domain monitor without its permission limit?",
     "states": [
       {
         "phase": "Before",
@@ -82,7 +88,8 @@
         "value": 0,
         "label": "Accepted",
         "image": "policy-before.png",
-        "url": "https://grafana.soyspray.vip/d/security-review?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/security-review?kiosk&theme=light",
+        "caption": "Before the change, the check passed even when the next release dropped the limit."
       },
       {
         "phase": "After",
@@ -91,7 +98,8 @@
         "value": 1,
         "label": "Blocked",
         "image": "policy-after.png",
-        "url": "https://grafana.soyspray.vip/d/fw-policy-after?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-policy-after?kiosk&theme=light",
+        "caption": "After the change, the usual domain monitor passed. Kubernetes blocked the version missing the limit."
       }
     ]
   },
@@ -106,7 +114,8 @@
         "value": 0,
         "label": "0 of 3",
         "image": "owner-before.png",
-        "url": "https://grafana.soyspray.vip/d/fw-owner-before?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-owner-before?kiosk&theme=light",
+        "caption": "The owner field was empty for all three practice projects."
       },
       {
         "phase": "After",
@@ -115,7 +124,8 @@
         "value": 3,
         "label": "3 of 3",
         "image": "owner-after.png",
-        "url": "https://grafana.soyspray.vip/d/fw-owner-after?kiosk&theme=light"
+        "url": "https://grafana.soyspray.vip/d/fw-owner-after?kiosk&theme=light",
+        "caption": "The inventory now names Boris as the contact for photos, media and monitoring."
       }
     ]
   }

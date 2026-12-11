@@ -38,7 +38,7 @@ if options.live:
     del exporter['securityContext']['allowPrivilegeEscalation']
     normal, missing = ask(current), ask(incomplete)
     print('Current exporter template:', normal)
-    print('Copy missing the safeguard:', missing)
+    print('Copy allowed to gain extra permissions:', missing)
     print('Ready replicas:', deployment['status'].get('readyReplicas', 0))
     if (normal, missing) != ('accepted', 'rejected by Pod Security'):
         raise SystemExit('The admission result has changed since 11 December.')
@@ -47,5 +47,5 @@ else:
     for row in saved:
         print(row['label'], '·', row['at'])
         print('  Current exporter template:', row['exporter_template'])
-        print('  Copy missing the safeguard:', row['missing_safeguard'])
+        print('  Copy allowed to gain extra permissions:', row['missing_safeguard'])
         print('  Ready replicas:', row['ready'])
