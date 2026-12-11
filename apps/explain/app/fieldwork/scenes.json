@@ -5,7 +5,8 @@
     "title": "The cluster I run at home",
     "body": "This is Soyspray, my home Kubernetes cluster. It runs our photo library, home automation and TV. I keep the setup in Git, watch it in Grafana and practise restoring the services I care about.",
     "talk": "“I built the rack for these three mini PCs. When something goes down at home, I’m the person who gets called. Let me show you a change I made to get ready for maintenance.”",
-    "details": "The photographs show the December 2024 rack. The walkthrough uses December 2026 measurements, when two nodes were online."
+    "details": "The photographs show the December 2024 rack. The walkthrough uses December 2026 measurements, when two nodes were online.",
+    "present": true
   },
   {
     "id": "maintenance",
@@ -13,7 +14,8 @@
     "title": "Room for maintenance",
     "body": "On 5 December the cluster was 79 millicores short of the room it needed for node maintenance. I looked for a reservation I could reduce without slowing a service down.",
     "talk": "“I needed a little headroom on the remaining nodes. Here’s where I found it.”",
-    "details": "The shortfall came from the cluster capacity alert quoted in PR #839. One CPU core is 1,000 millicores."
+    "details": "The shortfall came from the cluster capacity alert quoted in PR #839. One CPU core is 1,000 millicores.",
+    "present": true
   },
   {
     "id": "inventory",
@@ -54,7 +56,8 @@
     "talk": "“That tells me who reviews the change. With a client, I’d also find the person who can agree to a short interruption.”",
     "command": "ns=memes\nrs=$(kubectl -n \"$ns\" get pod -l app.kubernetes.io/name=memes -o jsonpath='{.items[0].metadata.ownerReferences[0].name}')\nkubectl -n \"$ns\" get rs \"$rs\" -o custom-columns='REPLICASET:.metadata.name,DEPLOYMENT:.metadata.ownerReferences[0].name'\nkubectl -n \"$ns\" get deploy memes -o jsonpath='{.metadata.labels.argocd\\.argoproj\\.io/instance}{\"\\n\"}'\nkubectl -n argocd get application memes -o jsonpath='{.spec.source.path}{\"\\n\"}'\ngit -C ~/code/soyspray show HEAD:CODEOWNERS",
     "output": "REPLICASET        DEPLOYMENT\nmemes-b69c467f5   memes\nmemes\napps/memes/manifests\n* @kpoxo6op",
-    "details": "Run these commands from a laptop with the Soyspray checkout. At a client, put the service contact and maintenance window in the change ticket."
+    "details": "Run these commands from a laptop with the Soyspray checkout. At a client, put the service contact and maintenance window in the change ticket.",
+    "present": true
   },
   {
     "id": "change",
@@ -69,7 +72,8 @@
       "Read the merged capacity PR",
       "https://github.com/kpoxo6op/soyspray/pull/839"
     ],
-    "excerpt": "-            cpu: 250m\n+            cpu: 100m"
+    "excerpt": "-            cpu: 250m\n+            cpu: 100m",
+    "present": true
   },
   {
     "id": "rollout",
@@ -121,7 +125,8 @@
     "command": "./capacity-history",
     "output": "AUCKLAND          CPU REQUEST     AVAILABLE COPIES\n04 Dec 09:00      250m            1\n05 Dec 09:00      250m            1\n05 Dec 12:00      100m            1\n06 Dec 09:00      100m            1\n07 Dec 09:00      100m            1\n08 Dec 09:00      100m            1\n09 Dec 09:00      no sample       no sample\n10 Dec 09:00      100m            1\n11 Dec 09:00      100m            0",
     "excerpt": "5 Dec · 09:00    250m    1 copy\n5 Dec · 12:00    100m    1 copy\n9 Dec · 09:00    no sample\n11 Dec · 09:00   100m    0 copies",
-    "details": "Run ./capacity-history --live to ask Prometheus for the same times. Dates and times are Auckland local time."
+    "details": "Run ./capacity-history --live to ask Prometheus for the same times. Dates and times are Auckland local time.",
+    "present": true
   },
   {
     "id": "capacity",
@@ -129,7 +134,8 @@
     "title": "The saving and the outage",
     "body": "The reservation fell from 250 to 100 millicores. One copy was available at every five-minute check in both windows. By 11 December its assigned host, node-0, was offline.",
     "talk": "“On Friday morning the web container reserved 250 millicores. By lunch it was down to 100. The service still had a copy running the next day. The following Friday it had none, so I’d ask the owner about the offline host.”",
-    "image": "capacity.png"
+    "image": "capacity.png",
+    "present": true
   },
   {
     "id": "security",
@@ -140,7 +146,8 @@
     "command": "./admission-check",
     "output": "Before · 11 Dec 2026 12:58:58 NZDT\n  Current exporter template: accepted\n  Copy missing the safeguard: accepted\n  Ready replicas: 1\nAfter · 11 Dec 2026 13:06:52 NZDT\n  Current exporter template: accepted\n  Copy missing the safeguard: rejected by Pod Security\n  Ready replicas: 1",
     "excerpt": "Before the change\nUsual monitor settings: accepted\nCopy missing the safeguard: accepted",
-    "details": "The command replays the two checks from 11 December. Both used server-side dry runs, so neither test started a pod."
+    "details": "The command replays the two checks from 11 December. Both used server-side dry runs, so neither test started a pod.",
+    "present": true
   },
   {
     "id": "classify",
@@ -178,7 +185,8 @@
     "link": [
       "Read PR #904 · domain monitor policy",
       "https://github.com/kpoxo6op/soyspray/pull/904"
-    ]
+    ],
+    "present": true
   },
   {
     "id": "trial",
@@ -198,6 +206,7 @@
     "body": "The web service now reserves 60% less CPU. Kubernetes blocks an incomplete domain monitor configuration, and the same monitor kept running. The open issue is the web service’s offline host.",
     "talk": "“We freed up 150 millicores. The domain monitor’s namespace now enforces the restricted pod policy. I’d take the placement question to the web owner next. Where should that service run when its host is down?”",
     "details": "Open Grafana for the dated admission checks and the monitor’s reachability over the selected period.",
-    "image": "security.png"
+    "image": "security.png",
+    "present": true
   }
 ]

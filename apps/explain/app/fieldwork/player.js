@@ -1,17 +1,4 @@
-const allPages = [...document.querySelectorAll("article")];
-const interview = new URLSearchParams(location.search).get("interview") === "1";
-const shortRoute = ["start", "maintenance", "owner", "change", "capacity", "security", "proposal", "close"];
-const pages = interview ? allPages.filter(page => shortRoute.includes(page.id)) : allPages;
-if (interview) {
-    document.documentElement.classList.add("interview");
-    allPages.forEach(page => { if (!pages.includes(page)) page.hidden = true; });
-    pages.forEach((page, i) => page.querySelector(".count").textContent = (i + 1) + " of " + pages.length);
-    document.querySelectorAll("#contents li").forEach(li => {
-        const i = pages.findIndex(page => "#" + page.id === li.querySelector("a").hash);
-        if (i === -1) li.hidden = true;
-        else li.querySelector("a").textContent = (i + 1) + ". " + pages[i].querySelector("h1").textContent;
-    });
-}
+const pages = [...document.querySelectorAll("article")];
 const el = (id) => document.getElementById(id);
 let index = 0;
 let playing = false;
@@ -62,7 +49,7 @@ el("next").onclick = () => {
 };
 el("play").onclick = () => playback(!playing);
 document.addEventListener("keydown", (e) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest("select")) return;
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
         e.preventDefault();
         playback(false);
@@ -103,10 +90,19 @@ document.querySelectorAll(".copy").forEach(
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) playback(false);
 });
+const readings = el("reading-date");
+readings.addEventListener("focus", () => playback(false));
+readings.addEventListener("change", () => {
+    el("reading-value").value = readings.value;
+});
 window.addEventListener("hashchange", show);
+const legacy = new URLSearchParams(location.search);
+if (legacy.has("interview") || legacy.has("tour")) {
+    history.replaceState(null, "", location.pathname + location.hash);
+}
 show();
 if (
-    new URLSearchParams(location.search).get("tour") === "1" &&
+    legacy.get("tour") === "1" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches
 )
     playback(true);
