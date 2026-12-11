@@ -751,32 +751,42 @@
  },
  {
   "slug": "fieldwork",
-  "title": "Soyspray field notes",
-  "summary": "Inside a home Kubernetes cluster: a CPU change, an offline host and a new rule for the domain monitor.",
+  "title": "Waste, Hygiene and Vulnerability Reduction",
+  "summary": "A Soyspray cluster review covering capacity, storage, security and service ownership.",
   "path": "/fieldwork/",
   "store": "explain.fieldwork.done",
   "link": "id",
   "pacing": "manual",
   "chapters": [
    {
-    "id": "start",
-    "title": "Inside Soyspray",
+    "id": "brief",
+    "title": "TL;DR",
     "section": "Soyspray"
+   },
+   {
+    "id": "start",
+    "title": "Discover the estate",
+    "section": "Discover"
    },
    {
     "id": "capacity",
-    "title": "Making room for maintenance",
-    "section": "Soyspray"
+    "title": "Analyse capacity and exposure",
+    "section": "Analyse"
+   },
+   {
+    "id": "decisions",
+    "title": "Prioritise the changes",
+    "section": "Prioritise"
    },
    {
     "id": "security",
-    "title": "A safer way to deploy the monitor",
-    "section": "Soyspray"
+    "title": "Remediate through GitOps",
+    "section": "Remediate"
    },
    {
-    "id": "placement",
-    "title": "One service still needs a second home",
-    "section": "Soyspray"
+    "id": "usage",
+    "title": "Measure the outcome",
+    "section": "Measure"
    }
   ]
  },

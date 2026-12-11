@@ -12,12 +12,32 @@ h2{font-size:1.7em;max-width:21em}
 p{max-width:35em;margin-top:.8em}
 .photos{display:grid;grid-template-columns:1fr 1fr;gap:.45em;margin:1em 0 .2em;background:#282822}
 .photos img{width:100%;height:clamp(245px,36vw,600px);display:block;object-fit:contain}
-figure.chart{margin:1.1em 0;max-width:37em}
-figcaption{margin-bottom:.4em}
-.result-row{display:grid;grid-template-columns:4em 1fr;gap:.5em;align-items:center;margin:.35em 0}
-.result-row img{display:block;width:100%;height:auto;mix-blend-mode:multiply}
-.policy .result-row img{width:7em;max-width:100%}
 a{display:inline-block;margin-top:.75em;color:var(--green);font-size:.85em;text-underline-offset:.22em}
 :focus-visible{outline:3px solid var(--green);outline-offset:.15em}
-@media(max-width:600px){main{width:89%}h1{font-size:2.1em}h2{font-size:1.55em}.photos{gap:.2em}.photos img{height:60vw}.result-row{grid-template-columns:3.3em 1fr}}
+@media(max-width:600px){main{width:89%}h1{font-size:2.1em}h2{font-size:1.55em}.photos{gap:.2em}.photos img{height:60vw}}
 @media print{section{break-inside:avoid}main{width:100%;font-size:12pt}.photos img{height:6cm}}
+
+.brief,.steps{margin:1.1em 0 0}
+.brief>div,.steps>div{display:grid;grid-template-columns:5em 1fr;gap:.7em;padding:.35em 0;border-top:1px solid var(--rule)}
+dt,dd{margin:0}dt{color:var(--green)}
+.engraving{display:block;width:min(100%,19em);max-height:9em;object-fit:contain;object-position:left;margin:1.1em 0;mix-blend-mode:multiply}
+.pair{margin:1em 0}
+.pair figcaption{margin-bottom:.38em}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:1.5em}
+.snapshot{min-width:0;border-top:1px solid var(--rule);padding-top:.25em}
+.snapshot .phase{margin:0;color:#424a42}
+.snapshot img{display:block;width:100%;height:2.35em;object-fit:contain;object-position:left center;mix-blend-mode:multiply;margin:.14em 0}
+.usage .snapshot img{height:auto;max-height:5em}
+.snapshot a{margin:0;font-size:.73em}
+@media(max-width:620px){.brief>div,.steps>div{grid-template-columns:1fr;gap:0}.views{gap:.55em}.snapshot img{height:1.65em}.snapshot a{font-size:.72em}}
+
+.role,.summary-label{font-size:.78em;color:var(--green);margin:0 0 .35em}
+#brief h1{font-size:1.55em;max-width:27ch}
+.summary-label{margin:1em 0 .15em}
+.brief{margin-top:.25em}
+section h2{font-size:1.65em;margin-bottom:.6em}
+h3{font-weight:500;font-size:1.31em;letter-spacing:-.03em;line-height:1.2;margin:0}
+nav{margin:1.5em 0 0}
+nav h2{font-size:1em;margin:0}
+nav ol{margin:.35em 0;padding-left:1.35em}
+nav a{font-size:.95em;margin:.08em 0}

@@ -1,0 +1,88 @@
+{
+  "uid": "fw-cpu-after",
+  "title": "After · Memes CPU reservation",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "Pacific/Auckland",
+  "time": {
+    "from": "2026-12-06T08:55:00+13:00",
+    "to": "2026-12-06T09:00:00+13:00"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "tags": [
+    "customer-review"
+  ],
+  "links": [],
+  "panels": [
+    {
+      "title": "After · Memes CPU reservation",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 11
+      },
+      "options": {
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 96
+        }
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Value\n100"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1000,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "semi-dark-green"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "100": {
+                  "text": "100 mCPU"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "description": "Minimum reserved CPU in the 12 hours ending 2026-12-06T09:00:00+13:00",
+      "id": 1,
+      "transparent": true
+    }
+  ],
+  "description": "Minimum reserved CPU in the 12 hours ending 2026-12-06T09:00:00+13:00"
+}

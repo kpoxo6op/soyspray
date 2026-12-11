@@ -371,3 +371,7 @@ footer {
 .reading label {display:block; margin-bottom:.4rem; font: .88rem system-ui,sans-serif; color:var(--muted);}
 .reading select {font:inherit; background:var(--bg); color:var(--ink); padding:.45rem; border:1px solid var(--rule);}
 .reading output {display:block; margin-top:.9rem; font-size:clamp(1.15rem,2.1vw,1.8rem);}
+
+.terminal-guide .views{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.terminal-guide .snapshot img{display:block;height:3rem;max-width:100%;object-fit:contain;object-position:left center}
+.terminal-guide .pair{margin:1.5rem 0}

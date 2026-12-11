@@ -1,13 +1,13 @@
 {
   "uid": "capacity-review",
-  "title": "Capacity and service health",
+  "title": "Before · Memes CPU reservation",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
   "timezone": "Pacific/Auckland",
   "time": {
-    "from": "now-7d",
-    "to": "now"
+    "from": "2026-12-04T08:55:00+13:00",
+    "to": "2026-12-04T09:00:00+13:00"
   },
   "timepicker": {
     "hidden": true
@@ -19,28 +19,28 @@
   "links": [],
   "panels": [
     {
-      "title": "CPU reserved for Memes · millicores",
-      "type": "barchart",
+      "title": "Before · Memes CPU reservation",
+      "type": "stat",
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 10
+        "h": 11
       },
       "options": {
-        "orientation": "horizontal",
-        "showValue": "always",
-        "groupWidth": 0.7,
-        "barWidth": 0.64,
-        "legend": {
-          "showLegend": false
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "single"
-        },
-        "xField": "Period",
         "text": {
-          "valueSize": 54
+          "valueSize": 96
         }
       },
       "datasource": {
@@ -55,121 +55,34 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Period,Reservation\nBefore,250\nAfter,100"
+          "csvContent": "Value\n250"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
           "min": 0,
-          "max": 300,
+          "max": 1000,
           "color": {
             "mode": "fixed",
             "fixedColor": "semi-dark-green"
           },
-          "custom": {
-            "fillOpacity": 82,
-            "axisPlacement": "auto"
-          }
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "250": {
+                  "text": "250 mCPU"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
-      "description": "Before and after the maintenance change. The web container kept its one-core limit.",
-      "id": 5
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "CPU reserved over the selected dates · millicores",
-      "gridPos": {
-        "x": 0,
-        "y": 10,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "1000 * sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"})",
-          "legendFormat": "CPU reserved",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 9,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      }
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Available copies over the selected dates",
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 24,
-        "h": 8
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"})",
-          "legendFormat": "Available copies",
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "min": 0,
-          "custom": {
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 9,
-            "spanNulls": false
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": false
-        },
-        "tooltip": {
-          "mode": "single"
-        }
-      }
+      "description": "Minimum reserved CPU in the 12 hours ending 2026-12-04T09:00:00+13:00",
+      "id": 1,
+      "transparent": true
     }
-  ]
+  ],
+  "description": "Minimum reserved CPU in the 12 hours ending 2026-12-04T09:00:00+13:00"
 }

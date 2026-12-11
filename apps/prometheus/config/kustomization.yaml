@@ -2,6 +2,62 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 configMapGenerator:
+  - name: grafana-dashboard-fw-owner-after
+    files:
+      - dashboards/fw-owner-after.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-owner-before
+    files:
+      - dashboards/fw-owner-before.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-policy-after
+    files:
+      - dashboards/fw-policy-after.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-disk-after
+    files:
+      - dashboards/fw-disk-after.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-disk-before
+    files:
+      - dashboards/fw-disk-before.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-usage-after
+    files:
+      - dashboards/fw-usage-after.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-usage-before
+    files:
+      - dashboards/fw-usage-before.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-fw-cpu-after
+    files:
+      - dashboards/fw-cpu-after.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
   - name: grafana-dashboard-capacity-review
     files:
       - dashboards/capacity-review.json
