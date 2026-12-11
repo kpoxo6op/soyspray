@@ -35,6 +35,13 @@ export function renderFieldwork(source, destination) {
         ).join("");
         return [key, `<figure class="pair ${key}"><figcaption>${escape(question)}</figcaption><div class="views">${views}</div></figure>`];
     }));
+    const inlineDashboards = Object.fromEntries(pairs.map(({key, question, states}) => {
+        const views = states.map(({phase, uid, image, label}) => {
+            const panel = "/fieldwork/grafana/d-solo/" + encodeURIComponent(uid) + "/report?orgId=1&panelId=1&theme=light";
+            return `<div class="dashboard-period"><h4>${escape(phase)}</h4><div class="dashboard-panel" data-panel="${escape(panel)}" data-value="${escape(label)}" data-title="${escape(phase + " · " + question)}"><img src="snapshots/${escape(image)}" alt="${escape(label)}"></div></div>`;
+        }).join("");
+        return [key, `<figure class="dashboard-pair"><figcaption>${escape(question)}</figcaption>${views}</figure>`];
+    }));
     // Package the same measurements, figures and commands used in the reader.
     const tmp = mkdtempSync(join(tmpdir(), "fieldwork-"));
     try {
@@ -98,7 +105,7 @@ cd soyspray-fieldwork
         const picture = illustrations[id];
         const illustration = picture ? `<img class="engraving" src="${picture[0]}" alt="${escape(picture[1])}">` : "";
         const photos = id === "start" ? '<figure class="photos"><img src="rack-december.jpg" alt="Front of the three mini PCs in the printed rack"><img src="rack-rear.jpg" alt="Power and network cables at the rear"></figure>' : "";
-        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${illustration}${figures[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
+        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${illustration}${inlineDashboards[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
     }).join("\n");
     writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body><main>${report}</main></body></html>`);
 }

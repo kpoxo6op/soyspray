@@ -21,16 +21,19 @@ a{display:inline-block;margin-top:.75em;color:var(--green);font-size:.85em;text-
 .brief>div,.steps>div{display:grid;grid-template-columns:5em 1fr;gap:.7em;padding:.35em 0;border-top:1px solid var(--rule)}
 dt,dd{margin:0}dt{color:var(--green)}
 .engraving{display:block;width:min(100%,19em);max-height:9em;object-fit:contain;object-position:left;margin:1.1em 0;mix-blend-mode:multiply}
-.pair{margin:1em 0}
-.pair figcaption{margin-bottom:.38em}
-.views{display:grid;grid-template-columns:1fr 1fr;gap:1.5em}
-.snapshot{min-width:0;border-top:1px solid var(--rule);padding-top:.25em}
-.snapshot .phase{margin:0;color:#424a42}
-.snapshot img{display:block;width:100%;height:2.35em;object-fit:contain;object-position:left center;mix-blend-mode:multiply;margin:.14em 0}
-.usage .snapshot img{height:auto;max-height:5em}
-.snapshot a{margin:0;font-size:.73em}
-@media(max-width:620px){.brief>div,.steps>div{grid-template-columns:1fr;gap:0}.views{gap:.55em}.snapshot img{height:1.65em}.snapshot a{font-size:.72em}}
 
+.dashboard-pair{margin:1.3em 0 1.8em}
+.dashboard-pair figcaption{font-size:1.12em;line-height:1.3;margin:0 0 .75em}
+.dashboard-period{border-top:1px solid var(--rule);padding: .65em 0 0}
+.dashboard-period+.dashboard-period{margin-top:1.35em}
+.dashboard-period h4{margin:0 0 .45em;font-size:1em;font-weight:500}
+.dashboard-panel{position:relative;width:100%;height:clamp(240px,44vh,480px);background:#f4f5f5}
+.dashboard-panel img,.dashboard-panel iframe{display:block;width:100%;height:100%;border:0}
+.dashboard-panel img{object-fit:contain;padding:1em;box-sizing:border-box;max-height:100%}
+.dashboard-panel iframe{position:absolute;inset:0;opacity:0;pointer-events:none}
+.dashboard-panel iframe[data-ready]{opacity:1}
+@media(max-width:620px){.brief>div,.steps>div{grid-template-columns:1fr;gap:0}}
+@media print{.dashboard-panel{height:5cm}.dashboard-panel iframe{display:none}}
 .role,.summary-label{font-size:.78em;color:var(--green);margin:0 0 .35em}
 #brief h1{font-size:1.55em;max-width:27ch}
 .summary-label{margin:1em 0 .15em}
