@@ -234,7 +234,35 @@ def advertised_get(port, key, reader, marker):
             conn.close()
 
 
-def probe(shared, lane, local):
+def check_foreign_endpoints(shared, lane, reader, writer, offline_immich):
+    # The separate active endpoints must reject both credentials of this lane.
+    others = [
+        (
+            9443,
+            "soyspray-home-pilot/?list-type=2&prefix=immich%2F",
+            "soyspray-seagate-proxy.socket",
+        )
+    ]
+    others.extend(
+        (q["port"], q["bucket"] + "?list-type=2", f"soyspray-native-{other}-proxy.socket")
+        for other, q in PROFILES.items()
+        if other != lane
+    )
+    for port, foreign_path, unit in others:
+        active = subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
+        if port == 9443 and not offline_immich:
+            need(active, "Original Immich receiver must remain active")
+        if active:
+            for creds in (reader, writer):
+                code, body = request(shared, port, False, "GET", foreign_path, creds)
+                reason = ElementTree.fromstring(body).findtext("{*}Code")
+                need(
+                    code == 403 and reason in {"AccessDenied", "InvalidAccessKeyId"},
+                    "Foreign receiver accepted the identity or returned an unexpected error",
+                )
+
+
+def probe(shared, lane, local, offline_immich=False):
     p = PROFILES[lane]
     bucket = p["bucket"]
     prefix = p["object_prefix"] + (
@@ -305,31 +333,7 @@ def probe(shared, lane, local):
             ask("DELETE", upload, writer, {204, 200})
     if not local:
         advertised_get(p["port"], key, reader, marker)
-        # The separate active endpoints must reject both credentials of this lane.
-        others = [
-            (
-                9443,
-                "soyspray-home-pilot/?list-type=2&prefix=immich%2F",
-                "soyspray-seagate-proxy.socket",
-            )
-        ]
-        others.extend(
-            (q["port"], q["bucket"] + "?list-type=2", f"soyspray-native-{other}-proxy.socket")
-            for other, q in PROFILES.items()
-            if other != lane
-        )
-        for port, foreign_path, unit in others:
-            active = subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
-            if port == 9443:
-                need(active, "Original Immich receiver must remain active")
-            if active:
-                for creds in (reader, writer):
-                    code, body = request(shared, port, False, "GET", foreign_path, creds)
-                    reason = ElementTree.fromstring(body).findtext("{*}Code")
-                    need(
-                        code == 403 and reason in {"AccessDenied", "InvalidAccessKeyId"},
-                        "Foreign receiver accepted the identity or returned an unexpected error",
-                    )
+        check_foreign_endpoints(shared, lane, reader, writer, offline_immich)
     print(f"{lane} private_tls={local} role-bound checks passed")
 
 
@@ -340,7 +344,12 @@ def main():
     )
     parser.add_argument("lane", choices=PROFILES)
     parser.add_argument("--growth-gib", type=int, default=0)
+    parser.add_argument("--offline-immich", action="store_true")
     args = parser.parse_args()
+    need(
+        not args.offline_immich or (args.action == "lan" and args.lane == "obsidian"),
+        "Offline Immich scope is only valid for the Obsidian LAN probe",
+    )
     shared = load_common()
     os.umask(0o077)
     if args.action == "inspect":
@@ -365,7 +374,7 @@ def main():
                         raise
                     time.sleep(4)
         elif args.action == "lan":
-            probe(shared, args.lane, False)
+            probe(shared, args.lane, False, offline_immich=args.offline_immich)
         else:
             import secondary
 
