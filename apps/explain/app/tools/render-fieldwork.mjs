@@ -35,6 +35,13 @@ export function renderFieldwork(source, destination) {
         ).join("");
         return [key, `<figure class="pair ${key}"><figcaption>${escape(question)}</figcaption><div class="views">${views}</div></figure>`];
     }));
+    const inlineDashboards = Object.fromEntries(pairs.map(({key, question, states}) => {
+        const views = states.map(({phase, uid, image, label}) => {
+            const panel = "/fieldwork/grafana/d/" + encodeURIComponent(uid) + "/report?theme=dark";
+            return `<div class="dashboard-period"><h4>${escape(phase)}<span class="phone-reading"> · ${escape(label)}</span></h4><div class="dashboard-panel" data-panel="${escape(panel)}" data-value="${escape(label)}" data-title="${escape(phase + " · " + question)}"><img src="snapshots/${escape(image)}" alt="${escape(phase + " · " + question + " · " + label)}"></div><a href="${escape(panel)}">Open in Grafana</a></div>`;
+        }).join("");
+        return [key, `<figure class="dashboard-pair"><figcaption>${escape(question)}</figcaption>${views}</figure>`];
+    }));
     // Package the same measurements, figures and commands used in the reader.
     const tmp = mkdtempSync(join(tmpdir(), "fieldwork-"));
     try {
@@ -90,6 +97,10 @@ cd soyspray-fieldwork
         decisions: ["jd-prioritise.webp","The database recovery takes priority. The paused photo backup is kept."],
         security: ["jd-remediate.webp","The monitor passes with its safeguard. A replacement missing the safeguard is blocked."]
     };
+    const chapters = [{id: "brief", title: "TL;DR"}, ...story.filter(s => s.phaseTitle).map(s => ({id: s.id, title: s.phaseTitle}))];
+    const readingMap = '<nav class="reading-map" aria-label="Report sections">' + chapters.map(({id,title}) =>
+        `<a href="#${id}" aria-label="${escape(title)}"${id === "brief" ? ' aria-current="location"' : ""}><span>${escape(title.split(" ")[0])}</span></a>`
+    ).join("") + '</nav>';
     const contents = '<nav aria-label="Contents"><h2>Contents</h2><ol>' + story.filter(s => s.phaseTitle).map(s => `<li><a href="#${s.id}">${escape(s.phaseTitle)}</a></li>`).join("") + '</ol></nav>';
     const metric = {capacity:"cpu",usage:"usage",disk:"disk",security:"policy",owner:"owner"};
     const definitions = entries => entries.map(([label, text]) => `<div><dt>${escape(label)}</dt><dd>${escape(text)}</dd></div>`).join("");
@@ -98,7 +109,7 @@ cd soyspray-fieldwork
         const picture = illustrations[id];
         const illustration = picture ? `<img class="engraving" src="${picture[0]}" alt="${escape(picture[1])}">` : "";
         const photos = id === "start" ? '<figure class="photos"><img src="rack-december.jpg" alt="Front of the three mini PCs in the printed rack"><img src="rack-rear.jpg" alt="Power and network cables at the rear"></figure>' : "";
-        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${illustration}${figures[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
+        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${id === "capacity" ? '<figure class="feed-preview"><div><img src="feed/wells.webp" alt="Three wishing wells captioned Well, well, well"><img src="feed/stovetop.webp" alt="A phone camera turned into a tiny stovetop"></div><figcaption>Memes serves one picture at a time. Two entries from the catalog, replayed in the app.</figcaption></figure>' : ""}${illustration}${inlineDashboards[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
     }).join("\n");
-    writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body><main>${report}</main></body></html>`);
+    writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body>${readingMap}<main>${report}</main></body></html>`);
 }

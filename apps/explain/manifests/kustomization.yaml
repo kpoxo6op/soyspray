@@ -7,6 +7,15 @@ resources:
   - service.yaml
   - ingress.yaml
   - networkpolicy.yaml
+  - fieldwork-grafana.yaml
 labels:
   - pairs:
       app.kubernetes.io/instance: explain
+replacements:
+  - source:
+      kind: Deployment
+      name: explain
+      fieldPath: spec.template.spec.containers.[name=web].image
+    targets:
+      - select: {kind: Deployment, name: fieldwork-grafana}
+        fieldPaths: [spec.template.spec.initContainers.0.image]

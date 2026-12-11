@@ -30,3 +30,10 @@ spec:
                 name: explain
                 port:
                   name: http
+          - path: /fieldwork/grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: fieldwork-grafana
+                port:
+                  name: http
