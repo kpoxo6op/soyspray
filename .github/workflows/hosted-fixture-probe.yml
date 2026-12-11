@@ -36,7 +36,7 @@ jobs:
           cd "$RUNNER_TEMP/qemu-probe/packages"
           apt-get -o Dir::Etc::sourcelist="$RUNNER_TEMP/qemu-probe/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download \
             qemu-system-x86 qemu-system-common qemu-system-data libpmem1 libfdt1 \
-            librdmacm1t64 libndctl6 libdaxctl1 seabios
+            librdmacm1t64 libndctl6 libdaxctl1 seabios sshpass
           for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
           export LD_LIBRARY_PATH="$RUNNER_TEMP/qemu-probe/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
@@ -78,3 +78,56 @@ jobs:
           tail -30 guest-serial.log
           cat qemu.log
           exit 1
+      - name: Test three isolated guests and private connectivity
+        timeout-minutes: 5
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          curl -fsSL --retry 2 --max-time 90 -o pristine.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
+          echo '7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  pristine.img' | sha256sum -c
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          qemu="$PWD/root/usr/bin/qemu-system-x86_64"
+          sshpass="$PWD/root/usr/bin/sshpass"
+          pids=''
+          trap 'kill $pids 2>/dev/null || true; wait 2>/dev/null || true' EXIT
+          start=$(date +%s)
+          for n in 1 2 3; do
+            cp pristine.img "guest$n.img"
+            port=$((22222+n))
+            if [ "$n" = 1 ]; then net='socket,id=private,listen=127.0.0.1:23001'; else net='socket,id=private,connect=127.0.0.1:23001'; fi
+            # Socket networking supports a single peer; each client gets a separate link to guest 1.
+            if [ "$n" = 1 ]; then
+              extra='-netdev socket,id=private2,listen=127.0.0.1:23002 -device virtio-net-pci,netdev=private2,mac=52:54:00:00:02:01,romfile='
+            elif [ "$n" = 3 ]; then net='socket,id=private,connect=127.0.0.1:23002'; extra=''; else extra=''; fi
+            "$qemu" -accel tcg -m 512 -smp 1 -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+              -display none -vga none -monitor none -serial "file:serial$n.log" -no-reboot \
+              -drive "file=guest$n.img,format=qcow2,if=virtio" \
+              -netdev "user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
+              -device "virtio-net-pci,netdev=management,mac=52:54:00:00:00:0$n,romfile=" \
+              -netdev "$net" -device "virtio-net-pci,netdev=private,mac=52:54:00:00:01:0$n,romfile=" $extra >"qemu$n.log" 2>&1 &
+            pids="$pids $!"
+            sleep 1
+          done
+          for n in 1 2 3; do
+            port=$((22222+n))
+            for attempt in $(seq 1 150); do
+              if timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/'"$port"'; read -r -t 1 b <&3; [[ "$b" == SSH-* ]]' 2>/dev/null; then break; fi
+              [ "$attempt" -lt 150 ] || { tail -20 "serial$n.log"; cat "qemu$n.log"; exit 1; }
+              sleep 1
+            done
+            echo "guest${n}_ssh_seconds=$(($(date +%s)-start))"
+          done
+          for pid in $pids; do kill -0 "$pid"; done
+          sshopt='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR'
+          for n in 1 2 3; do
+            port=$((22222+n))
+            "$sshpass" -p 'cubswin:)' ssh $sshopt -p "$port" cirros@127.0.0.1 "sudo ip addr add 10.77.1.$n/24 dev eth1; sudo ip link set eth1 up"
+          done
+          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.1.2'
+          # Guest 3 is on a separate point-to-point private link.
+          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'sudo ip addr add 10.77.2.1/24 dev eth2; sudo ip link set eth2 up'
+          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22225 cirros@127.0.0.1 'sudo ip addr add 10.77.2.3/24 dev eth1'
+          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.2.3'
+          echo private_guest_connectivity=verified
+          awk '/MemAvailable/ {print}' /proc/meminfo
+          df -B1 "$RUNNER_TEMP"
