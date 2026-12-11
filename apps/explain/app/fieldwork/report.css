@@ -44,3 +44,59 @@ nav{margin:1.5em 0 0}
 nav h2{font-size:1em;margin:0}
 nav ol{margin:.35em 0;padding-left:1.35em}
 nav a{font-size:.95em;margin:.08em 0}
+
+.reading-map {
+    position: fixed;
+    top: 50%;
+    left: 3vw;
+    transform: translateY(-50%);
+    margin: 0;
+    font-size: clamp(18px, 1.65vw, 34px);
+    line-height: 1.3;
+}
+.reading-map a {
+    display: block;
+    padding: .4em 0 .4em .7em;
+    margin: 0;
+    border-left: 2px solid var(--rule);
+    font-size: 1em;
+    text-decoration: none;
+    color: #595e54;
+}
+.reading-map a[aria-current] {
+    border-left: .16em solid var(--green);
+    color: var(--green);
+    font-weight: 700;
+}
+@media screen and (min-width: 761px) {
+    main { width: 77%; margin-left: 19%; }
+}
+@media screen and (max-width: 760px) {
+    main { width: 85%; margin-left: 11%; }
+    .reading-map { left: 2px; font-size: 12px; }
+    .reading-map a {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        display: grid;
+        place-items: center;
+    }
+    .reading-map a::before { content: ""; width: 8px; height: 2px; background: var(--rule); }
+    .reading-map a span { display: none; }
+    .reading-map a[aria-current] { height: auto; padding: 6px 0; border: 0; }
+    .reading-map a[aria-current]::before { display: none; }
+    .reading-map a[aria-current] span { display: block; writing-mode: vertical-rl; transform: rotate(180deg); }
+}
+@media print { .reading-map { display: none; } }
+
+.dashboard-panel { aspect-ratio: 1000 / 616; height: auto; overflow: hidden; background: #181b1f; }
+.dashboard-panel img { padding: 0; }
+.dashboard-panel iframe { width: 1000px; height: 616px; transform-origin: top left; }
+.dashboard-period > a, .feed-preview figcaption { font-size: .73em; }
+.feed-preview { margin-top: 1em; }
+.feed-preview div { display: grid; grid-template-columns: 1fr 1fr; gap: .55em; max-width: 23em; }
+.feed-preview img { width: 100%; display: block; }
+.feed-preview figcaption { margin-top: .5em; max-width: 42em; }
+.phone-reading { display: none; }
+@media screen and (max-width: 760px) { .phone-reading { display: inline; } }

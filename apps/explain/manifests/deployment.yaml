@@ -69,12 +69,19 @@ spec:
         volumeMounts:
         - name: tmp
           mountPath: /tmp
+        - name: feed-previews
+          mountPath: /usr/share/nginx/html/fieldwork/feed
+          readOnly: true
         - name: personal-pages
           mountPath: /usr/share/nginx/html/openshift/personal
           readOnly: true
       volumes:
       - name: tmp
         emptyDir: {}
+      - name: feed-previews
+        secret:
+          secretName: fieldwork-feed-previews
+          optional: true
       - name: personal-pages
         secret:
           secretName: explain-personal-pages

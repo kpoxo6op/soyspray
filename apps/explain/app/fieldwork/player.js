@@ -68,6 +68,41 @@ const nearby = new IntersectionObserver(entries => {
             setTimeout(() => changes.disconnect(), 45000);
         }, {once:true});
         target.append(frame);
+        fitDashboard(target);
     }
 }, {rootMargin:"55% 0px"});
 document.querySelectorAll(".dashboard-panel").forEach(panel => nearby.observe(panel));
+
+const readingMap = document.querySelector(".reading-map");
+const chapters = Array.from(readingMap.querySelectorAll("a"), link => ({
+    link,
+    section: document.querySelector(link.hash)
+}));
+let currentChapter = chapters[0];
+function markChapter() {
+    const readingLine = innerHeight * 0.32;
+    let current = chapters[0];
+    for (const chapter of chapters) {
+        if (chapter.section.getBoundingClientRect().top > readingLine) break;
+        current = chapter;
+    }
+    if (current !== currentChapter) {
+        currentChapter.link.removeAttribute("aria-current");
+        current.link.setAttribute("aria-current", "location");
+        currentChapter = current;
+    }
+}
+readingMap.addEventListener("click", stop);
+window.addEventListener("scroll", markChapter, {passive: true});
+window.addEventListener("resize", markChapter);
+new ResizeObserver(markChapter).observe(document.querySelector("main"));
+markChapter();
+
+function fitDashboard(panel) {
+    const frame = panel.querySelector("iframe");
+    if (frame) frame.style.transform = "scale(" + panel.clientWidth / 1000 + ")";
+}
+const dashboardSizes = new ResizeObserver(entries => {
+    for (const entry of entries) fitDashboard(entry.target);
+});
+document.querySelectorAll(".dashboard-panel").forEach(panel => dashboardSizes.observe(panel));
