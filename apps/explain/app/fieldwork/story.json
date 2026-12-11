@@ -13,7 +13,7 @@
       ],
       [
         "Security",
-        "We closed a permissions gap in the program that checks whether our websites are up."
+        "I made Kubernetes enforce a permissions limit on the service that monitors our domain names."
       ],
       [
         "Ownership",
@@ -45,9 +45,9 @@
   },
   {
     "id": "risk",
-    "title": "The cluster allowed a website checker that could gain extra permissions",
-    "body": "Our checker tells us when a website stops responding. It needs very little access to do that. I tested a proposed release that omitted the setting limiting its permissions. The cluster would have let it run.",
-    "after": "I asked Kubernetes to check the proposed release without starting it. The checker in service already had the restriction. The gap was that a future release could drop it.",
+    "title": "An update could drop the domain monitor’s permission limit",
+    "body": "I run a small service on Soyspray called domain-health. It checks when our domain names expire and whether they point to the expected DNS servers. The program runs as an ordinary Linux user. I tested an update that omitted the rule preventing it from gaining more privileges.",
+    "after": "Kubernetes accepted the proposed update. This was a dry run, so the version missing the rule never started.",
     "phase": "Analyse"
   },
   {
@@ -80,9 +80,9 @@
   },
   {
     "id": "security",
-    "title": "I made the cluster refuse a website checker that could gain extra permissions",
-    "body": "I changed the deployment rules so every new copy of the website checker must run with the same permission restriction. I tried the same two releases again. The cluster accepted the usual version and rejected the one that could gain extra permissions.",
-    "after": "These were deployment checks. Neither test started a new copy, and the existing checker kept reporting whether our sites were up.",
+    "title": "I made the permission limit mandatory for the domain monitor",
+    "body": "On Soyspray, domain-health watches our domain names so I can catch an expired registration or a DNS change. It sends the results to Prometheus. It needs no extra Linux privileges for that work, so I made Kubernetes reject any new version that leaves the permission limit out.",
+    "after": "I tested two releases without deploying either. The version already in use passed. The one missing the limit was blocked. The running monitor kept sending readings.",
     "phase": "Remediate",
     "phaseTitle": "Remediate"
   },

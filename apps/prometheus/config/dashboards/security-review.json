@@ -1,6 +1,6 @@
 {
   "uid": "security-review",
-  "title": "Website checker permissions \u00b7 Before",
+  "title": "Domain monitor permissions \u00b7 Before",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -18,7 +18,7 @@
   "panels": [
     {
       "id": 2,
-      "title": "Test two releases of the website checker",
+      "title": "Test two releases of domain-health",
       "type": "table",
       "gridPos": {
         "x": 0,
@@ -38,7 +38,7 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Proposed release,Result\nUsual checker,Accepted\nCan gain extra permissions,Accepted"
+          "csvContent": "Proposed release,Result\nUsual domain monitor,Accepted\nCan gain extra permissions,Accepted"
         }
       ],
       "options": {

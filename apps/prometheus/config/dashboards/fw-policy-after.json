@@ -1,6 +1,6 @@
 {
   "uid": "fw-policy-after",
-  "title": "Website checker permissions \u00b7 After",
+  "title": "Domain monitor permissions \u00b7 After",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -18,7 +18,7 @@
   "panels": [
     {
       "id": 2,
-      "title": "Test two releases of the website checker",
+      "title": "Test two releases of domain-health",
       "type": "table",
       "gridPos": {
         "x": 0,
@@ -38,7 +38,7 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Proposed release,Result\nUsual checker,Accepted\nCan gain extra permissions,Rejected by pod security"
+          "csvContent": "Proposed release,Result\nUsual domain monitor,Accepted\nCan gain extra permissions,Rejected by pod security"
         }
       ],
       "options": {

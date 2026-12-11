@@ -37,8 +37,8 @@
   {
     "id": "security",
     "section": "Discover",
-    "title": "Test whether the website checker could gain extra permissions",
-    "body": "The website checker reports whether our sites respond. Read the saved deployment checks to see what happened when I removed the line that prevents a new program in the checker from gaining extra permissions. Before the rule changed, Kubernetes would have allowed that copy to run.",
+    "title": "Test whether an update can drop the domain monitor’s permission limit",
+    "body": "Soyspray runs domain-health to check domain expiry, Cloudflare zone status and DNS servers. Prometheus collects its readings. Compare the saved checks for the usual release and a copy missing the Linux permission restriction.",
     "talk": "“The monitor was already set up correctly. My concern was what would happen the next time somebody edited it.”",
     "command": "./admission-check",
     "output": "Before · 11 Dec 2026 12:58:58 NZDT\n  Current exporter template: accepted\n  Copy allowed to gain extra permissions: accepted\n  Ready replicas: 1\nAfter · 11 Dec 2026 13:06:52 NZDT\n  Current exporter template: accepted\n  Copy allowed to gain extra permissions: rejected by Pod Security\n  Ready replicas: 1",
@@ -138,7 +138,7 @@
   {
     "id": "proposal",
     "section": "Remediate",
-    "title": "Require the permission restriction on every new checker",
+    "title": "Require the permission limit on every domain monitor release",
     "body": "Check the usual release and a copy missing the permission restriction. Kubernetes should accept the usual version and reject the other one. The command asks the cluster to validate both requests without starting either copy.",
     "talk": "“I could make this change without restarting the monitor. It was already running with the required settings.”",
     "command": "./admission-check --live",
@@ -268,7 +268,7 @@
     "id": "close",
     "section": "Measure",
     "title": "Review the changes and the remaining placement problem",
-    "body": "I cut the Memes reservation to make room for maintenance. I also made the cluster reject any new website checker that could gain extra permissions. The checker kept running. Memes still needed another host for the next outage.",
+    "body": "I cut the Memes reservation to make room for maintenance. I also made the cluster reject any new domain monitor that could gain extra permissions. The checker kept running. Memes still needed another host for the next outage.",
     "talk": "“We freed up 150 millicores. The domain monitor’s namespace now enforces the restricted pod policy. I’d take the placement question to the web owner next. Where should that service run when its host is down?”",
     "details": "Open Grafana for the dated admission checks and the monitor’s reachability over the selected period.",
     "pair": "policy"

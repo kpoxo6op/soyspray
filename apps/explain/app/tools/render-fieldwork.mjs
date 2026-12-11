@@ -93,9 +93,9 @@ cd soyspray-fieldwork
 ./practice reset</pre><details><summary>Contents</summary><nav><ol>${[...new Set(scenes.map(s => s.section))].map(phase => `<li>${escape(phase)}<ol>${scenes.filter(s => s.section === phase).map(s => `<li><a href="#${s.id}">${escape(s.title)}</a></li>`).join("")}</ol></li>`).join("")}</ol></nav></details>${guideSections}</main></body></html>`);
     const story = JSON.parse(readFileSync(join(source, "story.json")));
     const illustrations = {
-        owner: ["jd-discover.webp","Three service records have an empty owner field."],
-        decisions: ["jd-prioritise.webp","The database recovery takes priority. The paused photo backup is kept."],
-        security: ["jd-remediate.webp","The website checker passes the deployment check. A version allowed to gain extra permissions is blocked."]
+        discovery: ["jd-discover.webp","Three service records have an empty owner field."],
+        decisions: ["jd-prioritise.webp","Boris puts storage for logins ahead of CPU tuning for Memes."],
+        security: ["jd-remediate.webp","The domain monitor passes the deployment check. A version allowed to gain extra permissions is blocked."]
     };
     const chapters = [{id: "brief", title: "TL;DR"}, ...story.filter(s => s.phaseTitle).map(s => ({id: s.id, title: s.phaseTitle}))];
     const readingMap = '<nav class="reading-map" aria-label="Report sections">' + chapters.map(({id,title}) =>
