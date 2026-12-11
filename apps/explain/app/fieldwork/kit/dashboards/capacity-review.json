@@ -20,7 +20,7 @@
   "panels": [
     {
       "title": "Before · Memes CPU reservation",
-      "type": "stat",
+      "type": "bargauge",
       "gridPos": {
         "x": 0,
         "y": 0,
@@ -28,10 +28,13 @@
         "h": 11
       },
       "options": {
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "namePlacement": "hidden",
+        "valueMode": "color",
+        "minVizHeight": 28,
+        "maxVizHeight": 84,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
@@ -40,7 +43,7 @@
           "values": false
         },
         "text": {
-          "valueSize": 96
+          "valueSize": 48
         }
       },
       "datasource": {
