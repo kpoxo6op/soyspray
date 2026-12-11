@@ -1,0 +1,20 @@
+name: Project ownership review
+on:
+  pull_request:
+    paths:
+      - apps/explain/ownership-lab/**
+      - .github/workflows/fieldwork-ownership.yml
+  schedule:
+    - cron: '21 18 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ownership:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the project and workload contacts and review dates
+        run: |
+          python3 -m pip install --quiet PyYAML==6.0.3
+          python3 apps/explain/ownership-lab/audit.py
