@@ -57,11 +57,12 @@ jobs:
           echo '7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  guest.img' | sha256sum --check
           export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           "$PWD/root/usr/bin/qemu-system-x86_64" -accel tcg -m 512 -smp 2 \
-            -L "$PWD/root/usr/share/seabios" -display none -monitor none \
+            -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+            -display none -vga none -monitor none \
             -serial file:guest-serial.log -no-reboot \
             -drive file=guest.img,format=qcow2,if=virtio \
             -netdev user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:22222-:22 \
-            -device virtio-net-pci,netdev=net0 >qemu.log 2>&1 &
+            -device virtio-net-pci,netdev=net0,romfile= >qemu.log 2>&1 &
           guest_pid=$!
           trap 'kill "$guest_pid" 2>/dev/null || true; wait "$guest_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 150); do
