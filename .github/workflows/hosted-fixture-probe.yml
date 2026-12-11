@@ -32,11 +32,15 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root" "$RUNNER_TEMP/qemu-probe/lists/partial"
           apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" -o APT::Get::List-Cleanup=0 update
           cd "$RUNNER_TEMP/qemu-probe/packages"
-          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download qemu-system-x86 qemu-system-common qemu-system-data libpmem1
+          apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download qemu-system-x86 qemu-system-common qemu-system-data libpmem1 libfdt1
           for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
           export LD_LIBRARY_PATH="$RUNNER_TEMP/qemu-probe/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
-          ldd "$binary" | grep "not found" || true
+          ldd "$binary" > "$RUNNER_TEMP/qemu-probe/dependencies.txt"
+          if grep 'not found' "$RUNNER_TEMP/qemu-probe/dependencies.txt"; then
+            echo 'QEMU has unresolved runtime dependencies' >&2
+            exit 1
+          fi
           "$binary" --version
           "$binary" -accel help
           df -B1 "$RUNNER_TEMP"
