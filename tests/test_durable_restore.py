@@ -2,20 +2,17 @@ import sqlite3
 from pathlib import Path
 
 import pytest
-import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
 from scripts.check_durable_data import check
+from tests.ansible_playbook import conditions_pass, load_playbook
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_saved_volume_restore_does_not_require_a_production_claim():
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery/restore-volume.yml").read_text())[
-        0
-    ]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/restore-volume.yml")[0]
     source_task = next(
         task
         for task in play["tasks"]
@@ -57,18 +54,17 @@ def test_saved_volume_restore_does_not_require_a_production_claim():
             ]
         },
     )
-    conditional = Conditional(loader=loader)
-    conditional.when = backup_task["ansible.builtin.assert"]["that"]
-    assert conditional.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    expressions = backup_task["ansible.builtin.assert"]["that"]
+    assert conditions_pass(Templar(loader=loader, variables=variables), expressions)
 
 
 def test_catalog_preserves_critical_identities_and_daily_claims():
-    catalog = yaml.safe_load(
-        (ROOT / "playbooks/operations/recovery/recovery-claims.yml").read_text()
-    )["recovery_claims"]
-    configured = yaml.safe_load(
-        (ROOT / "playbooks/operations/recovery/configure-longhorn.yml").read_text()
-    )[0]["vars"]["recovery_claims"]
+    catalog = load_playbook(ROOT / "playbooks/operations/recovery/recovery-claims.yml")[
+        "recovery_claims"
+    ]
+    configured = load_playbook(ROOT / "playbooks/operations/recovery/configure-longhorn.yml")[0][
+        "vars"
+    ]["recovery_claims"]
     for row in configured:
         assert (row["namespace"], row["claim"]) in {
             (value["namespace"], value["claim"]) for value in catalog.values()
@@ -107,12 +103,8 @@ def test_empty_volume_is_explicit(tmp_path):
     ],
 )
 def test_native_restore_security_context_keeps_numeric_uid(app, uid):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar
 
-    play = yaml.safe_load(
-        (ROOT / "playbooks/operations/recovery/validate-durable.yml").read_text()
-    )[0]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/validate-durable.yml")[0]
     job = next(
         t["kubernetes.core.k8s"]["definition"] for t in play["tasks"] if "kubernetes.core.k8s" in t
     )
@@ -129,12 +121,8 @@ def test_native_restore_security_context_keeps_numeric_uid(app, uid):
     [("boys", False), ("vaultwarden", False), ("obsidian", False), ("dispatcharr-data", True)],
 )
 def test_daily_inspector_reads_mixed_owners_without_changing_critical_pods(app, read_only):
-    from ansible.parsing.dataloader import DataLoader
-    from ansible.template import Templar
 
-    play = yaml.safe_load((ROOT / "playbooks/operations/recovery/restore-volume.yml").read_text())[
-        0
-    ]
+    play = load_playbook(ROOT / "playbooks/operations/recovery/restore-volume.yml")[0]
     pod = next(
         t["kubernetes.core.k8s"]["definition"]
         for t in play["tasks"]
