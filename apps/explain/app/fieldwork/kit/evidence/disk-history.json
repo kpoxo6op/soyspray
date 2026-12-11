@@ -1,0 +1,28 @@
+[
+  {
+    "at": "2026-12-04T09:00:00+13:00",
+    "pvc": "authentik-postgresql-4",
+    "kubelet_volume_stats_available_bytes": {
+      "query": "kubelet_volume_stats_available_bytes{namespace=\"authentik\",persistentvolumeclaim=\"authentik-postgresql-4\"}",
+      "bytes": 6668288
+    },
+    "kubelet_volume_stats_capacity_bytes": {
+      "query": "kubelet_volume_stats_capacity_bytes{namespace=\"authentik\",persistentvolumeclaim=\"authentik-postgresql-4\"}",
+      "bytes": 5196382208
+    },
+    "kube_persistentvolumeclaim_info": "pvc-8bd49212-80bc-432f-85c0-d2e6de3699ee"
+  },
+  {
+    "at": "2026-12-06T09:00:00+13:00",
+    "pvc": "authentik-postgresql-4",
+    "kubelet_volume_stats_available_bytes": {
+      "query": "kubelet_volume_stats_available_bytes{namespace=\"authentik\",persistentvolumeclaim=\"authentik-postgresql-4\"}",
+      "bytes": 5448282112
+    },
+    "kubelet_volume_stats_capacity_bytes": {
+      "query": "kubelet_volume_stats_capacity_bytes{namespace=\"authentik\",persistentvolumeclaim=\"authentik-postgresql-4\"}",
+      "bytes": 6253281280
+    },
+    "kube_persistentvolumeclaim_info": "pvc-8bd49212-80bc-432f-85c0-d2e6de3699ee"
+  }
+]

@@ -751,56 +751,41 @@
  },
  {
   "slug": "fieldwork",
-  "title": "Soyspray field notes",
-  "summary": "Inside a home Kubernetes cluster: a CPU change, an offline host and a new rule for the domain monitor.",
+  "title": "Waste, Hygiene and Vulnerability Reduction",
+  "summary": "A Soyspray cluster review covering capacity, storage, security and service ownership.",
   "path": "/fieldwork/",
   "store": "explain.fieldwork.done",
   "link": "id",
   "pacing": "manual",
   "chapters": [
    {
+    "id": "brief",
+    "title": "TL;DR",
+    "section": "Soyspray"
+   },
+   {
     "id": "start",
-    "title": "The cluster I run at home",
+    "title": "Discover the estate",
     "section": "Discover"
-   },
-   {
-    "id": "maintenance",
-    "title": "Room for maintenance",
-    "section": "Discover"
-   },
-   {
-    "id": "owner",
-    "title": "From a pod to its owner",
-    "section": "Analyse"
-   },
-   {
-    "id": "change",
-    "title": "One line for review",
-    "section": "Prioritise"
-   },
-   {
-    "id": "dated-readings",
-    "title": "When did the reservation change?",
-    "section": "Measure"
    },
    {
     "id": "capacity",
-    "title": "The saving and the outage",
-    "section": "Measure"
+    "title": "Analyse capacity and exposure",
+    "section": "Analyse"
+   },
+   {
+    "id": "decisions",
+    "title": "Prioritise the changes",
+    "section": "Prioritise"
    },
    {
     "id": "security",
-    "title": "A missing setting slipped through",
-    "section": "Discover"
-   },
-   {
-    "id": "proposal",
-    "title": "Make the safeguard a requirement",
+    "title": "Remediate through GitOps",
     "section": "Remediate"
    },
    {
-    "id": "close",
-    "title": "What I’d tell the customer",
+    "id": "usage",
+    "title": "Measure the outcome",
     "section": "Measure"
    }
   ]
