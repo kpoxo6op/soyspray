@@ -1,0 +1,27 @@
+name: Hosted fixture capability probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/hosted-fixture-probe.yml
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect isolated runner capabilities
+        run: |
+          set -eu
+          printf 'logical_cpus='; nproc
+          awk '/MemTotal|MemAvailable/ {print}' /proc/meminfo
+          df -B1 / "$RUNNER_TEMP"
+          df -i / "$RUNNER_TEMP"
+          if [ -e /dev/kvm ]; then
+            ls -l /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo kvm_access=read_write; else echo kvm_access=unavailable; fi
+          else echo kvm_device=absent; fi
+          for binary in qemu-system-x86_64 qemu-img docker kubectl; do
+            if command -v "$binary" >/dev/null 2>&1; then printf '%s=present\n' "$binary"; else printf '%s=absent\n' "$binary"; fi
+          done
+          if grep -Eq '(^| )(vmx|svm)( |$)' /proc/cpuinfo; then echo virtualization_flag=present; else echo virtualization_flag=absent; fi
