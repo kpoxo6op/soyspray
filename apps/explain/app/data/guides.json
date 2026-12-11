@@ -357,30 +357,30 @@
     "title": "Твой перекрёсток",
     "section": "Сборка",
     "start": 0,
-    "length": 34,
-    "goal": "Узнай детали и закрепи первую стойку."
+    "length": 35,
+    "goal": "Закрепи первую из четырёх стоек. Остальные пока отложи."
    },
    {
     "id": "first",
     "title": "Первый шов",
     "section": "Сборка",
-    "start": 34,
-    "length": 241,
+    "start": 35,
+    "length": 303,
     "goal": "Впаяй R1 и R2 в одну стойку."
    },
    {
     "id": "light",
     "title": "Собери четыре стойки",
     "section": "Сборка",
-    "start": 275,
-    "length": 47,
-    "goal": "Проверь Q1, точку индикатора и полярность двенадцати огней."
+    "start": 338,
+    "length": 94,
+    "goal": "Закончи первую стойку, затем собери по очереди ещё три такие же."
    },
    {
     "id": "base",
     "title": "Обратная сторона платы",
     "section": "Сборка",
-    "start": 322,
+    "start": 432,
     "length": 49,
     "goal": "Установи контроллер и гнездо Micro USB."
    },
@@ -388,15 +388,15 @@
     "id": "controls",
     "title": "Ползунок и конденсаторы",
     "section": "Сборка",
-    "start": 371,
-    "length": 29,
+    "start": 481,
+    "length": 40,
     "goal": "Сверь полярность C1 до пайки."
    },
    {
     "id": "mount",
     "title": "Поставь стойки",
     "section": "Сборка",
-    "start": 400,
+    "start": 521,
     "length": 38,
     "goal": "Совмести контактные пары по обе стороны каждой прорези."
    },
@@ -404,7 +404,7 @@
     "id": "power",
     "title": "Первое включение",
     "section": "Сборка",
-    "start": 438,
+    "start": 559,
     "length": 59,
     "goal": "Увидь смену сигналов и отсчёт на всех четырёх цифрах."
    }
@@ -746,6 +746,47 @@
     "start": 812.8,
     "length": 65.6,
     "goal": "Private name lookups, ad blocking, smooth calls, tighter Tailscale, and what to do first."
+   }
+  ]
+ },
+ {
+  "slug": "fieldwork",
+  "title": "Waste, Hygiene and Vulnerability Reduction",
+  "summary": "A Soyspray cluster review covering capacity, storage, security and service ownership.",
+  "path": "/fieldwork/",
+  "store": "explain.fieldwork.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "brief",
+    "title": "TL;DR",
+    "section": "Soyspray"
+   },
+   {
+    "id": "start",
+    "title": "Discover",
+    "section": "Discover"
+   },
+   {
+    "id": "capacity",
+    "title": "Analyse",
+    "section": "Analyse"
+   },
+   {
+    "id": "decisions",
+    "title": "Prioritise",
+    "section": "Prioritise"
+   },
+   {
+    "id": "security",
+    "title": "Remediate",
+    "section": "Remediate"
+   },
+   {
+    "id": "usage",
+    "title": "Measure",
+    "section": "Measure"
    }
   ]
  },

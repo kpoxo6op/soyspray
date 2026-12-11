@@ -17,7 +17,8 @@ class NodeBackupManifest(unittest.TestCase):
 
     def test_daily_schedule_preserves_single_runner(self) -> None:
         spec = self.manifest["spec"]
-        self.assertFalse(spec["suspend"])
+        # The media incident requires this job paused until the filesystem is recovered.
+        self.assertTrue(spec["suspend"])
         self.assertEqual(spec["concurrencyPolicy"], "Forbid")
         self.assertEqual(spec["schedule"], "0 3 * * *")
         self.assertEqual(spec["timeZone"], "Pacific/Auckland")

@@ -4,19 +4,18 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
+from tests.ansible_playbook import conditions_pass, load_playbook
+
 RECOVERY = Path(__file__).resolve().parents[1] / "playbooks/operations/recovery"
-CONFIGURE = yaml.safe_load((RECOVERY / "configure-longhorn.yml").read_text())[0]
-RUN = yaml.safe_load((RECOVERY / "backup-daily-now.yml").read_text())[0]
+CONFIGURE = load_playbook(RECOVERY / "configure-longhorn.yml")[0]
+RUN = load_playbook(RECOVERY / "backup-daily-now.yml")[0]
 
 
 def evaluate(expressions, variables):
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = expressions if isinstance(expressions, list) else [expressions]
-    return condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    return conditions_pass(Templar(loader=loader, variables=variables), expressions)
 
 
 def test_explicit_groups_preserve_critical_retention_and_exclude_other_data():

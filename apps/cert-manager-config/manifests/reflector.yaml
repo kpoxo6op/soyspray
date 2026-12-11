@@ -60,7 +60,7 @@ spec:
       serviceAccountName: secret-reflector
       containers:
         - name: secret-reflector
-          image: ghcr.io/emberstack/kubernetes-reflector:10.0.3
+          image: ghcr.io/emberstack/kubernetes-reflector:10.0.81@sha256:818d7d62218b0cee62a7eed3e05b23af4ce3b55d8de36a34cb2a40c3871de5d8
           imagePullPolicy: IfNotPresent
           args:
             - --enable-leader-election=true

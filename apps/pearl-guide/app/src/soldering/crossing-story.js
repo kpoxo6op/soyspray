@@ -2,7 +2,7 @@
 import { Vector3 } from 'three';
 import { smooth, span } from '../anim.js';
 import layout from './post-layout.json' with { type: 'json' };
-import { lightPost, resistorCutZ } from './crossing.js';
+import { lightPost, resistorCutZ, seamPoint } from './crossing.js';
 
 const mm = (a) => a.map((n) => n / 1000);
 const camera = (target, offset, fov = 32) => ({
@@ -21,12 +21,15 @@ const chip = camera([0, 9, 21], [3, 40, 24]);
 const usb = camera([43.6, 9, -46.5], [9, 20, -22]);
 const caps = camera([44, 11, 45], [8, 27, 17]);
 const powerSwitch = camera([-38, 10, 47], [8, 26, 18]);
-const foot = camera([-32, 39, -36], [27, 17, 28]);
 const pos = (a) => new Vector3(...mm(a));
 function label(id, text, point, side = 'r') {
     return { id, text, at: pos(point), side, strong: true };
 }
 const workLabel = (id, text, x, y, z = 2, side = 'r') => label(id, text, [x, y + 13, z], side);
+// Sample at a readable LCD cadence. Beat time makes each reading reproducible
+// when scrubbing or replaying the measurements.
+const readings200 = ['198', '199', '198', '197', '198', '199', '200', '199'];
+const readings10k = ['9.96', '9.97', '9.98', '9.97', '9.96', '9.97'];
 const fraction = (u, a = 0.14, b = 0.69) => smooth(span(u, a, b));
 function seat(post, count, install, u, complete) {
     post.parts.forEach((p, i) => {
@@ -52,12 +55,12 @@ function probePair(S, a, b, u, yaw = 0.45, tilt = 0.65) {
             .turn(i ? yaw : -yaw, 0, i ? -tilt : tilt);
     }
 }
-function solder(S, a, u, flip = false) {
+function solder(S, a, u) {
     const approach = 1 - fraction(u, 0.05, 0.24) + fraction(u, 0.64, 0.82);
     const feed = 1 - fraction(u, 0.26, 0.4) + fraction(u, 0.52, 0.66);
     S.iron(
-        mm([a[0] + approach * 13 + 0.35, a[1] + approach * 7 + 0.15, a[2] + (flip ? -1 : 1) * approach * 8]),
-        flip ? 0.5 : -0.4,
+        mm([a[0] + approach * 13 + 0.35, a[1] + approach * 7 + 0.15, a[2] + approach * 8]),
+        -0.4,
         0.35,
     );
     S.tip({ tin: 1, heat: 0.3 });
@@ -76,18 +79,31 @@ function pose(S, u, k, shot) {
     const assembled = mode === 'road',
         wide = mode === 'bench',
         front = mode === 'post';
+    C.batch.visible = mode === 'batch';
+    if (C.batch.visible) {
+        C.batchBoards.forEach((board, i) => {
+            const count = i < shot.finished ? 7 : 0;
+            seat(board, count, -1, 1, count);
+            lightPost(board, 0, 0, false);
+        });
+    }
     C.base.visible = assembled;
     C.work.g.visible = front || wide;
-    C.holder.visible = wide || !!shot.clamp;
-    C.roadHolder.visible = !!shot.jig;
+    C.holder.visible = wide;
+    C.capHolder.visible = !!shot.capClamp;
+    C.roadHolders[0].visible = shot.seam === 1;
+    C.roadHolders[1].visible = shot.seam === -1;
     C.stand.visible = wide;
-    C.base.rotation.z = shot.reverse ? Math.PI : 0;
-    C.base.position.y = shot.jig ? 34 : shot.raised ? 63 : shot.reverse ? 8 : 7;
+    C.base.rotation.z = shot.reverse ? Math.PI : (shot.seam || 0) * Math.PI / 5;
+    C.base.position.y = shot.seam ? 60 : shot.raised ? 63 : shot.reverse ? 8 : 7;
     C.work.g.position.set(0, 13, 0);
-    C.work.g.rotation.y = 0;
+    C.flatHolder.visible = shot.flat === 1;
+    C.faceHolder.visible = shot.flat === -1;
+    C.work.g.rotation.set((shot.flat || 0) * Math.PI / 2, 0, 0);
+    if (shot.flat) C.work.g.position.set(0, 36, -25 * shot.flat);
     C.work.g.visible = (front && !shot.meter) || wide;
     seat(C.work, n, drop, u, done);
-    if (shot.upperSoldered) C.work.joints[0][0].visible = true;
+    if (shot.upperSoldered) C.work.joints[shot.part || 0][0].visible = true;
     lightPost(C.work, 0, 0, false);
     C.extras.forEach((p, i) => {
         p.visible = i < extra;
@@ -120,8 +136,8 @@ function pose(S, u, k, shot) {
     inset.visible = !!shot.common || shot.meter === 'tips';
     if (inset.visible) {
         const onPost = !!shot.common;
-        inset.position.set(...(onPost ? [-12.7, 62, 2] : [0, 21, 27]));
-        inset.rotation.x = onPost ? 0 : -0.95;
+        inset.position.set(...(onPost ? [-12.7, 38, -24] : [0, 21, 27]));
+        inset.rotation.x = onPost ? -Math.PI / 2 : -0.95;
         inset.scale.setScalar(onPost ? 0.25 : 0.40);
     }
     C.loose10k.visible = false;
@@ -132,14 +148,15 @@ function pose(S, u, k, shot) {
         const measuring = ['200', '200-read', '10k', '10k-read'].includes(m);
         const held = m.endsWith('-read') ? 1 : contact;
         const powered = !['overview','black', 'red'].includes(m) && (m !== 'power' || u >= 0.44);
-        let value = powered ? 'Auto' : '', unit = '';
+        let value = powered ? '-AI-' : '', unit = '';
         if (measuring) {
             sample.visible = true;
             sample.position.set(0, 3.06, 37);
             // The points meet bare metal on opposite sides of the striped body.
             probePair(S, [-11, 3.27, 37], [11, 3.27, 37], held, -0.85, 0.98);
             if (held === 1) {
-                value = sample === C.loose ? '200' : '10.00';
+                const readings = sample === C.loose ? readings200 : readings10k;
+                value = readings[Math.floor(k * 1.5) % readings.length];
                 unit = sample === C.loose ? 'Ω' : 'kΩ';
             }
         }
@@ -154,23 +171,26 @@ function pose(S, u, k, shot) {
             power: m === 'power' && u > 0.18 && u < 0.5, value, unit,
         });
     }
-    const ends = C.work.tails[0];
+    const part = shot.part || 0;
+    const ends = C.work.tails[part];
     for (const tail of ends.children) {
         tail.visible = true;
         tail.rotation.y = 0;
         tail.position.z = resistorCutZ;
     }
-    if (shot.turnR1) {
-        ends.visible = true;
-        C.work.g.rotation.y = Math.PI * (1 - fraction(u, 0.14, 0.72));
-    }
+
+    if (shot.trimReady) ends.visible = true;
     if (shot.trimPin !== undefined) {
-        const pin = shot.trimPin, jaw = C.cutters, joint = C.work.joints[0][pin].position;
+        const pin = shot.trimPin, jaw = C.cutters, joint = C.work.joints[part][pin].position;
         const enter = fraction(u, 0.1, 0.35), squeeze = fraction(u, 0.40, 0.54);
         const leave = fraction(u, 0.6, 0.82);
         // Closed edges meet 6 mm ahead of the hinge. Their flat face looks towards the board.
         jaw.rotation.set(0, Math.PI, Math.PI / 2);
         jaw.position.set(joint.x + 6 + 18 * (1 - enter + leave), joint.y + 13, resistorCutZ);
+        if (shot.flat) {
+            jaw.position.set(jaw.position.x, 36 - jaw.position.z, jaw.position.y - 38);
+            jaw.rotateOnWorldAxis(new Vector3(1, 0, 0), Math.PI / 2);
+        }
         jaw.visible = u < 0.82;
         jaw.children.forEach((arm, i) => { arm.rotation.z = (i ? 1 : -1) * 0.30 * (1 - squeeze + leave); });
         ends.visible = true;
@@ -190,19 +210,20 @@ function pose(S, u, k, shot) {
         const second = shot.common === 'yg';
         const move = fraction(u, 0.18, 0.55);
         const touching = move === 1 || (second && move === 0);
-        C.meter.set({ value: touching ? '0.0' : 'Auto', unit: touching ? 'Ω' : '' });
+        C.meter.set({ value: touching ? '0.0' : '-AI-', unit: touching ? 'Ω' : '' });
         const black = second ? [r[0] + (g[0]-r[0])*move, r[1] + (g[1]-r[1])*move, r[2] + Math.sin(Math.PI*move)*8] : r;
         for (const [key, point, direction] of [['probeR', y, -1], ['probeB', black, 1]]) {
             const lift = second ? 0 : (1-move)*9;
-            S.a(key).show().at(...mm([point[0],point[1],point[2]+lift]))
+            const probe = S.a(key).show().at(...mm([point[0], 36 + point[2] + lift, 38 - point[1]]))
                 .turn(0, 0.8, direction * 1.32);
+            probe.obj.rotateOnWorldAxis(new Vector3(1, 0, 0), -Math.PI / 2);
         }
     }
     if (shot.joint) {
         const [part, pin] = shot.joint,
             j = C.work.joints[part][pin];
-        const point = [j.position.x, j.position.y + 13, -0.85];
-        solder(S, point, u, true);
+        const point = [j.position.x, 36.85, j.position.y - 25];
+        solder(S, point, u);
         j.visible = u > 0.37;
         j.scale.setScalar(Math.max(0.001, fraction(u, 0.37, 0.53)));
     }
@@ -211,7 +232,7 @@ function pose(S, u, k, shot) {
         S.screen('330');
         S.tip({ tin: 1, heat: 0.2 });
     }
-    if (shot.baseJoint) solder(S, shot.baseJoint, u);
+    if (shot.baseJoint) solder(S, shot.seam ? seamPoint(shot.baseJoint, shot.seam) : shot.baseJoint, u);
     if (shot.test) probePair(S, ...shot.test, u);
 }
 function beat(text, cam, shot, labels = [], options = {}) {
@@ -225,14 +246,27 @@ function beat(text, cam, shot, labels = [], options = {}) {
         ...options,
     };
 }
+// Rear-view marks are authored in metres on the upright board. Lay the board
+// over the bench with its copper side up, carrying the camera and labels with it.
+function flatBeat(text, cam, shot, labels, options = {}) {
+    const side = shot.faceUp ? -1 : 1;
+    const flat = ([x, y, z]) => [x, 0.036 - side * z, side * (y - 0.038)];
+    const view = (c) => ({ ...c, p: flat(c.p), t: flat(c.t) });
+    const marks = options.labels || (() => labels);
+    return beat(text, view(cam), { ...shot, flat: side }, [], {
+        ...options,
+        ...(options.cam2 && { cam2: view(options.cam2) }),
+        labels: (S, u) => marks(S, u).map((l) => ({ ...l, at: new Vector3(...flat(l.at.toArray())) })),
+    });
+}
 function chapter(id, title, goal, work, beats) {
     beats[beats.length - 1].check = true;
     return { id, title, goal, work, bench: true, beats };
 }
 const road = (extra, props = {}) => ({ mode: 'road', extra, ...props });
 const ready = road(5, { poles: 4, on: true });
-export const preparation = chapter('bench', 'Твой перекрёсток', 'Узнай детали и закрепи первую стойку.', '5 мин', [
-    beat('Вот что ты соберёшь. На каждом углу дороги три огня и цифра обратного отсчёта.', hero, ready, [], {
+export const preparation = chapter('bench', 'Твой перекрёсток', 'Закрепи первую из четырёх стоек. Остальные пока отложи.', '5 мин', [
+    beat('Собери первую стойку целиком, затем вторую, третью и четвёртую. В основание вставишь все четыре позже.', hero, ready, [], {
         d: 9,
         cam2: camera([0, 23, 0], [71, 76, 141]),
     }),
@@ -248,11 +282,11 @@ export const preparation = chapter('bench', 'Твой перекрёсток', '
         { mode: 'bench' },
         [label('sponge', 'Влажная губка', [0, 9, -49])],
     ),
-    beat(
-        'Зажми холодную стойку за свободные края. Слегка качни её. Площадки и отверстия остаются открытыми.',
+    flatBeat(
+        'Закрепи холодную плату горизонтально над ковриком, надписями вверх. Держи за края, оставь отверстия открытыми.',
         post,
-        { clamp: true },
-        [workLabel('grip', 'Свободный край', -34, 38, -1, 'l')],
+        { faceUp: true },
+        [workLabel('grip', 'Свободный край', -34, 38, -1, 'l')], { d: 9 },
     ),
 ]);
 const meterFace = camera([0,24,-60],[0,163,49],36);
@@ -267,83 +301,81 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
         sockets, { meter: 'black' }, [label('com', 'Чёрный → COM', [-13, 30, -12], 'l')], { d: 9 }),
     beat('Вставь красный штекер в правое гнездо INPUT. Для обеих проверок провода остаются в этих гнёздах.',
         sockets, { meter: 'red' }, [label('input', 'Красный → INPUT', [13, 30, -12])], { d: 9 }),
-    beat('Удерживай среднюю красную кнопку SEL до включения экрана. Оставь прибор в автоматическом режиме AUTO.',
+    beat('Удерживай среднюю кнопку SEL до включения. Без контакта в центре экрана видно -AI-, а слева вверху мелко AUTO.',
         meterFace, { meter: 'power' }, [label('sel', 'Удерживай SEL', [0, 30, -43])], { d: 10 }),
     beat('Сведи металлические острия. Прибор пищит, на экране около нуля Ом. Разведи щупы, и писк прекратится.',
         camera([0, 15, 38], [0, 81, 55], 30), { meter: 'tips' }, [],
         { d: 11, labels: (_S,u) => u >= 0.46 && u <= 0.73 ? [label('beep','Слышен писк',[0,15,38])] : [] }),
-    beat('Если звука нет, проверь посадку штекеров и надпись AUTO. К проверке платы переходи, когда острия дают писк.',
+    beat('Если звука нет, разведи щупы. Проверь штекеры и надпись -AI-. К проверке платы переходи, когда острия дают писк.',
         meterFace, { meter: 'ready' }, [], { d: 10 }),
-    beat('Возьми пустую стойку надписями к себе. Слева три пары отверстий. Найди квадратные площадки возле букв R, Y и G.',
-        camera([-20, 52, 0], [0, 2, 65], 33), {}, [],
+    flatBeat('Закрепи пустую стойку надписями вверх. Слева три пары отверстий. Найди квадратные площадки возле букв R, Y и G.',
+        camera([-20, 52, 0], [0, 2, 65], 33), { faceUp: true }, [],
         { d: 11, cam2: camera([-24.5, 52, 0], [0, 2, 46], 32) }),
-    beat('Чёрным щупом коснись металла квадрата R сверху. Красным коснись квадрата Y посередине. Держи оба до писка.',
-        padCamera, { common: 'ry' }, [],
+    flatBeat('Чёрным щупом коснись металла квадрата R сверху. Красным коснись квадрата Y посередине. Держи оба до писка.',
+        padCamera, { faceUp: true, common: 'ry' }, [],
         { d: 12, labels: (_S,u) => [workLabel('r','R · чёрный',-27.87,45.875,0.8,'l'), workLabel('y',u < 0.57 ? 'Y · красный' : 'Y · писк',-27.97,38.713,0.8)] }),
-    beat('Оставь красный на Y. Перенеси чёрный с R на нижний квадрат G. Второй писк подтверждает общую дорожку трёх огней.',
-        padCamera, { common: 'yg' }, [],
+    flatBeat('Оставь красный на Y. Перенеси чёрный с R на нижний квадрат G. Второй писк подтверждает общую дорожку трёх огней.',
+        padCamera, { faceUp: true, common: 'yg' }, [],
         { d: 12, labels: (_S,u) => [workLabel('y','Y · держи',-27.97,38.713,0.8), workLabel('g',u < 0.57 ? 'G · чёрный' : 'G · писк',-27.94,31.724,0.8,'l')] }),
-    beat('Если писка нет, снова сведи острия. Если они пищат, повтори на чистом металле квадратов. До проверки отложи пайку.',
-        camera([-24.5,52,0],[0,2,46],32), {}, [], { d: 11 }),
+    flatBeat('Если писка нет, снова сведи острия. Если они пищат, повтори на чистом металле квадратов. До проверки отложи пайку.',
+        camera([-24.5,52,0],[0,2,46],32), { faceUp: true }, [], { d: 11 }),
     beat('Положи свободный резистор на коврик. Красным щупом коснись голой ножки слева, чёрным другой ножки справа.',
         resistorView, { meter: '200' }, [], { d: 11, move: 0 }),
-    beat('Держи щупы на ножках. На экране около 200 и знак Ω. Отложи этот резистор для R1. Цвет щупов можно менять местами.',
+    beat('Держи щупы на ножках. Например, 198, 199, 197 Ω и на миг 200 Ω. Это около 200 Ом. Отложи резистор для R1.',
         displayView, { meter: '200-read' }, [], { d: 11 }),
     beat('Возьми следующий резистор и повтори замер. На каждую металлическую ножку приходится одно остриё.',
         resistorView, { meter: '10k' }, [], { d: 9 }),
-    beat('Около 10 и знак kΩ означают 10 000 Ом. Это R2. Отложи четыре штуки для R1 и четыре для R2.',
+    beat('Смотри на знак kΩ. Например, 9,96 и 9,98 кОм близки к 10 кОм. Это R2. Собери по четыре резистора каждого номинала.',
         displayView, { meter: '10k-read' }, [], { d: 12 }),
-    beat(
-        'Вставь 200 Ом в R1 со стороны надписей. Оба вывода пройдут насквозь. При других номиналах остановись до пайки.',
-        res,
-        { n: 1, drop: 0, done: 0 },
-        [workLabel('r1', 'R1 · 200 Ом', -2.6, 25)],
-    ),
     beat(
         'Проверь подставку на холодном паяльнике. Включи CXG на 330 °C. Нанеси на чистое жало тонкий слой припоя.',
         bench,
         { mode: 'bench', tip: true },
         [label('iron', 'CXG · 330 °C', [88, 15, 8])],
     ),
-    beat(
+    flatBeat(
+        'Вставь 200 Ом в R1 со стороны надписей. Оба вывода пройдут насквозь. При других номиналах остановись до пайки.',
+        res,
+        { faceUp: true, n: 1, drop: 0, done: 0 },
+        [workLabel('r1', 'R1 · 200 Ом', -2.6, 25)],
+    ),
+    flatBeat(
+        'Переверни плату. Зажми края горизонтально над ковриком. Корпус R1 снизу, обе ножки и кольца площадок сверху.',
+        camera([-12, 40, 0], [-30, 60, -108], 36),
+        { n: 1, done: 0 }, [], { d: 9, move: 0 },
+    ),
+    flatBeat(
         'Со стороны выводов приложи бок жала к кольцу и ножке. Подай припой с другой стороны. Убери припой, затем жало.',
         rear,
         { n: 1, done: 0, joint: [0, 0] },
         [workLabel('pad', 'Кольцо и вывод', -2.69, 29.38, -1, 'l')],
     ),
-    beat(
-        'Дай припою застыть. Осмотри верхний вывод R1 сбоку. Припой должен соединять ножку с кольцом по всему кругу.',
-        camera([-2.69, 42.38, -1], [-24, 4, -27], 22),
-        { n: 1, done: 0, upperSoldered: true },
-        [],
-        { d: 9 },
-    ),
-    beat(
-        'Припаяй нижний вывод R1 тем же движением. Убери припой, затем жало. Держи стойку неподвижно, пока шов остывает.',
+    flatBeat(
+        'Припаяй второй вывод R1 тем же движением. Убери припой, затем жало. Держи стойку неподвижно, пока шов остывает.',
         rear,
         { n: 1, done: 0, upperSoldered: true, joint: [0, 1] },
         [workLabel('lead', 'Второй вывод', -2.46, 20.2, -1)],
         { d: 9 },
     ),
-    beat(
-        'Дай обоим швам R1 остыть. Надень защитные очки. Поверни стойку, чтобы две длинные ножки смотрели на тебя.',
+    flatBeat(
+        'Дай швам R1 остыть. Оставь плату в зажимах ножками вверх. Надень защитные очки перед обрезкой.',
         camera([0, 38, 0], [-23, 5, -46], 29),
-        { n: 1, turnR1: true }, [],
+        { n: 1, done: 1, trimReady: true }, [],
         { d: 9, move: 0, cam2: camera([-2.6, 38, -2], [-31, 4, -27], 23) },
     ),
-    beat(
-        'Придержи кончик верхней ножки. Подведи синие бокорезы сбоку, плоской стороной к плате. Сожми лезвия над швом.',
+    flatBeat(
+        'Придержи кончик первой ножки. Подведи синие бокорезы сбоку, плоской стороной к плате. Сожми лезвия над швом.',
         camera([-2.69, 42.38, -3], [-30, 4, -24], 19),
         { n: 1, done: 1, trimPin: 0 }, [],
         { d: 10, labels: (_S, u) => u < 0.30 ? [workLabel('cut', 'Место среза', -2.69, 29.38, resistorCutZ, 'r')] : [] },
     ),
-    beat(
-        'Повтори на нижней ножке. Оставь немного проволоки над припоем. Сожми ручки один раз и убери обрезок.',
+    flatBeat(
+        'Повтори со второй ножкой. Оставь немного проволоки над припоем. Сожми ручки один раз и убери обрезок.',
         camera([-2.46, 33.2, -3], [-30, 4, -24], 19),
         { n: 1, done: 1, trimPin: 1 }, [],
         { d: 10 },
     ),
-    beat(
+    flatBeat(
         'Проверь сбоку и сзади. Оба коротких вывода R1 в центре целых швов. Соседняя пара отверстий R2 пока пустая.',
         camera([-2.6, 36.8, -1.5], [-36, 4, -13], 25),
         { n: 1, done: 1 }, [],
@@ -356,48 +388,98 @@ export const firstJoint = chapter('first', 'Первый шов', 'Впаяй R1
             },
         },
     ),
-    beat(
-        'Вставь 10 кОм в R2 у внешнего края. Припаяй и подрежь оба вывода. Между соседними швами видна чёрная плата.',
-        res,
-        { n: 2, drop: 1, done: 1 },
-        [workLabel('r2', 'R2 · 10 кОм', 2.5, 25)],
+    flatBeat(
+        'R2 идёт рядом с готовым R1, ближе к внешнему краю. Вставь резистор около 10 кОм со стороны надписей.',
+        res, { faceUp: true, n: 2, drop: 1, done: 1 },
+        [workLabel('r2', 'R2 · 10 кОм', 2.5, 25)], { d: 9, move: 0 },
+    ),
+    flatBeat(
+        'Придержи резистор, переверни плату и закрепи за края. Корпуса R1 и R2 снизу. Два длинных вывода R2 сверху.',
+        camera([-6, 39, 0], [-22, 42, -82], 35), { n: 2, done: 1 }, [], { d: 10, move: 0 },
+    ),
+    flatBeat(
+        'Приложи жало к первой ножке R2 и её кольцу. Подай припой к месту контакта. Убери припой, затем жало.',
+        camera([2.36, 42.38, -1], [-12, 18, -40]), { n: 2, done: 1, joint: [1, 0] },
+        [workLabel('pin', 'Первый вывод R2', 2.36, 29.38, -1)], { d: 10 },
+    ),
+    flatBeat(
+        'Так же припаяй второй вывод R2. Оставь плату в зажимах, пока оба шва не застынут.',
+        camera([2.51, 33.44, -1], [-12, 18, -40]), { n: 2, done: 1, part: 1, upperSoldered: true, joint: [1, 1] },
+        [workLabel('pin', 'Второй вывод R2', 2.51, 20.44, -1)], { d: 9 },
+    ),
+    ...[0, 1].map(pin => flatBeat(
+        pin ? 'Подрежь второй вывод. Осмотри оба шва R2: припой соединяет ножку с кольцом. Между соседними кольцами есть просвет.'
+            : 'Надень очки. Придержи свободный конец первой ножки R2 и срежь его над швом плоской стороной бокорезов к плате.',
+        camera([2.5, pin ? 33.44 : 42.38, -2], [-27, 7, -30], 25),
+        { n: 2, done: 2, part: 1, trimPin: pin }, [], { d: 11 },
+    )),
+    flatBeat(
+        'R1 и R2 готовы. Оставь эту стойку в зажимах. Открой главу 3 «Собери четыре стойки»: дальше на этой же плате идёт Q1.',
+        camera([0, 49, 1], [8, 22, 70]), { faceUp: true, n: 2 },
+        [workLabel('q1', 'Дальше Q1', 0.6, 40)], { d: 11, move: 0, link: { text: 'Продолжить с Q1', href: '#light' } },
     ),
 ]);
+const batchView = camera([0, 8, -1], [0, 168, 64], 44);
 export const signals = chapter(
     'light',
     'Собери четыре стойки',
-    'Проверь Q1, точку индикатора и полярность двенадцати огней.',
+    'Закончи первую стойку, затем собери по очереди ещё три такие же.',
     '25 мин',
     [
-        beat(
-            'Установи транзистор 8550 в Q1. Плоская сторона корпуса совпадает с прямой линией контура. Пропаяй три ножки.',
+        flatBeat(
+            'На той же стойке с R1 и R2 вставь транзистор 8550 в Q1. Плоскую сторону совмести с прямой линией контура.',
             camera([0.5, 53, 1], [11, 12, 43]),
-            { n: 3, drop: 2, done: 2 },
-            [workLabel('q', 'Q1 · 8550', 0.5, 40)],
+            { faceUp: true, n: 3, drop: 2, done: 2 },
+            [workLabel('q', 'Q1 · 8550', 0.5, 40)], { d: 10 },
         ),
-        beat(
-            'Вставь индикатор в SEG. Совмести точку справа внизу с точкой на плате. Прихвати одну ножку, проверь и пропаяй десять.',
+        flatBeat(
+            'Переверни плату выводами вверх и закрепи горизонтально. Припаяй три вывода Q1. Дай остыть и подрежь.',
+            camera([-15, 52, -1], [-12, 26, -73], 35), { n: 3, done: 2, joint: [2, 0] },
+            [], { d: 10, move: 0 },
+        ),
+        flatBeat(
+            'Вставь индикатор в SEG. Совмести точку справа внизу с точкой на плате.',
             post,
-            { n: 4, drop: 3, done: 3 },
+            { faceUp: true, n: 4, drop: 3, done: 3 },
             [workLabel('dot', 'Точка справа внизу', -8.7, 32.7, 7)],
         ),
-        beat(
-            'Красный вставь в R. Длинная ножка идёт в левое квадратное отверстие, короткая в круглое. Прихвати и проверь посадку.',
+        flatBeat(
+            'Придержи индикатор и закрепи плату ножками вверх. Прихвати один вывод SEG, проверь посадку и пропаяй остальные.',
+            camera([-15, 52, -1], [-12, 26, -73], 35), { n: 4, done: 3, joint: [3, 0] },
+            [], { d: 10, move: 0 },
+        ),
+        flatBeat(
+            'Красный вставь в R. Длинная ножка идёт в левое квадратное отверстие, короткая в круглое.',
             leds,
-            { n: 5, drop: 4, done: 4 },
+            { faceUp: true, n: 5, drop: 4, done: 4 },
             [workLabel('r', 'R · красный', -27, 46, 1, 'l')],
         ),
-        beat(
-            'Так же поставь жёлтый в Y и зелёный в G. Припаяй по две ножки каждого светодиода и подрежь их после остывания.',
+        flatBeat(
+            'Так же поставь жёлтый в Y и зелёный в G.',
             leds,
-            { n: 7, drop: 6, done: 6 },
+            { faceUp: true, n: 7, drop: 6, done: 6 },
             [workLabel('y', 'Y', -26, 38.7, 5, 'l'), workLabel('g', 'G', -26, 31.7, 5)],
         ),
-        beat(
-            'Повтори сборку ещё на трёх стойках. На каждой красный сверху, зелёный снизу. Контакты язычка оставь чистыми.',
+        flatBeat(
+            'Закрепи плату ножками вверх. Припаяй оба вывода каждого светодиода. Подрежь ножки, когда припой застынет.',
+            camera([-15, 52, -1], [-12, 26, -73], 35), { n: 7, done: 4, joint: [4, 0] },
+            [], { d: 10, move: 0 },
+        ),
+        flatBeat(
+            'Проверь первую стойку: R1, R2, Q1, индикатор и три светодиода на месте. Дай швам остыть, сними плату с зажимов.',
             post,
-            { n: 7 },
+            { faceUp: true, n: 7 },
             [workLabel('tab', 'Язычок', 0, 3, 0)],
+        ),
+        beat(
+            'Отложи готовую первую стойку. Возьми вторую пустую. Начни с R1 и R2 в главе 2, затем вернись сюда для Q1, SEG и огней.',
+            batchView, { mode: 'batch', finished: 1 },
+            [label('next', 'Возьми вторую', [-27, 10, 0])], { d: 12, move: 0, link: { text: 'Начать следующую стойку', href: '#first' } },
+        ),
+        beat(
+            'Так же собери третью и четвёртую по одной. Когда готовы все четыре, отложи их и открой главу 4 про большую плату.',
+            batchView, { mode: 'batch', finished: 4 },
+            [label('done', 'Все четыре готовы', [0, 10, 0])], { d: 11, move: 0, link: { text: 'Перейти к большой плате', href: '#base' } },
         ),
     ],
 );
@@ -452,10 +534,16 @@ export const roadTop = chapter('controls', 'Ползунок и конденса
         [label('c1', 'C1 · минус на полосе', [46, 13, 47.8])],
     ),
     beat(
-        'Вставь оранжевый диск 104 в C2 любой стороной. Пропаяй по два вывода C1 и C2 с обратной стороны и подрежь их.',
+        'Вставь оранжевый диск 104 в C2 любой стороной. Придержи оба конденсатора, пока переворачиваешь плату.',
         caps,
         road(5, { insert: 4 }),
         [label('c2', 'C2 · 104', [41.2, 12, 45.5], 'l')],
+    ),
+    beat(
+        'Закрепи плату горизонтально дорогой вниз, оставив место под деталями. Припаяй по два вывода C1 и C2. Остуди и подрежь.',
+        camera([-44, 65, 45], [-4, 36, 24], 35),
+        road(5, { reverse: true, raised: true, capClamp: true, baseJoint: [-45.9, 65.2, 44.05] }),
+        [], { d: 11, move: 0 },
     ),
 ]);
 export const mount = chapter(
@@ -470,16 +558,16 @@ export const mount = chapter(
             road(5, { poles: 4, mount: true }),
         ),
         beat(
-            'Двумя зажимами держи основание за края. Третьим удерживай стойку под 90°. Прихвати одну пару площадок.',
-            camera([-7, 36, -36], [35, 76, 115]),
-            road(5, { poles: 1, jig: true, tack: true, baseJoint: [-31.0, 35, -32.4] }),
-            [label('clip','Зажим держит стойку',[-32.43,67.2,-1.9],'l')],
-            {cam2: foot, d: 10},
+            'Зажми стойку под 90° к основанию. Наклони весь узел швом вверх, закрепи и прихвати пару площадок сверху.',
+            camera(seamPoint([-20, 38, -35], 1), [50, 84, 72]),
+            road(5, { poles: 1, seam: 1, tack: true, baseJoint: [-31.0, 35, -32.4] }),
+            [label('clip','Зажим держит стойку',seamPoint([-32.43,67.2,-1.9], 1),'l')],
+            {cam2: camera(seamPoint([-31,35,-32.4], 1), [26, 40, 40]), d: 10},
         ),
         beat(
-            'Проверь угол сбоку. Запаяй каждую совпавшую пару с обеих сторон стойки. Оставь просветы между соседними швами.',
-            camera([-32, 37, -36], [-21, 12, 28]),
-            road(5, { poles: 1, jig: true }),
+            'Дай шву остыть. Наклони узел другой стороной вверх и закрепи. Пропаяй пары с этой стороны, оставляя просветы.',
+            camera(seamPoint([-33.6,35,-32.4], -1), [-21, 37, 28]),
+            road(5, { poles: 1, seam: -1, baseJoint: [-33.6, 35, -32.4] }),
         ),
         beat(
             'Закрепи оставшиеся три стойки так же. Осмотри низ платы под увеличением, убери обрезки. Кабель всё ещё вынут.',

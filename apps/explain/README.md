@@ -176,3 +176,20 @@ fragment and removes the fragment before fetching the file. Keep the personal
 link in private storage. Supply the envelope with `apps/explain/personal-pages.yml`
 and the controller-side variable `explain_personal_envelope`. The regular
 course runs independently of this supplement.
+
+## Platform fieldwork
+
+Open `/fieldwork/` for the worked capacity and monitoring cases. Right and Left
+change pages. Play tour advances to the final handover and stops there.
+`/fieldwork/?tour=1` starts playback unless the browser requests reduced motion.
+The terminal download includes the evidence, local replay and Grafana exports.
+For an interview, `/fieldwork/?interview=1` opens an eight-slide manual route
+beginning with two photographs of the original rack. The Contents menu links
+back to the complete terminal walkthrough.
+
+The fieldwork report loads each historical panel in a same-origin Grafana viewer
+at `/fieldwork/grafana/`. Its init container extracts the dashboard definitions
+and captured-data source from the deployed report. The viewer has no persistent
+database, cluster credentials or outbound network access. The guide keeps the
+links to the monitoring instance. A direct report visit starts the scroll;
+`?tour=0` opens it for manual reading.

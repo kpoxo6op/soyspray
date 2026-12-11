@@ -1,0 +1,79 @@
+---
+- name: Use the inventory API VIP for kubeadm discovery before removing a node
+  hosts: kube_control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  strategy: linear
+  vars:
+    api_vip: "https://{{ loadbalancer_apiserver.address }}:{{ loadbalancer_apiserver.port }}"
+    target_endpoint: "https://{{ hostvars[node].ip }}:{{ loadbalancer_apiserver.port }}"
+  tasks:
+    - name: Require the full control plane and the named maintenance target
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | sort == groups.kube_control_plane | sort
+          - node in groups.kube_control_plane
+          - kube_vip_enabled and kube_vip_address == loadbalancer_apiserver.address
+
+    - name: Verify authenticated API access through the VIP from each member
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, "--server={{ api_vip }}", --request-timeout=10s, get, --raw=/readyz]
+      register: ready
+      failed_when: ready.rc != 0 or ready.stdout != 'ok'
+      changed_when: false
+      check_mode: false
+
+    - name: Update discovery on the verified cluster
+      when: inventory_hostname == groups.kube_control_plane[0]
+      block:
+        - name: Read the existing kubeadm discovery record
+          ansible.builtin.command:
+            argv: [/usr/local/bin/kubectl, -n, kube-public, get, configmap, cluster-info, -o, json]
+          register: discovery
+          changed_when: false
+          check_mode: false
+
+        - name: Read the public API CA
+          ansible.builtin.command:
+            argv: [/usr/local/bin/kubectl, -n, kube-public, get, configmap, kube-root-ca.crt, -o, json]
+          register: cluster_ca
+          changed_when: false
+          check_mode: false
+
+        - name: Set the discovery URL while preserving the other fields
+          vars:
+            record: "{{ discovery.stdout | from_json }}"
+            config_text: "{{ record.data.kubeconfig }}"
+            config: "{{ config_text | from_yaml }}"
+            cluster: "{{ config.clusters[0].cluster }}"
+          block:
+            - name: Require the existing target or VIP and the same trusted CA
+              ansible.builtin.assert:
+                that:
+                  - config.clusters | length == 1
+                  - cluster.server in [target_endpoint, api_vip]
+                  - config_text.count(cluster.server) == 1
+                  - (cluster['certificate-authority-data'] | b64decode | trim) == ((cluster_ca.stdout | from_json).data['ca.crt'] | trim)
+
+            - name: Patch only the captured kubeconfig
+              ansible.builtin.command:
+                argv:
+                  - /usr/local/bin/kubectl
+                  - -n
+                  - kube-public
+                  - patch
+                  - configmap
+                  - cluster-info
+                  - --type=json
+                  - "--dry-run={{ 'server' if ansible_check_mode else 'none' }}"
+                  - -p
+                  - "{{ patch | to_json }}"
+              vars:
+                patch:
+                  - {op: test, path: /metadata/uid, value: "{{ record.metadata.uid }}"}
+                  - {op: test, path: /data/kubeconfig, value: "{{ config_text }}"}
+                  - {op: replace, path: /data/kubeconfig, value: "{{ config_text | replace(target_endpoint, api_vip) }}"}
+              when: cluster.server != api_vip
+              check_mode: false
+              changed_when: true

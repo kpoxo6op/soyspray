@@ -16,6 +16,7 @@
     # A detached Authentik original still consumes three replicas. Preserve an
     # already enrolled 6 GiB of additional capacity on each dedicated SSD.
     rejoin_increment: 6442450944
+    node1_restore_increment: 4294967296
     previous_reserved: 147331952640
     replica_reserved: 73665976320
   tasks:
@@ -43,7 +44,8 @@
           - >-
             item.resources[0].spec.disks[item.item.disk].storageReserved
             in [previous_reserved, replica_reserved, item.item.reserved | default(replica_reserved),
-                (item.item.reserved | default(replica_reserved)) - rejoin_increment]
+                (item.item.reserved | default(replica_reserved)) - rejoin_increment,
+                replica_reserved - rejoin_increment - node1_restore_increment if item.item.node == "node-1" else replica_reserved]
           - item.item.uuid is not defined or item.resources[0].status.diskStatus[item.item.disk].diskUUID == item.item.uuid
           - item.resources[0].status.diskStatus[item.item.disk].storageMaximum == 491106508800
           - item.resources[0].status.diskStatus[item.item.disk].storageAvailable > 245553254400
@@ -106,7 +108,9 @@
         baseline_reserved: "{{ item.item.reserved | default(replica_reserved) }}"
         current_reserved: "{{ item.resources[0].spec.disks[item.item.disk].storageReserved }}"
         desired_reserved: >-
-          {{ (baseline_reserved | int - rejoin_increment)
+          {{ current_reserved | int
+             if item.item.node == 'node-1' and current_reserved | int == replica_reserved - rejoin_increment - node1_restore_increment
+             else (baseline_reserved | int - rejoin_increment)
              if authentik_rejoin_reserve | default(false) | bool or current_reserved | int == baseline_reserved | int - rejoin_increment
              else baseline_reserved | int }}
       when: current_reserved | int != desired_reserved | int

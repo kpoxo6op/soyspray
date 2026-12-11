@@ -1,0 +1,72 @@
+---
+- name: Verify the retained database standby after node-2 maintenance
+  hosts: node-0
+  become: true
+  gather_facts: false
+  vars:
+    directory: /var/lib/soyspray-cnpg-home
+    tool: /opt/soyspray-cnpg-home/node_maintenance.py
+  tasks:
+    - name: Validate the source, restore token and private capture
+      ansible.builtin.assert:
+        that:
+          - cnpg_database | default('') in ['authentik', 'immich']
+          - cnpg_run | default('') is match('^[a-z][a-z0-9]{0,11}$')
+          - cnpg_maintenance_capture is defined
+    - name: Install the maintenance WAL reader
+      ansible.builtin.copy:
+        src: maintenance_wal.py
+        dest: /opt/soyspray-cnpg-home/maintenance_wal.py
+        mode: "0700"
+    - name: Install the narrowly scoped resume operation
+      ansible.builtin.copy:
+        src: node_maintenance.py
+        dest: "{{ tool }}"
+        mode: "0700"
+    - name: Retain the pre-maintenance identity capture
+      ansible.builtin.copy:
+        src: "{{ cnpg_maintenance_capture }}"
+        dest: "{{ directory }}/node-2-{{ cnpg_run }}-before.json"
+        mode: "0600"
+        force: false
+    - name: Wake the registered standby and wait for isolated proof
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ tool }}"
+          - "{{ cnpg_database }}"
+          - "{{ cnpg_run }}"
+          - "{{ directory }}/node-2-{{ cnpg_run }}-before.json"
+          - "{{ cnpg_archive_catchup | default(false) | bool | ternary('archive-catchup', 'stream') }}"
+      async: 9600
+      poll: 0
+      register: resume_job
+      changed_when: true
+    - name: Wait for the new completed backup
+      ansible.builtin.wait_for:
+        path: "{{ directory }}/{{ cnpg_database }}-{{ cnpg_run }}-base.json"
+        timeout: "{{ 6600 if cnpg_archive_catchup | default(false) | bool else 1200 }}"
+    - name: Read the base selected by the registered standby
+      ansible.builtin.slurp:
+        src: "{{ directory }}/{{ cnpg_database }}-{{ cnpg_run }}-base.json"
+      register: receipt
+    - name: Select the exact backup for the independent node-1 drill
+      ansible.builtin.set_fact:
+        cnpg_base: "{{ (receipt.content | b64decode | from_json).base }}"
+        cnpg_continuous_archive: true
+
+- name: Restore the new base and check post-base WAL and an application row
+  ansible.builtin.import_playbook: prove-maintenance.yml
+
+- name: Confirm the archive and schedule resumed
+  hosts: node-0
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Wait for the guarded resume operation
+      ansible.builtin.async_status:
+        jid: "{{ resume_job.ansible_job_id }}"
+      register: finished
+      until: finished.finished
+      retries: 60
+      delay: 5

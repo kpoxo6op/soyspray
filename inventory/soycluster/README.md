@@ -5,8 +5,8 @@ next stock Kubespray tag, Kubernetes 1.36 prerequisites and Ubuntu 24.04
 maintenance. It changes no running version.
 
 Soyspray owns the three-node inventory and group variables here. The `kubespray`
-submodule uses upstream `kubernetes-sigs/kubespray` v2.31.0 at
-`1c9add48975060f45396b34d8e022c30d7f80dab`. Edit inventory and source pins through
+submodule uses upstream `kubernetes-sigs/kubespray` v2.32.0 at
+`9751ea6f63244e433a7a6263d9ecf381e57bb8e9`. Edit inventory and source pins through
 a CI-green PR. `kubeadm_patches: []` disables patches; the unused local patch
 files are retired. No upstream source patches are applied.
 
@@ -26,7 +26,7 @@ Keep `credentials/` private and untracked. Preserve the existing
 original private location. Never generate a replacement during reconciliation.
 All Authentik API OIDC inputs live in `group_vars/k8s_cluster/k8s-cluster.yml`.
 Inventory alone is the complete foundation input. `make setup` installs the
-pinned upstream requirements (Ansible 11.13.0 at v2.31.0), plus repository tooling.
+pinned upstream requirements (Ansible 12.3.0 at v2.32.0), plus repository tooling.
 
 ## Application foundation ownership
 
@@ -57,7 +57,7 @@ ansible-playbook -i inventory/soycluster/hosts.yml \
   --become --become-user=root --user ubuntu kubespray/cluster.yml
 ```
 
-Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.31.0/docs/operations/upgrades.md):
+Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/docs/operations/upgrades.md):
 
 1. Move one Kubespray tag at a time; never skip a minor release.
 2. Read its release notes and diff our `group_vars` against that tag's `inventory/sample`.

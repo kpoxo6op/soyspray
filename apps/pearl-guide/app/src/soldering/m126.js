@@ -60,6 +60,37 @@ function text(ctx, value, x, y, size, color) {
     ctx.fillStyle = color;
     ctx.fillText(value, x, y);
 }
+// Seven-segment strokes, including the M126's idle reading and decimal point.
+const strokes = [
+    [1, 0, 5, 0], [6, 1, 6, 5], [6, 7, 6, 11], [1, 12, 5, 12],
+    [0, 7, 0, 11], [0, 1, 0, 5], [1, 6, 5, 6],
+];
+const segments = {
+    '0': '012345', '1': '12', '2': '01643', '3': '01623', '4': '5612',
+    '5': '05623', '6': '056432', '7': '012', '8': '0123456', '9': '012356',
+    '-': '6', A: '015624', I: '12',
+};
+function drawReading(c, value) {
+    const width = [...value].reduce((w, ch) => w + (ch === '.' ? 2 : 8), 0);
+    let x = (43 - width) / 2;
+    c.strokeStyle = c.fillStyle = '#19231d';
+    c.lineWidth = 1.1;
+    for (const ch of value) {
+        if (ch === '.') {
+            c.fillRect(x - 0.5, 20.4, 1.2, 1.2);
+            x += 2;
+            continue;
+        }
+        c.beginPath();
+        for (const n of segments[ch]) {
+            const [x1, y1, x2, y2] = strokes[n];
+            c.moveTo(x + x1, 9 + y1);
+            c.lineTo(x + x2, 9 + y2);
+        }
+        c.stroke();
+        x += 8;
+    }
+}
 function leadPlug(group, x, color, side) {
     disc(group, finish(0xe7d8a4), x, -44, 29, 5.7, 0.8);
     disc(group, finish(0x0b0b0b), x, -44, 29.6, 4.25, 0.8);
@@ -114,7 +145,7 @@ export function m126() {
         c.fillRect(0, 0, 43, 29);
         if (!value) return;
         text(c, 'AUTO', 8, 5, 3.2, '#213127');
-        text(c, value, 21, 15, 10.3, '#19231d');
+        drawReading(c, value);
         text(c, unit, 35, 24, 4.8, '#223125');
     });
     // The inset uses the live LCD texture, so the response changes with the actual probe contact.

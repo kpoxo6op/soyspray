@@ -59,3 +59,6 @@ failed, and 2 for unknown. Missing API observations and network failures remain
 unknown. This checks current TLS access; it does not prove renewal, identity
 recovery, app login, or every reflected namespace. Keep encrypted recovery inputs
 outside the cluster. Ingress migration is a separate change.
+
+PiKVM uses a dedicated certificate. Its [delivery and recovery procedure](../../playbooks/operations/security/pikvm-tls/README.md)
+covers the external nginx endpoint and the alert for stale delivery.

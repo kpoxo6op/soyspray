@@ -92,6 +92,7 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
       b.addEventListener('click', () => {
         player.goToChapter(Number(b.dataset.go));
         dialogs.chapters.close();
+        if (player.repeatChapter) player.play();
       }),
     );
     dialogs.chapters.querySelectorAll('[data-done]').forEach((box) =>

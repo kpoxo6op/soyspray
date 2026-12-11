@@ -1,0 +1,144 @@
+[
+  {
+    "id": "brief",
+    "title": "Waste, Hygiene and Vulnerability Reduction",
+    "summary": [
+      [
+        "CPU",
+        "We reduced the Memes CPU reservation from 250 to 100 millicores. The site still needs a fallback host."
+      ],
+      [
+        "Storage",
+        "I expanded storage for the service we use to sign in. One of its database disks had been almost full."
+      ],
+      [
+        "Security",
+        "I made Kubernetes enforce a permissions limit on the service that monitors our domain names."
+      ],
+      [
+        "Ownership",
+        "We assigned Boris to three practice projects and retired the unused media workload."
+      ]
+    ],
+    "role": "Senior OpenShift Platform Engineer"
+  },
+  {
+    "id": "start",
+    "title": "What I run on Soyspray",
+    "body": "Soyspray is my home Kubernetes cluster. I built it from three Lenovo ThinkCentre mini PCs and printed the rack they sit in. I use Immich for our family photos, Home Assistant for the Zigbee devices around the house, and Jellyfin to watch our media library and live TV.",
+    "phase": "Discover",
+    "phaseTitle": "Discover"
+  },
+  {
+    "id": "discovery",
+    "title": "I found three projects with no owner listed",
+    "body": "I checked the cluster inventory to see what we could safely remove. All 38 storage volumes still had a claim. In the ownership exercise, three idle projects had no contact listed, so I checked what each one ran and who could decide its future.",
+    "phase": "Discover",
+    "after": "That review led to one removal. The media project had no running copies, incoming traffic route, scheduled jobs or storage. We kept the photos and monitoring projects and recorded who looks after them."
+  },
+  {
+    "id": "capacity",
+    "title": "We cut the Memes CPU reservation by 60%",
+    "body": "I wanted to be able to shut down one of our three machines for maintenance. The apps had reserved more processing power than the other two machines could provide. A month of readings showed that Memes used very little of its share. Reducing its reservation freed enough to cover the gap.",
+    "phase": "Analyse",
+    "phaseTitle": "Analyse"
+  },
+  {
+    "id": "risk",
+    "title": "An update could drop the domain monitor’s permission limit",
+    "body": "I run a small service on Soyspray called domain-health. It checks when our domain names expire and whether they point to the expected DNS servers. The program runs as an ordinary Linux user. I tested an update that omitted the rule preventing it from gaining more privileges.",
+    "after": "Kubernetes accepted the proposed update. This was a dry run, so the version missing the rule never started.",
+    "phase": "Analyse"
+  },
+  {
+    "id": "decisions",
+    "title": "I fixed storage for logins before tuning Memes",
+    "body": "Authentik handles sign-ins for our services. One of its database disks was almost full. If the database ran out of room to save changes, people could have trouble signing in. I expanded its storage first. The Memes site was running, so its CPU change could wait.",
+    "phase": "Prioritise",
+    "phaseTitle": "Prioritise"
+  },
+  {
+    "id": "approval",
+    "phase": "Prioritise",
+    "title": "I released the ownership change through a pull request",
+    "body": "At work I take production changes through formal change control. On Soyspray I own the release decision. For these three projects, I put the new owners in pull request #910 and merged it once the checks passed.",
+    "steps": [
+      [
+        "Before release",
+        "The ownership check passed for the proposed records. If a contact was wrong, I could correct it in Git without restarting the service."
+      ],
+      [
+        "Release",
+        "Merging the pull request authorised the rollout. Argo CD applied the change automatically."
+      ],
+      [
+        "After release",
+        "All three projects listed Boris as their contact and platform as their team. I can check those labels directly in Kubernetes."
+      ]
+    ],
+    "after": "For a client rollout, I take the proposed change, its impact and the rollback plan to the authorised approver. Once the client agrees the window, I release that revision and check the result."
+  },
+  {
+    "id": "security",
+    "title": "I made the permission limit mandatory for the domain monitor",
+    "body": "On Soyspray, domain-health watches our domain names so I can catch an expired registration or a DNS change. It sends the results to Prometheus. It needs no extra Linux privileges for that work, so I made Kubernetes reject any new version that leaves the permission limit out.",
+    "after": "I tested two releases without deploying either. The version already in use passed. The one missing the limit was blocked. The running monitor kept sending readings.",
+    "phase": "Remediate",
+    "phaseTitle": "Remediate"
+  },
+  {
+    "id": "owner",
+    "title": "We assigned Boris to all three unowned projects",
+    "body": "The photos, media and monitoring practice projects had nobody listed to call. I recorded Boris as their contact and the platform team as responsible, so anyone reviewing an idle service can find who decides whether to keep it.",
+    "after": "Pull request #910 added those details to each project and its workload. Argo CD applies them to the cluster. Every Monday, repository maintainers get a list of missing contacts and overdue reviews. They can name a replacement in a pull request if Boris leaves.",
+    "phase": "Remediate"
+  },
+  {
+    "id": "retire",
+    "title": "We retired the unused media workload",
+    "body": "We removed the deployment from the media practice project in pull request #911. It had no running copies, incoming route, scheduled jobs or storage. The project and its owner remain in the inventory alongside the two other projects.",
+    "steps": [
+      [
+        "Hand over",
+        "If the service is needed, record the new contact, owning team and next review in Git. On OpenShift, project labels make ownership searchable. The project requester can help trace its history."
+      ],
+      [
+        "Stop and observe",
+        "For a retirement candidate, agree a window, stop traffic and scale it down. Keep the previous revision ready in case a caller returns."
+      ],
+      [
+        "Retire",
+        "Review the removal in a pull request. For stored data, name a custodian, test a restore and agree how long the copy stays. Erasing data needs a separate decision."
+      ]
+    ],
+    "after": "A missed review sends the workload to the repository maintainers. They check its callers, scheduled jobs and data before deciding whether to hand it over or retire it.",
+    "phase": "Remediate"
+  },
+  {
+    "id": "usage",
+    "title": "Memes stayed below half a millicore in both checks",
+    "body": "I compared CPU use before and after cutting the reservation to check whether Memes still had room to run. Its busiest five minutes averaged 0.34 millicores before and 0.42 after. One copy was ready at all 144 checks in each twelve-hour window.",
+    "phase": "Measure",
+    "phaseTitle": "Measure"
+  },
+  {
+    "id": "disk",
+    "title": "The login database had room to write again",
+    "body": "We expanded the Authentik database claim from 5 to 6 GiB during recovery. Free space on the same volume rose from 6 MiB to 5,196 MiB over two mornings.",
+    "after": "Adding 1 GiB to the claim explains only part of the gain. The readings include space freed during database recovery as well.",
+    "phase": "Measure"
+  },
+  {
+    "id": "placement",
+    "title": "Memes went offline when its host went down",
+    "body": "Memes disappeared when node-0 went offline. The other two machines were running, but the deployment only allowed the site to run on node-0. Cutting its CPU reservation had solved the maintenance shortfall. It still needed a second host.",
+    "after": "The owner still needs to check which other machine can mount the data, then test moving the site there during maintenance.",
+    "phase": "Measure"
+  },
+  {
+    "id": "closeout",
+    "title": "The team can review owners and retire workloads in Git",
+    "body": "I put the contact, owning team and review date in Git so the next maintainer can take over a service. The Monday report flags missing contacts and overdue reviews. The remaining job is to test whether Memes can start on a second host.",
+    "phase": "Measure"
+  }
+]

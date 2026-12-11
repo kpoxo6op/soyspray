@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Compare saved domain-monitor admission checks, or repeat them. Never starts a pod."""
+import argparse
+import copy
+import json
+from pathlib import Path
+import subprocess
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--live', action='store_true', help='repeat the two server-side dry runs in domain-health')
+options = parser.parse_args()
+namespace = 'domain-health'
+
+def read(*parts):
+    return json.loads(subprocess.check_output(['kubectl', *parts, '-o', 'json']))
+
+def ask(spec):
+    pod = {
+        'apiVersion': 'v1', 'kind': 'Pod',
+        'metadata': {'name': 'domain-health-admission-check', 'namespace': namespace},
+        'spec': spec,
+    }
+    reply = subprocess.run(['kubectl', 'create', '--dry-run=server', '-f', '-', '-o', 'name'],
+                           input=json.dumps(pod), capture_output=True, text=True)
+    if reply.returncode == 0:
+        return 'accepted'
+    if 'violates PodSecurity' in reply.stderr and 'allowPrivilegeEscalation' in reply.stderr:
+        return 'rejected by Pod Security'
+    raise SystemExit(reply.stderr.strip())
+
+if options.live:
+    deployment = read('-n', namespace, 'get', 'deployment', 'domain-health')
+    current = deployment['spec']['template']['spec']
+    incomplete = copy.deepcopy(current)
+    exporter = next(c for c in incomplete['containers'] if c['name'] == 'exporter')
+    if exporter['securityContext'].get('allowPrivilegeEscalation') is not False:
+        raise SystemExit('The exporter template has changed. Review the current security settings.')
+    del exporter['securityContext']['allowPrivilegeEscalation']
+    normal, missing = ask(current), ask(incomplete)
+    print('Current exporter template:', normal)
+    print('Copy allowed to gain extra permissions:', missing)
+    print('Ready replicas:', deployment['status'].get('readyReplicas', 0))
+    if (normal, missing) != ('accepted', 'rejected by Pod Security'):
+        raise SystemExit('The admission result has changed since 11 December.')
+else:
+    saved = json.loads((Path(__file__).parent / 'evidence/admission-history.json').read_text())
+    for row in saved:
+        print(row['label'], '·', row['at'])
+        print('  Current exporter template:', row['exporter_template'])
+        print('  Copy allowed to gain extra permissions:', row['missing_safeguard'])
+        print('  Ready replicas:', row['ready'])

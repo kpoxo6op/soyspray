@@ -1,0 +1,285 @@
+[
+  {
+    "id": "start",
+    "section": "Discover",
+    "title": "What I run on Soyspray",
+    "body": "Soyspray is my home Kubernetes cluster. I built it from three Lenovo ThinkCentre mini PCs and printed the rack they sit in. I use Immich for our family photos, Home Assistant for the Zigbee devices around the house, and Jellyfin to watch our media library and live TV.",
+    "talk": "“I built the rack for these three mini PCs. When something goes down at home, I’m the person who gets called. Let me show you a change I made to get ready for maintenance.”",
+    "details": "The two photographs show the rack I printed, with the three machines installed and cabled in November 2026."
+  },
+  {
+    "id": "maintenance",
+    "section": "Discover",
+    "title": "Check how much CPU a maintenance window needs",
+    "body": "If one of the three machines went offline for maintenance, the other two would have to carry the work. The capacity alert compared what the apps had reserved with what those two machines could provide. On 5 December the reservations were 79 millicores over that limit.",
+    "talk": "“I needed a little headroom on the remaining nodes. Here’s where I found it.”",
+    "details": "PR #839 records that alert and the month of CPU readings used to choose Memes. Reducing its reservation by 150 millicores covered the 79-millicore shortfall."
+  },
+  {
+    "id": "inventory",
+    "section": "Discover",
+    "title": "Count the workloads and paused jobs",
+    "body": "Read the saved inventory to see what was running on 11 December. It contains 67 deployments, 16 scheduled jobs and 38 storage claims. Four of the scheduled jobs were paused.",
+    "talk": "“I like to start with the jobs nobody sees during the day. Backups are a good example.”",
+    "command": "./practice estate",
+    "output": "Soyspray · 11 December 2026 · captured\nCronJob                   16\nDaemonSet                 12\nDeployment                67\nNamespace                 61\nPersistentVolumeClaim     38\nStatefulSet                5\nSuspended schedules: 4",
+    "details": "For today’s inventory, run kubectl get deploy,sts,ds,cronjob,pvc -A. On OpenShift, oc get projects lists the projects visible to your account."
+  },
+  {
+    "id": "storage",
+    "section": "Discover",
+    "title": "Check for volumes without a storage claim",
+    "body": "Count volumes by their Kubernetes status. All 38 were bound to claims in the saved inventory. To find out whether a service still needs one, follow its claim to the workload that mounts it.",
+    "command": "kubectl get pv -o custom-columns=PHASE:.status.phase --no-headers | sort | uniq -c",
+    "output": "     38 Bound",
+    "details": "Bound means the claim still has a volume assigned. Check the consuming workload and its owner before proposing removal."
+  },
+  {
+    "id": "security",
+    "section": "Discover",
+    "title": "Test whether an update can drop the domain monitor’s permission limit",
+    "body": "Soyspray runs domain-health to check domain expiry, Cloudflare zone status and DNS servers. Prometheus collects its readings. Compare the saved checks for the usual release and a copy missing the Linux permission restriction.",
+    "talk": "“The monitor was already set up correctly. My concern was what would happen the next time somebody edited it.”",
+    "command": "./admission-check",
+    "output": "Before · 11 Dec 2026 12:58:58 NZDT\n  Current exporter template: accepted\n  Copy allowed to gain extra permissions: accepted\n  Ready replicas: 1\nAfter · 11 Dec 2026 13:06:52 NZDT\n  Current exporter template: accepted\n  Copy allowed to gain extra permissions: rejected by Pod Security\n  Ready replicas: 1",
+    "excerpt": "Before the change\nUsual monitor settings: accepted\nCopy allowed to gain extra permissions: accepted",
+    "details": "The command replays the two checks from 11 December. Both used server-side dry runs, so neither test started a pod."
+  },
+  {
+    "id": "rank",
+    "section": "Analyse",
+    "title": "Rank namespaces by reserved CPU",
+    "body": "List the CPU Kubernetes reserved for each namespace. The horoscope service led with 3.5 cores. Check a busy run before deciding whether to reduce it.",
+    "talk": "“A quiet afternoon can make a batch job look enormous. I want to see it when it’s working.”",
+    "command": "./practice reservations",
+    "output": "NAMESPACE        REQUESTED CORES\notv-horoscope    3.500\nhome-automation  2.075\nkube-system      1.950\nlonghorn-system  1.596\nmonitoring       0.835\nauthentik        0.600\nmedia            0.390\nmemes            0.100",
+    "details": "The figures add up requested CPU by namespace, including requests on pending pods. They come from kube-state-metrics.",
+    "excerpt": "NAMESPACE        REQUESTED CORES\notv-horoscope    3.500\nhome-automation  2.075\nkube-system      1.950\nlonghorn-system  1.596"
+  },
+  {
+    "id": "owner",
+    "section": "Analyse",
+    "title": "Find the Git maintainer for the Memes pod",
+    "body": "Trace the pod to the deployment, then look up its source directory and maintainer in Git. The ReplicaSet names the deployment, Argo CD points to the directory, and CODEOWNERS names the reviewer.",
+    "talk": "“That tells me who reviews the change. With a client, I’d also find the person who can agree to a short interruption.”",
+    "command": "ns=memes\nrs=$(kubectl -n \"$ns\" get pod -l app.kubernetes.io/name=memes -o jsonpath='{.items[0].metadata.ownerReferences[0].name}')\nkubectl -n \"$ns\" get rs \"$rs\" -o custom-columns='REPLICASET:.metadata.name,DEPLOYMENT:.metadata.ownerReferences[0].name'\nkubectl -n \"$ns\" get deploy memes -o jsonpath='{.metadata.labels.argocd\\.argoproj\\.io/instance}{\"\\n\"}'\nkubectl -n argocd get application memes -o jsonpath='{.spec.source.path}{\"\\n\"}'\ngit -C ~/code/soyspray show HEAD:CODEOWNERS",
+    "output": "REPLICASET        DEPLOYMENT\nmemes-b69c467f5   memes\nmemes\napps/memes/manifests\n* @kpoxo6op",
+    "details": "Run these commands from a laptop with the Soyspray checkout. At a client, put the service contact and maintenance window in the change ticket."
+  },
+  {
+    "id": "classify",
+    "section": "Analyse",
+    "title": "Identify the running image before assigning a vulnerability",
+    "body": "Get the digest of the disk monitor image that is actually running. Match its package build to the vendor advisory and check whether the affected feature is in use.",
+    "talk": "“If it’s an application library, I give the app owner the digest and package. If it’s part of the platform, I take it through the platform change process.”",
+    "command": "kubectl -n monitoring get pods -l app.kubernetes.io/name=smartctl-exporter \\\n  -o jsonpath='{.items[0].status.containerStatuses[0].imageID}{\"\\n\"}'",
+    "output": "quay.io/prometheuscommunity/smartctl-exporter@sha256:cfe22c36d7d2fac48ebf619707305acb65eb0fb670656eb80f356e606d782bc1",
+    "details": "A vendor may have patched an older package. If the running build is affected, record who can reach the feature, the impact and the owner. After rollout check the running digest and scan it again. I don’t have a cluster-wide image scan for this example.",
+    "link": [
+      "Red Hat’s backporting policy",
+      "https://access.redhat.com/security/updates/backporting"
+    ]
+  },
+  {
+    "id": "openshift",
+    "section": "Analyse",
+    "title": "Check the OpenShift release, monitoring and pod security",
+    "body": "Use the local simulation to read the cluster version, monitoring operator status and the security rule applied to a pod. These three commands return sample OpenShift output.",
+    "talk": "“On a client cluster I’d use the exact release when I looked up an advisory. I’d open Observe → Metrics for the CPU history.”",
+    "command": "./practice oc get clusterversion\n./practice oc get clusteroperator monitoring\n./practice oc get pod disk-monitor-demo -o 'jsonpath={.metadata.annotations.openshift\\.io/scc}'",
+    "output": "SIMULATED OPENSHIFT\nNAME     VERSION  AVAILABLE  PROGRESSING\nversion  4.20.0   True       False\nSIMULATED OPENSHIFT\nNAME        AVAILABLE  PROGRESSING  DEGRADED\nmonitoring  True       False        False\nSIMULATED OPENSHIFT\nprivileged",
+    "details": "Soyspray runs Kubernetes. These three outputs are examples. On OpenShift use the correct project and pod name. The release and operator queries also need cluster-level read access."
+  },
+  {
+    "id": "change",
+    "section": "Prioritise",
+    "title": "Inspect the change from 250 to 100 millicores",
+    "body": "Read the pull request that reduced the Memes CPU reservation by 150 millicores. The busiest minute in the previous month used less than half a millicore.",
+    "talk": "“The service can still use a full core when it gets busy. The catch is the restart. It runs a single copy, so I’d agree a time with its owner.”",
+    "command": "git -C ~/code/soyspray show 852458ed -- apps/memes/manifests/deployment.yaml | tail -10",
+    "output": "+++ b/apps/memes/manifests/deployment.yaml\n@@ -40,7 +40,7 @@ spec:\n             - ALL\n         resources:\n           requests:\n-            cpu: 250m\n+            cpu: 100m\n             memory: 128Mi\n           limits:\n             cpu: '1'",
+    "details": "A millicore is one thousandth of a CPU core. The request tells Kubernetes how much room to reserve. The one-core limit sets the ceiling.",
+    "link": [
+      "Read the merged capacity PR",
+      "https://github.com/kpoxo6op/soyspray/pull/839"
+    ],
+    "excerpt": "-            cpu: 250m\n+            cpu: 100m"
+  },
+  {
+    "id": "overdue-check",
+    "title": "List overdue ownership reviews",
+    "section": "Prioritise",
+    "body": "Run the inventory check with a date after the review deadline. It lists the overdue records and the repository maintainers who need to follow up.",
+    "command": "cd ~/code/soyspray\npython3 apps/explain/ownership-lab/audit.py --live --as-of 2027-01-12",
+    "output": "fieldwork-media/Namespace/fieldwork-media: review overdue since 2027-01-11; queue: repository-maintainers",
+    "details": "One line from the simulated overdue report. The command exits with status 1 when a review is overdue. Maintainers contact the team, record a successor or start a retirement review. A missed date alone never authorizes deletion.",
+    "talk": "“If the contractor leaves, the maintainers still have the inventory and the decision history.”"
+  },
+  {
+    "id": "change-control",
+    "section": "Prioritise",
+    "title": "Trace the ownership change from approval to rollout",
+    "body": "In my home cluster I approve a release by merging the pull request. Follow #910 from the passing ownership check to the merge, then check the rollout and the owner labels in Kubernetes.",
+    "command": "gh pr checks 910 -R kpoxo6op/soyspray | awk '$1 == \"ownership\" {print $1, $2}'\ngh pr view 910 -R kpoxo6op/soyspray --json state,mergedBy --jq '[.state,.mergedBy.login] | @tsv'\nkubectl -n argocd get application fieldwork-ownership -o json | jq -r '[.status.sync.status,.status.health.status] | @tsv'\nkubectl get ns -l soyspray.vip/exercise=ownership -L soyspray.vip/owner,soyspray.vip/team",
+    "output": "ownership pass\nMERGED   kpoxo6op\nSynced   Healthy\nNAME               STATUS   AGE   OWNER   TEAM\nfieldwork-media     Active   10h   boris   platform\nfieldwork-monitor   Active   10h   boris   platform\nfieldwork-photos    Active   10h   boris   platform",
+    "details": "For the interview, walk through the release in order. What was changing? Who could authorise it? How would you undo it? What did you check afterwards? On a client system the client names the approver and agrees the change window. In this home setup the merge releases the change to Argo CD."
+  },
+  {
+    "id": "rollout",
+    "section": "Remediate",
+    "title": "Check the CPU setting and its rollback",
+    "body": "Read the deployment to check its 100-millicore request and one-core limit. The reverse diff shows the edit needed to restore the original request.",
+    "talk": "“After the restart I’d open the page, check the data volume and look at the maintenance alert. If it struggled under load, I’d put the 250 back.”",
+    "command": "kubectl -n memes get deployment memes -o custom-columns='STRATEGY:.spec.strategy.type,REQUEST:.spec.template.spec.containers[0].resources.requests.cpu,LIMIT:.spec.template.spec.containers[0].resources.limits.cpu'\ngit -C ~/code/soyspray diff 852458ed 852458ed^ -- apps/memes/manifests/deployment.yaml | tail -9",
+    "output": "STRATEGY   REQUEST   LIMIT\nRecreate   100m      1\n@@ -40,7 +40,7 @@ spec:\n             - ALL\n         resources:\n           requests:\n-            cpu: 100m\n+            cpu: 250m\n             memory: 128Mi\n           limits:\n             cpu: '1'",
+    "details": "The change used the same image, memory settings and storage. The PR called for checking the endpoint and the alert after rollout. I don’t have those results.",
+    "excerpt": "STRATEGY   REQUEST   LIMIT\nRecreate   100m      1"
+  },
+  {
+    "id": "proposal",
+    "section": "Remediate",
+    "title": "Require the permission limit on every domain monitor release",
+    "body": "Check the usual release and a copy missing the permission restriction. Kubernetes should accept the usual version and reject the other one. The command asks the cluster to validate both requests without starting either copy.",
+    "talk": "“I could make this change without restarting the monitor. It was already running with the required settings.”",
+    "command": "./admission-check --live",
+    "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1",
+    "details": "PR #904 changes the namespace labels. The Ansible playbook applies just those labels. To undo the policy, revert the manifest and restore the previous label values on that namespace.",
+    "link": [
+      "Read PR #904 · domain monitor policy",
+      "https://github.com/kpoxo6op/soyspray/pull/904"
+    ]
+  },
+  {
+    "id": "trial",
+    "section": "Remediate",
+    "title": "Test one disk monitor without its API credential",
+    "body": "In the local replay, remove the mounted credential from the first monitor. Check for a fresh reading from every disk before changing the second monitor.",
+    "talk": "“If a disk disappears, I stop there. I put the first pod back and wait until the readings return.”",
+    "command": "./practice trial first\n./practice exposure\n./practice trial check\n./practice trial second\n./practice exposure\n./practice reset",
+    "output": "REPLAY · node-1 replaced. Node-2 still runs the original template.\nSimulation after trial\nNODE    API TOKEN MOUNTED  PRIVILEGED\nnode-1  no                 yes\nnode-2  yes                yes\nREPLAY · node-1: credential absent, target up, all expected disks supplied a newer sample.\nREPLAY · node-2 replaced. Both targets up. Both nodes supplied fresh readings.\nSimulation after trial\nNODE    API TOKEN MOUNTED  PRIVILEGED\nnode-1  no                 yes\nnode-2  no                 yes\nReplay reset to the captured starting point.",
+    "details": "The replay writes a small file in this folder. On a real DaemonSet, arrange a one-node rollout first. With OnDelete, you choose when each pod is replaced. Check that the new pod has no credential mount and every expected device is reporting. The real monitors have not been changed. The proposed edit is automountServiceAccountToken: false in apps/prometheus/smartctl-exporter-daemonset.yaml.",
+    "excerpt": "REPLAY · node-1 replaced. Node-2 still runs the original template.\nREPLAY · node-1: credential absent, target up, all expected disks supplied a newer sample.\nREPLAY · node-2 replaced. Both targets up. Both nodes supplied fresh readings."
+  },
+  {
+    "id": "owner-check",
+    "title": "Look up the owner of each practice project",
+    "section": "Remediate",
+    "body": "Read the owner and team labels on the three practice projects. Each lists Boris as the contact and platform as the team.",
+    "command": "kubectl get ns -l soyspray.vip/exercise=ownership -L soyspray.vip/owner,soyspray.vip/team",
+    "output": "fieldwork-media     …   boris   platform\nfieldwork-monitor   …   boris   platform\nfieldwork-photos    …   boris   platform",
+    "details": "On OpenShift use oc get projects -l soyspray.vip/owner=boris. The requester annotation identifies who requested a project. The current contact comes from the maintained label. The exercise starts in PR #909 and the assignment is in PR #910.",
+    "link": [
+      "Read the ownership change",
+      "https://github.com/kpoxo6op/soyspray/pull/910"
+    ],
+    "pair": "owner",
+    "talk": "“The name can change without losing the service record.”"
+  },
+  {
+    "id": "retire-inspect",
+    "section": "Remediate",
+    "title": "Check the media project before removing it",
+    "body": "Repeat the two reads from the practice folder. The files preserve the cluster responses from before PR #911.",
+    "command": "jq -r '.[1].workloads[] | select(.namespace==\"fieldwork-media\") | [.name,.replicas,.owner] | @tsv' evidence/ownership-history.json\njq '.items | length' evidence/media-dependencies.json",
+    "output": "example\t0\tboris\n0",
+    "details": "The saved inventory shows deployment example, zero requested copies and owner boris. The second count comes from the Kubernetes check for pods, services, ingresses, scheduled jobs and volume claims. It found none. This practice deployment had started at zero. To repeat the dependency query against the project today, run kubectl -n fieldwork-media get pods,pvc,svc,ingress,cronjobs -o json."
+  },
+  {
+    "id": "retire-workload",
+    "section": "Remediate",
+    "title": "Verify removal of the media deployment",
+    "body": "List the remaining exercise deployments after pull request #911. Only photos and monitoring should appear. The media namespace still exists and lists Boris as its owner.",
+    "command": "kubectl get deploy -A -l soyspray.vip/exercise=ownership --no-headers | awk '{print $1, $2}' | sort\nkubectl get ns fieldwork-media -o jsonpath='{.metadata.labels.soyspray\\.vip/owner}{\"\\n\"}'",
+    "output": "fieldwork-monitor example\nfieldwork-photos example\nboris",
+    "details": "For a service with data, record its retention owner and test a restore before approving removal. Reverting the retirement PR restores the zero-replica example.",
+    "link": [
+      "Read the retirement decision in PR #911",
+      "https://github.com/kpoxo6op/soyspray/pull/911"
+    ],
+    "talk": "“We can remove an unused workload and keep its owner and history.”"
+  },
+  {
+    "id": "measurement",
+    "section": "Measure",
+    "title": "Compare CPU and availability before and after",
+    "body": "Read the two twelve-hour windows ending at 9 am. One copy was ready at every check, and peak CPU use was below half a millicore in both windows.",
+    "talk": "“The reservation went down by 60 percent. The CPU the service actually used was tiny on both mornings.”",
+    "command": "./practice capacity",
+    "output": "WINDOW END (NZDT)  RESERVED  PEAK USED   AVAILABLE  CHECKS\n04 Dec 09:00       250m      0.34m       1          144\n06 Dec 09:00       100m      0.42m       1          144\n11 Dec 12:22       100m      no samples  0          144",
+    "details": "RESERVED is the minimum requested CPU in the window. PEAK USED is the highest sampled five-minute CPU rate. AVAILABLE is the lowest available replica count. Each of the first two windows has all 144 checks. A short outage between checks would be easy to miss. Run ./capacity-history to see the other dates. On 9 December at 9 am neither query returned a sample."
+  },
+  {
+    "id": "prometheus",
+    "section": "Measure",
+    "title": "Read the original CPU reservation from Prometheus",
+    "body": "Query the Memes web container at 9 am on 4 December. The response is in cores. A value of 0.25 means Kubernetes reserved 250 millicores.",
+    "talk": "“Here’s the query behind the first number on the chart.”",
+    "command": "query='sum(kube_pod_container_resource_requests{namespace=\"memes\",container=\"web\",resource=\"cpu\"})'\nargs=$(jq -nr --arg q \"$query\" '$q | @uri')\napi='/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy'\nkubectl get --raw \"$api/api/v1/query?query=$args&time=1796328000\" | jq -r '.data.result[].value[1]'",
+    "output": "0.25",
+    "details": "For the whole week, run ./capacity-history. To repeat the same dated queries against Prometheus, run ./capacity-history --live. Soyspray keeps 15 days of samples. The saved readings stay in the download."
+  },
+  {
+    "id": "placement",
+    "section": "Measure",
+    "title": "Find out why Memes could not move to a healthy node",
+    "body": "Compare the deployment’s node selector with the nodes available on 11 December. The web pod required node-0, but only node-1 and node-2 were online.",
+    "talk": "“I’d call the service owner about the host and the data volume. Giving this pod more CPU wouldn’t get the page back.”",
+    "command": "kubectl get nodes -o custom-columns=NODE:.metadata.name\nkubectl -n memes get deploy memes -o jsonpath='{.spec.template.spec.nodeSelector}{\"\\n\"}'\nkubectl -n memes get pods -o custom-columns='PHASE:.status.phase,REASON:.status.conditions[?(@.type==\"PodScheduled\")].reason'",
+    "output": "NODE\nnode-1\nnode-2\n{\"kubernetes.io/hostname\":\"node-0\"}\nPHASE     REASON\nPending   Unschedulable",
+    "details": "The scheduler reported a placement mismatch. Check where the volume can be mounted before changing the node selector."
+  },
+  {
+    "id": "dated-readings",
+    "section": "Measure",
+    "title": "Find when the CPU reservation fell",
+    "body": "On 5 December, the saved reading was 250 millicores at 9 am and 100 at noon. On 9 December there was a gap in the data. On 11 December the service reported zero available copies.",
+    "talk": "“A gap means we missed the reading. A zero means we got a reading and there were no copies available.”",
+    "command": "./capacity-history",
+    "output": "AUCKLAND          CPU REQUEST     AVAILABLE COPIES\n04 Dec 09:00      250m            1\n05 Dec 09:00      250m            1\n05 Dec 12:00      100m            1\n06 Dec 09:00      100m            1\n07 Dec 09:00      100m            1\n08 Dec 09:00      100m            1\n09 Dec 09:00      no sample       no sample\n10 Dec 09:00      100m            1\n11 Dec 09:00      100m            0",
+    "excerpt": "5 Dec · 09:00    250m    1 copy\n5 Dec · 12:00    100m    1 copy\n9 Dec · 09:00    no sample\n11 Dec · 09:00   100m    0 copies",
+    "details": "Run ./capacity-history --live to ask Prometheus for the same times. Dates and times are Auckland local time."
+  },
+  {
+    "id": "cpu-history",
+    "title": "Calculate peak CPU from the five-minute samples",
+    "section": "Measure",
+    "body": "Take the highest CPU reading in each twelve-hour window. The peaks were 0.34 millicores before the change and 0.42 after.",
+    "command": "python3 - <<'PYCPU'\nimport json\nfor window in json.load(open('evidence/usage-windows.json')):\n    peak = max(float(v) for _, v in window['values'])\n    print(window['phase'], f'{peak:.2f} mCPU')\nPYCPU",
+    "output": "before 0.34 mCPU\nafter 0.42 mCPU",
+    "details": "The stored query and 144 samples for each period are in evidence/usage-windows.json.",
+    "pair": "usage",
+    "talk": "“The reservation fell. The service still used less than half a millicore at the peak.”"
+  },
+  {
+    "id": "capacity",
+    "section": "Measure",
+    "title": "Separate the CPU saving from the later host outage",
+    "body": "The smaller reservation freed 150 millicores, and one copy was ready throughout both measurement windows. The later outage started when the only host allowed to run Memes went offline.",
+    "talk": "“On Friday morning the web container reserved 250 millicores. By lunch it was down to 100. The service still had a copy running the next day. The following Friday it had none, so I’d ask the owner about the offline host.”",
+    "pair": "cpu"
+  },
+  {
+    "id": "disk-history",
+    "title": "Compare free space on the same database volume",
+    "section": "Measure",
+    "body": "Authentik handles sign-ins, and one of its database disks was almost full. Compare the readings for the same disk before and after recovery. Available space rose from 6 MiB to 5,196 MiB.",
+    "command": "./disk-history",
+    "output": "2026-12-04T09:00:00+13:00 authentik-postgresql-4 6 MiB free\n2026-12-06T09:00:00+13:00 authentik-postgresql-4 5,196 MiB free",
+    "details": "Run ./disk-history --live while Prometheus still has the two samples. PR #826 applied the in-place claim expansion. Database recovery also changed the space in use.",
+    "link": [
+      "Read the storage change",
+      "https://github.com/kpoxo6op/soyspray/pull/826"
+    ],
+    "pair": "disk",
+    "talk": "“We checked the same filesystem on both dates.”"
+  },
+  {
+    "id": "close",
+    "section": "Measure",
+    "title": "Review the changes and the remaining placement problem",
+    "body": "I cut the Memes reservation to make room for maintenance. I also made the cluster reject any new domain monitor that could gain extra permissions. The checker kept running. Memes still needed another host for the next outage.",
+    "talk": "“We freed up 150 millicores. The domain monitor’s namespace now enforces the restricted pod policy. I’d take the placement question to the web owner next. Where should that service run when its host is down?”",
+    "details": "Open Grafana for the dated admission checks and the monitor’s reachability over the selected period.",
+    "pair": "policy"
+  }
+]

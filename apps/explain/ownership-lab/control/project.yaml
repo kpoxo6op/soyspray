@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: fieldwork-ownership
+  namespace: argocd
+spec:
+  sourceRepos:
+  - https://github.com/kpoxo6op/soyspray.git
+  destinations:
+  - server: https://kubernetes.default.svc
+    namespace: fieldwork-media
+  - server: https://kubernetes.default.svc
+    namespace: fieldwork-photos
+  - server: https://kubernetes.default.svc
+    namespace: fieldwork-monitor
+  clusterResourceWhitelist:
+  - group: ''
+    kind: Namespace
+  namespaceResourceWhitelist:
+  - group: apps
+    kind: Deployment
