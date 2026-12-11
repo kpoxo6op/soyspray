@@ -6,7 +6,7 @@
   "editable": false,
   "timezone": "Pacific/Auckland",
   "time": {
-    "from": "now-24h",
+    "from": "now-7d",
     "to": "now"
   },
   "timepicker": {
@@ -19,7 +19,7 @@
   "links": [],
   "panels": [
     {
-      "title": "Disk monitoring \u00b7 11 December",
+      "title": "Domain monitor · 11 December 2026",
       "type": "text",
       "gridPos": {
         "x": 0,
@@ -29,118 +29,16 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "## One change awaits approval\nTwo monitors carry an API credential. The platform owner can approve a trial on one node to check whether disk readings continue without it."
+        "content": "## Kubernetes now turns away an incomplete configuration\nThe domain monitor kept running while its namespace gained a stricter rule for new pods."
       },
       "id": 1
     },
     {
-      "title": "Monitors carrying a credential",
-      "type": "stat",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 12,
-        "h": 4
-      },
-      "options": {
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "datasource": {
-        "type": "grafana-testdata-datasource",
-        "uid": "captured-evidence"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-testdata-datasource",
-            "uid": "captured-evidence"
-          },
-          "scenarioId": "csv_content",
-          "csvContent": "Value\n2"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "blue"
-          }
-        },
-        "overrides": []
-      },
-      "description": "Both running pods have a projected Kubernetes service account token mounted.",
-      "id": 2
-    },
-    {
-      "title": "Production changes made",
-      "type": "stat",
-      "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 12,
-        "h": 4
-      },
-      "options": {
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "datasource": {
-        "type": "grafana-testdata-datasource",
-        "uid": "captured-evidence"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-testdata-datasource",
-            "uid": "captured-evidence"
-          },
-          "scenarioId": "csv_content",
-          "csvContent": "Value\n0"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "orange"
-          }
-        },
-        "overrides": []
-      },
-      "description": "The one-node trial is still a proposal.",
-      "id": 4
-    },
-    {
-      "title": "What the platform owner will check",
+      "title": "What Kubernetes accepted on 11 December",
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 8,
+        "y": 4,
         "w": 24,
         "h": 6
       },
@@ -163,7 +61,7 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Check,11 December,Trial passes when\nCredential in running pods,Mounted on both nodes,Absent on the replacement\nMonitor reachability,2 of 2 targets responding,Both targets respond\nDisk readings,Record each device before trial,Each device reports a newer reading"
+          "csvContent": "Check,Before · 12:58:58 NZDT,After · 13:06:52 NZDT\nUsual monitor settings,Accepted,Accepted\nCopy missing a safeguard,Accepted,Rejected\nMonitor copies ready,1,1"
         }
       ],
       "fieldConfig": {
@@ -179,34 +77,128 @@
       "id": 6
     },
     {
-      "title": "Proposed trial",
+      "title": "How we checked",
       "type": "text",
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 10,
         "w": 12,
         "h": 5
       },
       "options": {
         "mode": "markdown",
-        "content": "Replace one monitor. Allow its five-minute collection cycle and the next scrape. If a device stops reporting, restore the previous template and replace the trial pod."
+        "content": "Kubernetes reviewed two test submissions each time. The second was a copy with one setting missing: the rule that stops the process gaining extra privileges. Neither test started a pod."
       },
       "id": 7
     },
     {
-      "title": "Still open",
+      "title": "What stayed online",
       "type": "text",
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 10,
         "w": 12,
         "h": 5
       },
       "options": {
         "mode": "markdown",
-        "content": "**Production approval and rollout.** The rehearsal reached zero mounts. Hardware privileges remain a separate review. Image vulnerability coverage is unknown. [\u2190 Open capacity review](/d/capacity-review/capacity-and-service-health?kiosk&theme=light)"
+        "content": "The same monitor pod was ready before and after the change. Prometheus reached it after the policy went live."
       },
       "id": 8
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Was Prometheus able to reach the monitor? · 1 means yes",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(up{namespace=\"domain-health\",job=\"domain-health\"})",
+          "legendFormat": "Reachable",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Available domain monitor copies",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_deployment_status_replicas_available{namespace=\"domain-health\",deployment=\"domain-health\"})",
+          "legendFormat": "Available copies",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
     }
   ]
 }

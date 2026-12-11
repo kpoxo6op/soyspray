@@ -752,7 +752,7 @@
  {
   "slug": "fieldwork",
   "title": "Soyspray field notes",
-  "summary": "Inside a home Kubernetes cluster: a CPU change, a missing node and a trial on two disk monitors.",
+  "summary": "Inside a home Kubernetes cluster: a CPU change, an offline host and a new rule for the domain monitor.",
   "path": "/fieldwork/",
   "store": "explain.fieldwork.done",
   "link": "id",
@@ -769,21 +769,6 @@
     "section": "Discover"
    },
    {
-    "id": "inventory",
-    "title": "What runs here?",
-    "section": "Discover"
-   },
-   {
-    "id": "storage",
-    "title": "The paused photo backup",
-    "section": "Discover"
-   },
-   {
-    "id": "rank",
-    "title": "Where is CPU reserved?",
-    "section": "Analyse"
-   },
-   {
     "id": "owner",
     "title": "From a pod to its owner",
     "section": "Analyse"
@@ -794,23 +779,8 @@
     "section": "Prioritise"
    },
    {
-    "id": "rollout",
-    "title": "How to put it back",
-    "section": "Remediate"
-   },
-   {
-    "id": "measurement",
-    "title": "The morning before and the morning after",
-    "section": "Measure"
-   },
-   {
-    "id": "prometheus",
-    "title": "Ask Prometheus yourself",
-    "section": "Measure"
-   },
-   {
-    "id": "placement",
-    "title": "Why was the page down a week later?",
+    "id": "dated-readings",
+    "title": "When did the reservation change?",
     "section": "Measure"
    },
    {
@@ -820,32 +790,17 @@
    },
    {
     "id": "security",
-    "title": "Do the disk monitors need API access?",
+    "title": "A missing setting slipped through",
     "section": "Discover"
    },
    {
-    "id": "classify",
-    "title": "Who fixes an image alert?",
-    "section": "Analyse"
-   },
-   {
-    "id": "openshift",
-    "title": "The same checks on OpenShift",
-    "section": "Analyse"
-   },
-   {
     "id": "proposal",
-    "title": "The change I’d ask for",
-    "section": "Prioritise"
-   },
-   {
-    "id": "trial",
-    "title": "Try one node first",
+    "title": "Make the safeguard a requirement",
     "section": "Remediate"
    },
    {
     "id": "close",
-    "title": "Two calls after the meeting",
+    "title": "What I’d tell the customer",
     "section": "Measure"
    }
   ]
