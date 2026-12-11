@@ -39,7 +39,7 @@
   {
     "id": "capacity",
     "title": "We cut the Memes CPU reservation by 60%",
-    "body": "We needed another 79 millicores of CPU to take a machine out for maintenance. I cut the amount set aside for Memes from 250 to 100 millicores. That freed 150 while leaving the site free to use up to one core when busy.",
+    "body": "I wanted to be able to shut down one of our three machines for maintenance. The apps had reserved more processing power than the other two machines could provide. A month of readings showed that Memes used very little of its share. Reducing its reservation freed enough to cover the gap.",
     "phase": "Analyse",
     "phaseTitle": "Analyse"
   },

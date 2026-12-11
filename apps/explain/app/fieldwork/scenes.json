@@ -11,9 +11,9 @@
     "id": "maintenance",
     "section": "Discover",
     "title": "Check how much CPU a maintenance window needs",
-    "body": "The cluster was 79 millicores short of the capacity needed for node maintenance on 5 December. Look for a service that consistently uses less CPU than Kubernetes reserves for it.",
+    "body": "If one of the three machines went offline for maintenance, the other two would have to carry the work. The capacity alert compared what the apps had reserved with what those two machines could provide. On 5 December the reservations were 79 millicores over that limit.",
     "talk": "“I needed a little headroom on the remaining nodes. Here’s where I found it.”",
-    "details": "The shortfall came from the cluster capacity alert quoted in PR #839. One CPU core is 1,000 millicores."
+    "details": "PR #839 records that alert and the month of CPU readings used to choose Memes. Reducing its reservation by 150 millicores covered the 79-millicore shortfall."
   },
   {
     "id": "inventory",
