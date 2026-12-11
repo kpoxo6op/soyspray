@@ -1,6 +1,6 @@
 {
   "uid": "fw-policy-after",
-  "title": "After · Monitor submitted without the safeguard",
+  "title": "Domain health monitor \u00b7 After",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -9,9 +9,7 @@
     "from": "2026-12-11T13:01:52+13:00",
     "to": "2026-12-11T13:06:52+13:00"
   },
-  "timepicker": {
-    "hidden": true
-  },
+  "timepicker": {},
   "refresh": "",
   "tags": [
     "customer-review"
@@ -19,13 +17,47 @@
   "links": [],
   "panels": [
     {
-      "title": "After · Monitor submitted without the safeguard",
-      "type": "stat",
+      "id": 2,
+      "title": "domain-health \u00b7 admission checks",
+      "type": "table",
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 24,
-        "h": 11
+        "w": 17,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Dry-run submission,Admission result\nMonitor as deployed,Accepted\nSafeguard removed,Rejected by pod security"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "lg"
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "title": "Missing safeguard",
+      "type": "stat",
+      "gridPos": {
+        "x": 17,
+        "y": 0,
+        "w": 7,
+        "h": 10
       },
       "options": {
         "textMode": "value",
@@ -39,9 +71,7 @@
           "fields": "",
           "values": false
         },
-        "text": {
-          "valueSize": 96
-        }
+        "orientation": "horizontal"
       },
       "datasource": {
         "type": "grafana-testdata-datasource",
@@ -81,7 +111,7 @@
       },
       "description": "Server-side admission check in the domain-health namespace at 2026-12-11T13:06:52+13:00",
       "id": 1,
-      "transparent": true
+      "transparent": false
     }
   ],
   "description": "Server-side admission check in the domain-health namespace at 2026-12-11T13:06:52+13:00"
