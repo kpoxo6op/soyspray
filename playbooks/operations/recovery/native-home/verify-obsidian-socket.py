@@ -3,7 +3,6 @@ import importlib.util
 import os
 import subprocess
 import sys
-from pathlib import Path
 
 sys.path.insert(0, '/opt/soyspray-native-home')
 spec = importlib.util.spec_from_file_location('native', '/opt/soyspray-native-home/native.py')
