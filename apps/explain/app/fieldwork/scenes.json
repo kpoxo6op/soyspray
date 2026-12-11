@@ -253,7 +253,7 @@
     "id": "disk-history",
     "title": "Compare free space on the same database volume",
     "section": "Measure",
-    "body": "Read the two samples for authentik-postgresql-4. The filesystem had 6 MiB free before recovery and 5,196 MiB free two mornings later.",
+    "body": "Authentik handles sign-ins, and one of its database disks was almost full. Compare the readings for the same disk before and after recovery. Available space rose from 6 MiB to 5,196 MiB.",
     "command": "./disk-history",
     "output": "2026-12-04T09:00:00+13:00 authentik-postgresql-4 6 MiB free\n2026-12-06T09:00:00+13:00 authentik-postgresql-4 5,196 MiB free",
     "details": "Run ./disk-history --live while Prometheus still has the two samples. PR #826 applied the in-place claim expansion. Database recovery also changed the space in use.",

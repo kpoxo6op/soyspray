@@ -9,7 +9,7 @@
       ],
       [
         "Storage",
-        "The sign-in database went from 6 to 5,196 MiB free on one volume."
+        "I expanded storage for the service we use to sign in. One of its database disks had been almost full."
       ],
       [
         "Security",
@@ -52,9 +52,8 @@
   },
   {
     "id": "decisions",
-    "title": "Database recovery came first",
-    "body": "The sign-in database had only 6 MiB free, so recovery came first. I scheduled the Memes change separately. A month of CPU readings showed that we could reduce its reservation and free capacity for maintenance.",
-    "after": "The Soyspray changes went through pull requests. For a customer rollout, each proposed change goes to the client with the expected gain, the owner and a way to undo it.",
+    "title": "I fixed storage for logins before tuning Memes",
+    "body": "Authentik handles sign-ins for our services. One of its database disks was almost full. If the database ran out of room to save changes, people could have trouble signing in. I expanded its storage first. The Memes site was running, so its CPU change could wait.",
     "phase": "Prioritise",
     "phaseTitle": "Prioritise"
   },
@@ -124,7 +123,7 @@
   },
   {
     "id": "disk",
-    "title": "The sign-in database regained 5,190 MiB of free space",
+    "title": "The login database had room to write again",
     "body": "We expanded the Authentik database claim from 5 to 6 GiB during recovery. Free space on the same volume rose from 6 MiB to 5,196 MiB over two mornings.",
     "after": "Adding 1 GiB to the claim explains only part of the gain. The readings include space freed during database recovery as well.",
     "phase": "Measure"
