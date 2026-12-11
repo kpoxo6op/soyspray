@@ -79,7 +79,7 @@
   },
   {
     "key": "policy",
-    "question": "Monitor submitted without the safeguard",
+    "question": "Could a new website checker gain extra permissions?",
     "states": [
       {
         "phase": "Before",
@@ -89,7 +89,7 @@
         "label": "Accepted",
         "image": "policy-before.png",
         "url": "https://grafana.soyspray.vip/d/security-review?kiosk&theme=light",
-        "caption": "Kubernetes accepted both dry runs, including the monitor with its privilege safeguard missing."
+        "caption": "Before the change, Kubernetes would deploy the checker even if the next release dropped its permission restriction."
       },
       {
         "phase": "After",
@@ -99,7 +99,7 @@
         "label": "Blocked",
         "image": "policy-after.png",
         "url": "https://grafana.soyspray.vip/d/fw-policy-after?kiosk&theme=light",
-        "caption": "Only the monitor with the safeguard passed. Kubernetes rejected the incomplete copy."
+        "caption": "After the change, Kubernetes rejected that release. The usual checker still passed the deployment check."
       }
     ]
   },

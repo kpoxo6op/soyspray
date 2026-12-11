@@ -1,6 +1,6 @@
 {
   "uid": "fw-policy-after",
-  "title": "Domain health monitor \u00b7 After",
+  "title": "Website checker permissions \u00b7 After",
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
@@ -18,7 +18,7 @@
   "panels": [
     {
       "id": 2,
-      "title": "domain-health \u00b7 admission checks",
+      "title": "Test two releases of the website checker",
       "type": "table",
       "gridPos": {
         "x": 0,
@@ -38,7 +38,7 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Dry-run submission,Admission result\nMonitor as deployed,Accepted\nSafeguard removed,Rejected by pod security"
+          "csvContent": "Proposed release,Result\nUsual checker,Accepted\nCan gain extra permissions,Rejected by pod security"
         }
       ],
       "options": {
@@ -51,7 +51,7 @@
       }
     },
     {
-      "title": "Missing safeguard",
+      "title": "Release with extra permissions",
       "type": "stat",
       "gridPos": {
         "x": 17,
@@ -109,7 +109,7 @@
         },
         "overrides": []
       },
-      "description": "Server-side admission check in the domain-health namespace at 2026-12-11T13:06:52+13:00",
+      "description": "Kubernetes checked the proposed release without starting it.",
       "id": 1,
       "transparent": false
     }
