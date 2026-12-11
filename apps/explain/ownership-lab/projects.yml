@@ -1,0 +1,27 @@
+---
+- name: Connect the ownership exercise to its GitOps definitions
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Check all three exercise namespaces before adoption
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ item }}"
+      loop: [fieldwork-media, fieldwork-photos, fieldwork-monitor]
+      register: ownership_namespaces
+
+    - name: Require the exercise marker on any existing namespace
+      ansible.builtin.assert:
+        that:
+          - item.resources | length == 0 or item.resources[0].metadata.labels.get('soyspray.vip/exercise') == 'ownership'
+      loop: "{{ ownership_namespaces.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: Register the scoped Argo project and main-branch application
+      kubernetes.core.k8s:
+        state: present
+        src: "{{ playbook_dir }}/control/{{ item }}.yaml"
+      loop: [project, application]

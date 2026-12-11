@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fieldwork-media
+  labels:
+    soyspray.vip/exercise: ownership
+    soyspray.vip/owner: boris
+    soyspray.vip/team: platform
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    soyspray.vip/review-due: '2027-01-11'
+    soyspray.vip/review-queue: repository-maintainers
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
