@@ -34,7 +34,7 @@ jobs:
           cd "$RUNNER_TEMP/qemu-probe/packages"
           apt-get -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download \
             qemu-system-x86 qemu-system-common qemu-system-data libpmem1 libfdt1 \
-            librdmacm1t64 libndctl6 libdaxctl1
+            librdmacm1t64 libndctl6 libdaxctl1 seabios
           for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
           export LD_LIBRARY_PATH="$RUNNER_TEMP/qemu-probe/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
@@ -46,3 +46,32 @@ jobs:
           "$binary" --version
           "$binary" -accel help
           df -B1 "$RUNNER_TEMP"
+      - name: Boot verified isolated guest and probe SSH
+        timeout-minutes: 5
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          curl --fail --location --retry 2 --max-time 90 -o guest.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
+          echo '7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  guest.img' | sha256sum --check
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$PWD/root/usr/bin/qemu-system-x86_64" -accel tcg -m 512 -smp 2 \
+            -L "$PWD/root/usr/share/seabios" -display none -monitor none \
+            -serial file:guest-serial.log -no-reboot \
+            -drive file=guest.img,format=qcow2,if=virtio \
+            -netdev user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:22222-:22 \
+            -device virtio-net-pci,netdev=net0 >qemu.log 2>&1 &
+          guest_pid=$!
+          trap 'kill "$guest_pid" 2>/dev/null || true; wait "$guest_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            kill -0 "$guest_pid" 2>/dev/null || { cat qemu.log; exit 1; }
+            if timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/22222; read -r -t 1 banner <&3; [[ "$banner" == SSH-* ]]' ; then
+              echo 'guest_ssh_banner=verified'
+              echo 'guest_provenance=cirros-0.6.3-pinned-sha256'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'Guest SSH did not become reachable within the bound' >&2
+          tail -30 guest-serial.log
+          cat qemu.log
+          exit 1
