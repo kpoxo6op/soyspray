@@ -36,9 +36,9 @@ export function renderFieldwork(source, destination) {
         return [key, `<figure class="pair ${key}"><figcaption>${escape(question)}</figcaption><div class="views">${views}</div></figure>`];
     }));
     const inlineDashboards = Object.fromEntries(pairs.map(({key, question, states}) => {
-        const views = states.map(({phase, uid, image, label}) => {
+        const views = states.map(({phase, uid, image, label, caption}) => {
             const panel = "/fieldwork/grafana/d/" + encodeURIComponent(uid) + "/report?theme=dark";
-            return `<div class="dashboard-period"><h4>${escape(phase)}<span class="phone-reading"> · ${escape(label)}</span></h4><div class="dashboard-panel" data-panel="${escape(panel)}" data-value="${escape(label)}" data-title="${escape(phase + " · " + question)}"><img src="snapshots/${escape(image)}" alt="${escape(phase + " · " + question + " · " + label)}"></div><a href="${escape(panel)}">Open in Grafana</a></div>`;
+            return `<div class="dashboard-period"><h4>${escape(phase)}<span class="phone-reading"> · ${escape(label)}</span></h4><figure class="dashboard-capture"><div class="dashboard-panel" data-panel="${escape(panel)}" data-value="${escape(label)}" data-title="${escape(phase + " · " + question)}"><img src="snapshots/${escape(image)}" alt="${escape(phase + " · " + question + " · " + label)}"></div><figcaption>${escape(caption)}</figcaption></figure><a href="${escape(panel)}">Open in Grafana</a></div>`;
         }).join("");
         return [key, `<figure class="dashboard-pair"><figcaption>${escape(question)}</figcaption>${views}</figure>`];
     }));
