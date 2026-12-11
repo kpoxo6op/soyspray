@@ -1,7 +1,7 @@
 # Cert-manager controllers
 
 Argo CD owns the existing cert-manager controller, webhook, cainjector and CRDs.
-The Jetstack chart pins the controllers to `v1.18.6`, with release and namespace
+The Jetstack chart pins the controllers to `v1.19.6`, with release and namespace
 `cert-manager`. The separate [certificate configuration](../cert-manager-config)
 Application owns issuers, certificates and reflection. This chart cannot manage
 Secrets, Issuers or Certificates through its AppProject.
@@ -22,10 +22,10 @@ The Helm startup check is disabled because admission is verified directly.
 
 Values preserve the existing DNS-01 arguments, pod DNS settings and leader
 namespace. Null solver-image and concurrency overrides retain the binary's
-existing defaults. During the 1.18 transition the controller retains the previous
-private-key reuse default at renewal. Review this gate before advancing another
-minor. The upstream revision history default becomes one CertificateRequest per
-Certificate. Check the etcd snapshot before rollout and validate admission, CA
+existing defaults. The controller retains private-key reuse at renewal. Version 1.19.6
+uses the ACME metrics label `action` and restricts direct writes to ACME
+Order and Challenge resources in the aggregated edit role. The default history
+limit is one CertificateRequest per Certificate. Check the etcd snapshot before rollout and validate admission, CA
 injection, issuance and existing TLS keys after the controllers roll.
 
 Automated pruning and empty-source deletion retain their false defaults; the
