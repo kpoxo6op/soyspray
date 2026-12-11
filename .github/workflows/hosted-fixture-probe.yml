@@ -121,13 +121,13 @@ jobs:
           sshopt='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR'
           for n in 1 2 3; do
             port=$((22222+n))
-            "$sshpass" -p 'cubswin:)' ssh $sshopt -p "$port" cirros@127.0.0.1 "sudo ip addr add 10.77.1.$n/24 dev eth1; sudo ip link set eth1 up"
+            "$sshpass" -p 'gocubsgo' ssh $sshopt -p "$port" cirros@127.0.0.1 "sudo ip addr add 10.77.1.$n/24 dev eth1; sudo ip link set eth1 up"
           done
-          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.1.2'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.1.2'
           # Guest 3 is on a separate point-to-point private link.
-          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'sudo ip addr add 10.77.2.1/24 dev eth2; sudo ip link set eth2 up'
-          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22225 cirros@127.0.0.1 'sudo ip addr add 10.77.2.3/24 dev eth1'
-          "$sshpass" -p 'cubswin:)' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.2.3'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'sudo ip addr add 10.77.2.1/24 dev eth2; sudo ip link set eth2 up'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22225 cirros@127.0.0.1 'sudo ip addr add 10.77.2.3/24 dev eth1'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.2.3'
           echo private_guest_connectivity=verified
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
