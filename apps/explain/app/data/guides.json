@@ -814,13 +814,18 @@
     "section": "Measure"
    },
    {
+    "id": "dated-readings",
+    "title": "When did the reservation change?",
+    "section": "Measure"
+   },
+   {
     "id": "capacity",
     "title": "The saving and the outage",
     "section": "Measure"
    },
    {
     "id": "security",
-    "title": "Do the disk monitors need API access?",
+    "title": "A missing setting slipped through",
     "section": "Discover"
    },
    {
@@ -835,17 +840,17 @@
    },
    {
     "id": "proposal",
-    "title": "The change I’d ask for",
-    "section": "Prioritise"
+    "title": "Make the safeguard a requirement",
+    "section": "Remediate"
    },
    {
     "id": "trial",
-    "title": "Try one node first",
+    "title": "A separate trial for the disk monitors",
     "section": "Remediate"
    },
    {
     "id": "close",
-    "title": "Two calls after the meeting",
+    "title": "What I’d tell the customer",
     "section": "Measure"
    }
   ]

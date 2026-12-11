@@ -33,7 +33,7 @@ export function renderFieldwork(source, destination) {
         for (const image of ["capacity.png", "security.png", "rack-december.jpg", "rack-rear.jpg"])
             cpSync(join(source, image), join(kit, image));
         const intro =
-            "# Soyspray in the terminal\n\nRun the Bash commands in this folder. Start with `./practice reset`. The replay uses Python 3 and the saved measurements. The live steps use kubectl, jq and your checkout at ~/code/soyspray. The Grafana exports use the captured-evidence datasource defined in provisioning/datasources/evidence.yaml.\n";
+            "# Soyspray in the terminal\n\nRun the Bash commands in this folder. Start with `./practice reset`. The replay uses Python 3 and the saved measurements. The live steps use kubectl, jq and your checkout at ~/code/soyspray. The dashboard exports read the saved December checks and your Grafana Prometheus datasource (UID prometheus).\n";
         const sections = scenes.map((s) =>
             [
                 "## " + s.section + " · " + s.title,
@@ -42,6 +42,7 @@ export function renderFieldwork(source, destination) {
                 s.command && "```bash\n" + s.command + "\n```",
                 s.output && "```text\n" + s.output + "\n```",
                 s.image && "![Grafana dashboard](" + s.image + ")",
+                s.image && "[Open in Grafana](https://grafana.soyspray.vip/d/" + (s.id === "capacity" ? "capacity-review/capacity-and-service-health" : "security-review/security-progress") + "?kiosk&theme=light)",
                 s.details,
                 s.link && "[" + s.link[0] + "](" + s.link[1] + ")",
                 "> " + s.talk,
@@ -78,7 +79,7 @@ export function renderFieldwork(source, destination) {
                 link,
             } = scene;
             const fullImage = image
-                ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id === "capacity" ? "Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue." : "Grafana security review showing two credential mounts, zero production fixes and three trial checks."}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a> · <a href="https://grafana.soyspray.vip/d/${id === "capacity" ? "capacity-review/capacity-and-service-health" : "security-review/security-progress"}?kiosk&amp;theme=light">Open in Grafana</a></figcaption></figure>`
+                ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id === "capacity" ? "Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue." : "Grafana security review showing which monitor settings Kubernetes accepted before and after the policy change."}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a> · <a href="https://grafana.soyspray.vip/d/${id === "capacity" ? "capacity-review/capacity-and-service-health" : "security-review/security-progress"}?kiosk&amp;theme=light">Open in Grafana</a></figcaption></figure>`
                 : "";
             const result = output
                 ? `<div class="result"><p class="caption">${command.includes("./practice oc") || id === "trial" ? "Local simulation" : id === "proposal" ? "Server-side dry run" : "Recorded output"}</p><pre>${escape(scene.excerpt || output)}</pre></div>`
