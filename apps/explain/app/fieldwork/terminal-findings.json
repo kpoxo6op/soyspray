@@ -1,0 +1,174 @@
+{
+  "discovery": [
+    {
+      "title": "Which projects had nobody to call?",
+      "rows": [
+        {
+          "command": "jq -r '.[0].workloads[] | [.namespace, (.owner // \"unassigned\")] | @tsv' evidence/ownership-history.json",
+          "output": "fieldwork-media\tunassigned\nfieldwork-monitor\tunassigned\nfieldwork-photos\tunassigned"
+        }
+      ],
+      "caption": "The inventory taken before the handover listed three projects with an empty contact field."
+    },
+    {
+      "title": "Did any disk have no claim?",
+      "rows": [
+        {
+          "command": "kubectl get pv --no-headers -o custom-columns=STATUS:.status.phase | sort | uniq -c",
+          "output": "     38 Bound"
+        }
+      ],
+      "caption": "All 38 volumes had a claim. This check gave me no unclaimed disk to remove."
+    }
+  ],
+  "capacity": [
+    {
+      "title": "How much CPU did we release?",
+      "rows": [
+        {
+          "command": "git -C ~/code/soyspray diff 852458ed^ 852458ed -- apps/memes/manifests/deployment.yaml | grep -E '^[-+] +cpu:'",
+          "output": "-            cpu: 250m\n+            cpu: 100m"
+        }
+      ],
+      "caption": "The removed line was the old reservation. The new one returned 150 millicores to the cluster."
+    }
+  ],
+  "risk": [
+    {
+      "title": "What did the first test allow?",
+      "rows": [
+        {
+          "command": "jq -r '.[0] | .missing_safeguard' evidence/admission-history.json",
+          "output": "accepted"
+        }
+      ],
+      "caption": "In the first server-side test Kubernetes accepted a copy of the monitor with its permission limit missing."
+    }
+  ],
+  "decisions": [
+    {
+      "title": "How close was the login disk to full?",
+      "rows": [
+        {
+          "command": "./disk-history | head -1",
+          "output": "2026-12-04T09:00:00+13:00 authentik-postgresql-4 6 MiB free"
+        }
+      ],
+      "caption": "Prometheus recorded 6 MiB free on the login database volume. I scheduled the storage change first."
+    }
+  ],
+  "approval": [
+    {
+      "title": "Who merged the ownership change?",
+      "rows": [
+        {
+          "command": "gh pr view 910 -R kpoxo6op/soyspray --json state,mergedBy --jq '[.state,.mergedBy.login] | @tsv'",
+          "output": "MERGED\tkpoxo6op"
+        }
+      ],
+      "caption": "The merge record names my GitHub account, kpoxo6op."
+    }
+  ],
+  "security": [
+    {
+      "title": "Would the same monitor pass today?",
+      "rows": [
+        {
+          "command": "./admission-check --live",
+          "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1"
+        }
+      ],
+      "caption": "Kubernetes accepted the running configuration and rejected the copy that could gain permissions. Both requests were dry runs."
+    }
+  ],
+  "owner": [
+    {
+      "title": "Who takes the call now?",
+      "rows": [
+        {
+          "command": "kubectl get ns -l soyspray.vip/exercise=ownership -L soyspray.vip/owner --no-headers | awk '{print $1, $NF}'",
+          "output": "fieldwork-media boris\nfieldwork-monitor boris\nfieldwork-photos boris"
+        }
+      ],
+      "caption": "All three projects now point to Boris, including the media project."
+    }
+  ],
+  "retire": [
+    {
+      "title": "Before removal · Was anything running or attached?",
+      "rows": [
+        {
+          "command": "kubectl -n fieldwork-media get deploy example \\\n  -o custom-columns=NAME:.metadata.name,COPIES:.spec.replicas",
+          "output": "NAME      COPIES\nexample   0"
+        },
+        {
+          "command": "kubectl -n fieldwork-media get pods,pvc,svc,ingress,cronjobs \\\n  -o json | jq '.items | length'",
+          "output": "0"
+        }
+      ],
+      "caption": "The deployment asked for zero copies. The second command counted its project’s pods, disk claims, services, incoming routes and scheduled jobs. All five lists were empty. Boris retired this practice deployment in PR #911."
+    },
+    {
+      "title": "After PR #911 · What remains?",
+      "rows": [
+        {
+          "command": "kubectl -n fieldwork-media get deploy,pods,pvc,svc,ingress,cronjobs",
+          "output": "No resources found in fieldwork-media namespace."
+        },
+        {
+          "command": "kubectl get deploy -A -l soyspray.vip/exercise=ownership --no-headers | awk '{print $1, $2}' | sort",
+          "output": "fieldwork-monitor example\nfieldwork-photos example"
+        }
+      ],
+      "caption": "Media has no deployment or dependent resources. The monitoring and photos examples are still present."
+    }
+  ],
+  "usage": [
+    {
+      "title": "Did the site still have a ready copy?",
+      "rows": [
+        {
+          "command": "./practice capacity | head -3",
+          "output": "WINDOW END (NZDT)  RESERVED  PEAK USED   AVAILABLE  CHECKS\n04 Dec 09:00       250m      0.34m       1          144\n06 Dec 09:00       100m      0.42m       1          144"
+        }
+      ],
+      "caption": "Each twelve-hour window had 144 readings. At every check, one copy was ready."
+    }
+  ],
+  "disk": [
+    {
+      "title": "How much space did the database regain?",
+      "rows": [
+        {
+          "command": "./disk-history --live",
+          "output": "2026-12-04T09:00:00+13:00 authentik-postgresql-4 6 MiB free\n2026-12-06T09:00:00+13:00 authentik-postgresql-4 5,196 MiB free"
+        }
+      ],
+      "caption": "These are Prometheus readings for the same disk. Free space rose during the resize and database recovery."
+    }
+  ],
+  "placement": [
+    {
+      "title": "Why could the other machines not take over?",
+      "rows": [
+        {
+          "command": "jq '.nodes, .web_placement.node_selector, .web_placement.reason' evidence/inventory.json",
+          "output": "[\n  \"node-1\",\n  \"node-2\"\n]\n{\n  \"kubernetes.io/hostname\": \"node-0\"\n}\n\"Unschedulable\""
+        }
+      ],
+      "caption": "During the outage Kubernetes saw node-1 and node-2. Memes required node-0, so the scheduler had nowhere to place it."
+    }
+  ],
+  "closeout": [
+    {
+      "title": "Who receives the next overdue review?",
+      "rows": [
+        {
+          "command": "kubectl get ns fieldwork-media -o go-template='{{index .metadata.annotations \"soyspray.vip/review-queue\"}}{{\"\\n\"}}'",
+          "output": "repository-maintainers"
+        }
+      ],
+      "caption": "The project sends the review to the repository maintainers, who can appoint a new contact."
+    }
+  ]
+}

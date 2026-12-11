@@ -92,6 +92,7 @@ tar -xzf fieldwork.tar.gz
 cd soyspray-fieldwork
 ./practice reset</pre><details><summary>Contents</summary><nav><ol>${[...new Set(scenes.map(s => s.section))].map(phase => `<li>${escape(phase)}<ol>${scenes.filter(s => s.section === phase).map(s => `<li><a href="#${s.id}">${escape(s.title)}</a></li>`).join("")}</ol></li>`).join("")}</ol></nav></details>${guideSections}</main></body></html>`);
     const story = JSON.parse(readFileSync(join(source, "story.json")));
+    const findings = JSON.parse(readFileSync(join(source, "terminal-findings.json")));
     const illustrations = {
         discovery: ["jd-discover.webp","Three service records have an empty owner field."],
         decisions: ["jd-prioritise.webp","Boris puts storage for logins ahead of CPU tuning for Memes."],
@@ -108,8 +109,12 @@ cd soyspray-fieldwork
         const tag = i === 0 ? "h1" : "h3";
         const picture = illustrations[id];
         const illustration = picture ? `<img class="engraving" src="${picture[0]}" alt="${escape(picture[1])}">` : "";
+        const terminal = (findings[id] || []).map(({title, rows, caption}) =>
+            `<figure class="terminal-finding"><h4>${escape(title)}</h4><pre>${rows.map(({command,output}) =>
+                `<code>$ ${escape(command)}</code>\n<samp>${escape(output)}</samp>`).join("\n\n")}</pre><figcaption>${escape(caption)}</figcaption></figure>`
+        ).join("");
         const photos = id === "brief" ? '<figure class="photos"><img src="rack-front-november.jpg" alt="Front of the three mini PCs in the printed rack"><img src="rack-rear-november.jpg" alt="Power and network cables at the rear"></figure>' : "";
-        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${id === "capacity" ? '<figure class="feed-preview"><div><img src="feed/wells.webp" alt="Three wishing wells captioned Well, well, well"><img src="feed/stovetop.webp" alt="A phone camera turned into a tiny stovetop"></div><figcaption>Memes serves one picture at a time. Two entries from the catalog, replayed in the app.</figcaption></figure>' : ""}${illustration}${inlineDashboards[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
+        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${id === "capacity" ? '<figure class="feed-preview"><div><img src="feed/wells.webp" alt="Three wishing wells captioned Well, well, well"><img src="feed/stovetop.webp" alt="A phone camera turned into a tiny stovetop"></div><figcaption>Memes serves one picture at a time. Two entries from the catalog, replayed in the app.</figcaption></figure>' : ""}${illustration}${terminal}${inlineDashboards[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
     }).join("\n");
     writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body>${readingMap}<main>${report}</main></body></html>`);
 }
