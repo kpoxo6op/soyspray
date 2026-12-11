@@ -168,6 +168,12 @@ grafana:
         orgId: 1
 
   additionalDataSources:
+    - name: Captured evidence
+      uid: captured-evidence
+      type: grafana-testdata-datasource
+      access: proxy
+      isDefault: false
+      editable: false
     - name: Loki
       uid: loki
       type: loki

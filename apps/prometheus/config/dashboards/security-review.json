@@ -1,0 +1,204 @@
+{
+  "uid": "security-review",
+  "title": "Security progress",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "Pacific/Auckland",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "tags": [
+    "customer-review"
+  ],
+  "links": [],
+  "panels": [
+    {
+      "title": "Domain monitor · 11 December 2026",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "## Kubernetes now turns away an incomplete configuration\nThe domain monitor kept running while its namespace gained a stricter rule for new pods."
+      },
+      "id": 1
+    },
+    {
+      "title": "What Kubernetes accepted on 11 December",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Check,Before · 12:58:58 NZDT,After · 13:06:52 NZDT\nUsual monitor settings,Accepted,Accepted\nCopy missing a safeguard,Accepted,Rejected\nMonitor copies ready,1,1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "minWidth": 90
+          }
+        },
+        "overrides": []
+      },
+      "description": "",
+      "id": 6
+    },
+    {
+      "title": "How we checked",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Kubernetes reviewed two test submissions each time. The second was a copy with one setting missing: the rule that stops the process gaining extra privileges. Neither test started a pod."
+      },
+      "id": 7
+    },
+    {
+      "title": "What stayed online",
+      "type": "text",
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "The same monitor pod was ready before and after the change. Prometheus reached it after the policy went live."
+      },
+      "id": 8
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Was Prometheus able to reach the monitor? · 1 means yes",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(up{namespace=\"domain-health\",job=\"domain-health\"})",
+          "legendFormat": "Reachable",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Available domain monitor copies",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(kube_deployment_status_replicas_available{namespace=\"domain-health\",deployment=\"domain-health\"})",
+          "legendFormat": "Available copies",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      }
+    }
+  ]
+}

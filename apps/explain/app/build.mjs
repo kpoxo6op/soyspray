@@ -2,6 +2,7 @@
 // content revision. `node build.mjs` writes dist/ (the shipped page, with UI SDK) and dist/network/ (the network
 // explainer, a 3D guide served from this image); `--plain` writes dist-plain/, the catalog with native controls
 // only, for the agent comparison.
+import { renderFieldwork } from './tools/render-fieldwork.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { renderShell } from './rsa/interface.js';
@@ -99,4 +100,5 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
     }
   }
 }
+if (!plain) renderFieldwork(resolve(here, 'fieldwork'), resolve(out, 'fieldwork'));
 console.log('built', out);

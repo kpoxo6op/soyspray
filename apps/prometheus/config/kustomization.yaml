@@ -2,6 +2,20 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 configMapGenerator:
+  - name: grafana-dashboard-capacity-review
+    files:
+      - dashboards/capacity-review.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
+  - name: grafana-dashboard-security-review
+    files:
+      - dashboards/security-review.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+
   - name: grafana-dashboard-gi-voice-health
     files:
       - dashboards/gi-voice-health.json

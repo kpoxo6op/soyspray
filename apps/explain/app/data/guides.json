@@ -750,6 +750,62 @@
   ]
  },
  {
+  "slug": "fieldwork",
+  "title": "Soyspray field notes",
+  "summary": "Inside a home Kubernetes cluster: a CPU change, an offline host and a new rule for the domain monitor.",
+  "path": "/fieldwork/",
+  "store": "explain.fieldwork.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "start",
+    "title": "The cluster I run at home",
+    "section": "Discover"
+   },
+   {
+    "id": "maintenance",
+    "title": "Room for maintenance",
+    "section": "Discover"
+   },
+   {
+    "id": "owner",
+    "title": "From a pod to its owner",
+    "section": "Analyse"
+   },
+   {
+    "id": "change",
+    "title": "One line for review",
+    "section": "Prioritise"
+   },
+   {
+    "id": "dated-readings",
+    "title": "When did the reservation change?",
+    "section": "Measure"
+   },
+   {
+    "id": "capacity",
+    "title": "The saving and the outage",
+    "section": "Measure"
+   },
+   {
+    "id": "security",
+    "title": "A missing setting slipped through",
+    "section": "Discover"
+   },
+   {
+    "id": "proposal",
+    "title": "Make the safeguard a requirement",
+    "section": "Remediate"
+   },
+   {
+    "id": "close",
+    "title": "What I’d tell the customer",
+    "section": "Measure"
+   }
+  ]
+ },
+ {
   "slug": "openshift",
   "title": "OpenShift",
   "summary": "Разбери работу кластера по шагам на одном примере.",
