@@ -25,3 +25,15 @@ jobs:
             if command -v "$binary" >/dev/null 2>&1; then printf '%s=present\n' "$binary"; else printf '%s=absent\n' "$binary"; fi
           done
           if grep -Eq '(^| )(vmx|svm)( |$)' /proc/cpuinfo; then echo virtualization_flag=present; else echo virtualization_flag=absent; fi
+      - name: Check unprivileged software emulator availability
+        timeout-minutes: 3
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root"
+          cd "$RUNNER_TEMP/qemu-probe/packages"
+          apt-get download qemu-system-x86 qemu-system-common qemu-system-data
+          for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
+          binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
+          "$binary" --version
+          "$binary" -accel help
+          df -B1 "$RUNNER_TEMP"
