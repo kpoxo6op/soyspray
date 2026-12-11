@@ -23,6 +23,15 @@
       ansible.builtin.systemd_service:
         name: soyspray-native-obsidian-proxy.socket
         state: started
+    - name: Install the reviewed receiver verifier
+      ansible.builtin.copy:
+        src: native.py
+        dest: /opt/soyspray-native-home/native.py
+        owner: root
+        group: root
+        mode: "0600"
     - name: Verify the actual LAN endpoint and access policy
-      ansible.builtin.command: /usr/bin/python3 /opt/soyspray-native-home/native.py lan obsidian
+      ansible.builtin.command: >-
+        /usr/bin/python3 /opt/soyspray-native-home/native.py lan obsidian
+        {{ "--offline-immich" if obsidian_offline_immich | default(false) | bool else "" }}
       changed_when: false
