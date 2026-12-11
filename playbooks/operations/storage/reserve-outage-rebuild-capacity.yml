@@ -1,0 +1,85 @@
+---
+- name: Release bounded scheduling capacity for outage replica recovery
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/config"
+    allocation: 8589934592
+    disks:
+      - {node: node-0, disk: replacement-pny-500gb, uuid: 942da1e5-f14f-42ed-86d6-8d690b040efc, old: 67223525376}
+      - {node: node-2, disk: default-disk-bb1706d0bbee1156, uuid: 062dcb89-f3cf-4eb3-af9d-683c0372e83a, old: 62928558080}
+  tasks:
+    - name: Read scheduling safeguards
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Setting
+        namespace: longhorn-system
+        name: "{{ item }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+      loop:
+        - storage-over-provisioning-percentage
+        - storage-minimal-available-percentage
+      register: safeguards
+
+    - name: Require unchanged scheduling safeguards
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - safeguards.results[0].resources | length == 1
+          - safeguards.results[0].resources[0].value | int == 100
+          - safeguards.results[1].resources | length == 1
+          - safeguards.results[1].resources[0].value | int == 25
+
+    - name: Read target nodes
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ item.node }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+      loop: "{{ disks }}"
+      loop_control:
+        label: "{{ item.node }}"
+      register: nodes
+
+    - name: Verify both disks before any change
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - item.resources | length == 1
+          - item.resources[0].spec.allowScheduling
+          - item.resources[0].spec.disks[item.item.disk].path == '/storage'
+          - item.resources[0].spec.disks[item.item.disk].diskType == 'filesystem'
+          - item.resources[0].spec.disks[item.item.disk].allowScheduling
+          - not item.resources[0].spec.disks[item.item.disk].evictionRequested
+          - item.resources[0].spec.disks[item.item.disk].storageReserved | int in [item.item.old | int, (item.item.old | int - allocation | int)]
+          - item.resources[0].status.diskStatus[item.item.disk].diskUUID == item.item.uuid
+          - item.resources[0].status.diskStatus[item.item.disk].storageMaximum == 491106508800
+          - item.resources[0].status.diskStatus[item.item.disk].storageAvailable | int - allocation | int > 245553254400
+          - item.resources[0].status.diskStatus[item.item.disk].storageScheduled | int <= 491106508800 - (item.item.old | int - allocation | int)
+          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
+          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
+      loop: "{{ nodes.results }}"
+      loop_control:
+        label: "{{ item.item.node }}"
+
+    - name: Change only the verified disk reservation
+      kubernetes.core.k8s_json_patch:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ item.item.node }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+        patch: >-
+          {{ [
+            {'op': 'test', 'path': '/metadata/uid', 'value': item.resources[0].metadata.uid},
+            {'op': 'test', 'path': '/metadata/resourceVersion', 'value': item.resources[0].metadata.resourceVersion},
+            {'op': 'test', 'path': '/spec/disks/' + item.item.disk + '/storageReserved', 'value': item.item.old},
+            {'op': 'replace', 'path': '/spec/disks/' + item.item.disk + '/storageReserved', 'value': item.item.old | int - allocation | int}
+          ] }}
+      loop: "{{ nodes.results }}"
+      loop_control:
+        label: "{{ item.item.node }}"
+      when: item.resources[0].spec.disks[item.item.disk].storageReserved | int == item.item.old | int
