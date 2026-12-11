@@ -17,6 +17,7 @@ export function renderFieldwork(source, destination) {
         "literata.woff2",
         "OFL.txt",
         "style.css",
+        "report.css",
         "player.js",
         "capacity.png",
         "security.png",
@@ -76,59 +77,20 @@ export function renderFieldwork(source, destination) {
 tar -xzf fieldwork.tar.gz
 cd soyspray-fieldwork
 ./practice reset</pre><details><summary>Contents</summary><nav><ol>${scenes.map(s => `<li><a href="#${s.id}">${escape(s.title)}</a></li>`).join("")}</ol></nav></details>${guideSections}</main></body></html>`);
-    const readings = JSON.parse(readFileSync(join(source, "kit/evidence/capacity-history.json"))).points;
-    const readingOptions = readings.map(({at, cores, copies}) => {
-        const label = at.slice(8, 10) + " Dec · " + at.slice(11, 16);
-        const reservation = cores === null ? "No CPU sample" : Math.round(cores * 1000) + " millicores reserved";
-        const available = copies === null ? "no replica sample" : copies + (copies === 1 ? " available copy" : " available copies");
-        return `<option value="${reservation} · ${available}">${label}</option>`;
-    }).join("");
-    const story = scenes.filter(scene => scene.present);
-    const chapters = story
-        .map((scene, index) => {
-            const {
-                id,
-                title,
-                body,
-                section,
-                output,
-                command,
-                details,
-                talk,
-                image,
-                link,
-            } = scene;
-            const fullImage = image
-                ? `<figure><a href="${image}"><img width="1440" height="800" src="${image}" alt="${id === "capacity" ? "Grafana capacity review with reservations of 250 and 100 millicores and the recent placement issue." : "Grafana security review showing which monitor settings Kubernetes accepted before and after the policy change."}"></a><figcaption>Grafana capture · 11 December 2026 · <a href="${image}">Full size</a> · <a href="https://grafana.soyspray.vip/d/${id === "capacity" ? "capacity-review/capacity-and-service-health" : "security-review/security-progress"}?kiosk&amp;theme=light">Open in Grafana</a></figcaption></figure>`
-                : "";
-            const result = id === "dated-readings"
-                ? `<div class="reading"><label for="reading-date">Reading in Auckland time</label><select id="reading-date">${readingOptions}</select><output for="reading-date" id="reading-value">${Math.round(readings[0].cores * 1000)} millicores reserved · ${readings[0].copies} available copy</output></div>`
-                : output
-                ? `<div class="result"><p class="caption">${command.includes("./practice oc") || id === "trial" ? "Local simulation" : id === "proposal" ? "Server-side dry run" : "Recorded output"}</p><pre>${escape(scene.excerpt || output)}</pre></div>`
-                : "";
-            const terminal = command
-                ? `<details><summary>Run this step</summary><div class="terminal"><button type="button" class="copy">Copy command</button><pre><code>${escape(command)}</code></pre></div>${scene.excerpt ? `<p class="caption">Full recorded output</p><pre>${escape(output)}</pre>` : ""}</details>`
-                : "";
-            const first =
-                id === "start" ? '<figure class="rack-photos"><div><a href="rack-december.jpg"><img src="rack-december.jpg" alt="Three mini PCs stacked in the yellow printed rack" width="619" height="1100"></a><a href="rack-rear.jpg"><img src="rack-rear.jpg" alt="Rear view of the same rack with its network and power cables" width="619" height="1100"></a></div><figcaption>Soyspray rack · December 2024</figcaption></figure>' : id === "maintenance"
-                    ? '<div class="opening-figure"><span>79<span class="unit">mCPU</span></span><p>Scheduling shortfall recorded in the change request</p></div>'
-                    : "";
-            return `<article id="${id}"${id === "start" ? ' class="cover"' : image ? ' class="with-image"' : ""}><div class="chapter"><p class="phase"><span class="section-name">${id === "start" ? "Soyspray" : escape(section)}</span> · <span class="count">${index + 1} of ${story.length}</span></p><h1>${escape(title)}</h1><p class="body">${escape(body)}</p>${first}${result}${fullImage}</div><div class="practice">${terminal}<details><summary>Speaker notes</summary><blockquote>${escape(talk)}</blockquote>${details ? `<p>${escape(details)}</p>` : ""}${link ? `<p><a href="${escape(link[1])}">${escape(link[0])}</a></p>` : ""}</details></div></article>`;
-        })
-        .join("\n");
-    const toc = story
-        .map(
-            (s, i) =>
-                `<li><a href="#${s.id}">${i + 1}. ${escape(s.title)}</a></li>`,
-        )
-        .join("");
-    writeFileSync(
-        join(destination, "index.html"),
-        `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Soyspray field notes · Explain</title><link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"><script defer src="player.js"></script></head><body>
-<header><a href="/en/">Explain</a><span>Soyspray field notes</span><details id="contents"><summary>Contents</summary><nav aria-label="Contents"><a href="guide.html">Terminal guide</a><ol>${toc}</ol></nav></details></header>
-<main>${chapters}</main>
-<footer><div class="controls" aria-label="Playback"><button id="back" type="button">← Back</button><button id="play" type="button">Play tour</button><button id="next" type="button">Next →</button></div><a id="setup" href="guide.html">Terminal guide</a></footer>
-</body></html>`,
-    );
+    const story = JSON.parse(readFileSync(join(source, "story.json")));
+    const history = JSON.parse(readFileSync(join(source, "kit/evidence/capacity-history.json"))).points;
+    const before = history[0].cores * 1000;
+    const after = history.find(row => row.at.startsWith("2026-12-05T12")).cores * 1000;
+    const bar = (name, value) => `<div class="bar-row"><span>${name}</span><strong style="width:${value / before * 100}%">${value}</strong></div>`;
+    const figures = {
+        start: '<figure class="photos"><img src="rack-december.jpg" alt="Three mini PCs stacked in the yellow rack"><img src="rack-rear.jpg" alt="Power and network cables behind the rack"></figure>',
+        capacity: `<figure class="chart"><figcaption>CPU reserved for Memes, in millicores</figcaption>${bar("Before", before)}${bar("After", after)}</figure>`,
+        security: '<figure class="chart"><figcaption>Monitor configuration missing the safeguard</figcaption><div class="policy-row"><span>Before</span><strong>Accepted</strong></div><div class="policy-row"><span>After</span><strong>Blocked</strong></div></figure>'
+    };
+    const dashboards = {capacity:"capacity-review/capacity-and-service-health", security:"security-review/security-progress"};
+    const report = story.map(({id,title,body,after}, i) => {
+        const tag = i === 0 ? "h1" : "h2";
+        return `<section id="${id}"><${tag}>${escape(title)}</${tag}><p>${escape(body)}</p>${figures[id] || ""}${after ? `<p>${escape(after)}</p>` : ""}${dashboards[id] ? `<a href="https://grafana.soyspray.vip/d/${dashboards[id]}?kiosk&amp;theme=light">Open in Grafana</a>` : ""}</section>`;
+    }).join("\n");
+    writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body><main>${report}</main></body></html>`);
 }

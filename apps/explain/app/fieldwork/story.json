@@ -1,0 +1,21 @@
+[
+  {
+    "id": "start", "title": "Inside Soyspray",
+    "body": "These three mini PCs run our photo library, home automation and TV. I built their rack and look after the services. When one machine needs maintenance, the other two have to carry its work."
+  },
+  {
+    "id": "capacity", "title": "Making room for maintenance",
+    "body": "The cluster was short by 79 millicores of CPU. One small website, Memes, had a quarter of a core set aside. Even its busiest minute in the previous month used less than one millicore.",
+    "after": "Reducing the reservation freed 150 millicores. The site could still use a full core when it needed one. In the two twelve-hour windows we compared, it had a copy ready at every five-minute check."
+  },
+  {
+    "id": "security", "title": "A safer way to deploy the monitor",
+    "body": "The domain monitor checks whether our sites are reachable. Its settings stop the process gaining extra privileges. Kubernetes used to accept a new copy even if someone left that safeguard out.",
+    "after": "We turned on the restricted policy for the monitor’s namespace and submitted the same two configurations again. The usual one passed. Kubernetes rejected the one with the missing safeguard. Both checks were dry runs. The original monitor kept reporting."
+  },
+  {
+    "id": "placement", "title": "One service still needs a second home",
+    "body": "Later that week the Memes host went offline. Two other machines were running, but the site was tied to that one host. Its available copies fell to zero.",
+    "after": "The next job is to check where its data can be mounted with the service owner. Then we can choose a second host and try moving the site there during maintenance."
+  }
+]

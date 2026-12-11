@@ -19,34 +19,28 @@
   "links": [],
   "panels": [
     {
-      "title": "Domain monitor · 11 December 2026",
-      "type": "text",
+      "title": "Before · monitor with the safeguard missing",
+      "type": "stat",
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 24,
-        "h": 4
+        "w": 12,
+        "h": 8
       },
       "options": {
-        "mode": "markdown",
-        "content": "## Kubernetes now turns away an incomplete configuration\nThe domain monitor kept running while its namespace gained a stricter rule for new pods."
-      },
-      "id": 1
-    },
-    {
-      "title": "What Kubernetes accepted on 11 December",
-      "type": "table",
-      "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 24,
-        "h": 6
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 76
         }
       },
       "datasource": {
@@ -61,50 +55,94 @@
             "uid": "captured-evidence"
           },
           "scenarioId": "csv_content",
-          "csvContent": "Check,Before · 12:58:58 NZDT,After · 13:06:52 NZDT\nUsual monitor settings,Accepted,Accepted\nCopy missing a safeguard,Accepted,Rejected\nMonitor copies ready,1,1"
+          "csvContent": "Value\n0"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "custom": {
-            "align": "left",
-            "minWidth": 90
-          }
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Accepted",
+                  "color": "dark-orange"
+                },
+                "1": {
+                  "text": "Blocked",
+                  "color": "semi-dark-green"
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
-      "description": "",
-      "id": 6
+      "description": "150 divided by the original 250 millicores.",
+      "id": 1
     },
     {
-      "title": "How we checked",
-      "type": "text",
-      "gridPos": {
-        "x": 0,
-        "y": 10,
-        "w": 12,
-        "h": 5
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "Kubernetes reviewed two test submissions each time. The second was a copy with one setting missing: the rule that stops the process gaining extra privileges. Neither test started a pod."
-      },
-      "id": 7
-    },
-    {
-      "title": "What stayed online",
-      "type": "text",
+      "title": "After · monitor with the safeguard missing",
+      "type": "stat",
       "gridPos": {
         "x": 12,
-        "y": 10,
+        "y": 0,
         "w": 12,
-        "h": 5
+        "h": 8
       },
       "options": {
-        "mode": "markdown",
-        "content": "The same monitor pod was ready before and after the change. Prometheus reached it after the policy went live."
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 76
+        }
       },
-      "id": 8
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "captured-evidence"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "captured-evidence"
+          },
+          "scenarioId": "csv_content",
+          "csvContent": "Value\n1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Accepted",
+                  "color": "dark-orange"
+                },
+                "1": {
+                  "text": "Blocked",
+                  "color": "semi-dark-green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "description": "150 divided by the original 250 millicores.",
+      "id": 2
     },
     {
       "id": 9,
@@ -112,8 +150,8 @@
       "title": "Was Prometheus able to reach the monitor? · 1 means yes",
       "gridPos": {
         "x": 0,
-        "y": 15,
-        "w": 12,
+        "y": 8,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -158,9 +196,9 @@
       "type": "timeseries",
       "title": "Available domain monitor copies",
       "gridPos": {
-        "x": 12,
-        "y": 15,
-        "w": 12,
+        "x": 0,
+        "y": 16,
+        "w": 24,
         "h": 8
       },
       "datasource": {

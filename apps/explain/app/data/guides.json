@@ -760,48 +760,23 @@
   "chapters": [
    {
     "id": "start",
-    "title": "The cluster I run at home",
-    "section": "Discover"
-   },
-   {
-    "id": "maintenance",
-    "title": "Room for maintenance",
-    "section": "Discover"
-   },
-   {
-    "id": "owner",
-    "title": "From a pod to its owner",
-    "section": "Analyse"
-   },
-   {
-    "id": "change",
-    "title": "One line for review",
-    "section": "Prioritise"
-   },
-   {
-    "id": "dated-readings",
-    "title": "When did the reservation change?",
-    "section": "Measure"
+    "title": "Inside Soyspray",
+    "section": "Soyspray"
    },
    {
     "id": "capacity",
-    "title": "The saving and the outage",
-    "section": "Measure"
+    "title": "Making room for maintenance",
+    "section": "Soyspray"
    },
    {
     "id": "security",
-    "title": "A missing setting slipped through",
-    "section": "Discover"
+    "title": "A safer way to deploy the monitor",
+    "section": "Soyspray"
    },
    {
-    "id": "proposal",
-    "title": "Make the safeguard a requirement",
-    "section": "Remediate"
-   },
-   {
-    "id": "close",
-    "title": "What I’d tell the customer",
-    "section": "Measure"
+    "id": "placement",
+    "title": "One service still needs a second home",
+    "section": "Soyspray"
    }
   ]
  },
