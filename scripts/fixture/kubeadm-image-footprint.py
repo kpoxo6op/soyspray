@@ -73,7 +73,11 @@ for image in images:
             raise ValueError("inconsistent layer size")
         unique_layers[key] = size
     print(
-        image, digest, "compressed_layer_bytes=" + str(sum(x["size"] for x in layers)), flush=True
+        image,
+        digest,
+        "config_digest=" + manifest["config"]["digest"],
+        "compressed_layer_bytes=" + str(sum(x["size"] for x in layers)),
+        flush=True,
     )
 print("unique_compressed_layer_bytes=" + str(sum(unique_layers.values())))
 print(
