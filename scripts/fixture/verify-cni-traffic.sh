@@ -5,10 +5,36 @@ set -euo pipefail
 config=$1 production=$2 fixture=$3 key=$4 known=$5
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 guard() {
-  python3 "$here/check-cluster-identity.py" --kubeconfig "$config" --production-uid-file "$production" >/dev/null
-  test "$(kubectl --kubeconfig "$config" get namespace kube-system -o jsonpath='{.metadata.uid}')" = "$(cat "$fixture")"
-  kubectl --kubeconfig "$config" get nodes -o json | python3 "$here/check-node-addresses.py" >/dev/null
+  local actual expected
+  timeout 15 python3 "$here/check-cluster-identity.py" --kubeconfig "$config" --production-uid-file "$production" >/dev/null || return 1
+  actual=$(timeout 15 kubectl --kubeconfig "$config" get namespace kube-system -o jsonpath='{.metadata.uid}') || return 1
+  expected=$(cat "$fixture") || return 1
+  test -n "$actual" && test -n "$expected" && test "$actual" = "$expected" || return 1
+  timeout 15 kubectl --kubeconfig "$config" get nodes -o json | python3 "$here/check-node-addresses.py" >/dev/null || return 1
 }
+# Preserve bounded, non-secret failure evidence before the disposable guests exit.
+# Never query an unverified cluster, including when the initial guard fails.
+diagnose() {
+  rc=$?
+  trap - ERR
+  if guard >/dev/null 2>&1; then
+    echo 'fixture_cni_failure_diagnostics=begin' >&2
+    timeout 15 kubectl --kubeconfig "$config" -n kube-flannel get pods -o json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    pods = json.load(sys.stdin)["items"]
+    print("flannel_pod_count=" + str(len(pods)))
+    for pod in pods:
+        phase = pod.get("status", {}).get("phase", "Unknown")
+        print("flannel_pod_phase=" + (phase if phase in {"Pending", "Running", "Succeeded", "Failed", "Unknown"} else "Unknown"))
+except (ValueError, KeyError, TypeError):
+    print("flannel_pod_diagnostics=unavailable")
+' >&2 || true
+    echo 'fixture_cni_failure_diagnostics=end' >&2
+  fi
+  exit "$rc"
+}
+trap diagnose ERR
 guard
 opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$known" -o ConnectTimeout=5)
 # Authenticate every guest before any test workload is created.
