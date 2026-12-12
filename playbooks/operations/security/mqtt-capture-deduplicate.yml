@@ -9,6 +9,7 @@
         that:
           - mqtt_capture_pod | default('') == 'mosquitto-66d6fc7d55-tfwqz'
           - mqtt_capture_old_pids | default('') == '15,21'
+          - mqtt_capture_pod_uid | default('') | length > 0
     - name: Inspect broker pod identity
       ansible.builtin.command:
         argv:
@@ -25,6 +26,7 @@
     - name: Verify broker is ready and container has not restarted
       ansible.builtin.assert:
         that:
+          - (broker.stdout | from_json).metadata.uid == mqtt_capture_pod_uid
           - (broker.stdout | from_json).status.containerStatuses[0].ready
           - (broker.stdout | from_json).status.containerStatuses[0].restartCount == 16
     - name: Terminate only the older duplicate captures after exact process checks
