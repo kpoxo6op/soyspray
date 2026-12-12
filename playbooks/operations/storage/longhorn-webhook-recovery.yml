@@ -10,6 +10,9 @@
   tasks:
     - name: Run guarded recovery or read-only preflight
       ansible.builtin.command:
-        argv: "{{ [ansible_playbook_python, playbook_dir + '/longhorn_webhook_recovery.py', '--kubeconfig', kubeconfig_path] + (['--apply'] if longhorn_webhook_recovery_apply | bool and not ansible_check_mode else []) }}"
+        argv: >-
+          {{ [ansible_playbook_python, playbook_dir + '/longhorn_webhook_recovery.py',
+              '--kubeconfig', kubeconfig_path] +
+             (['--apply'] if longhorn_webhook_recovery_apply | bool and not ansible_check_mode else []) }}
       check_mode: false
       changed_when: longhorn_webhook_recovery_apply | bool and not ansible_check_mode
