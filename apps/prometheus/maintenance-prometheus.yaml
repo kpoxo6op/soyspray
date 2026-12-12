@@ -1,0 +1,112 @@
+{
+  "apiVersion": "monitoring.coreos.com/v1",
+  "kind": "Prometheus",
+  "metadata": {
+    "name": "soyspray-maintenance",
+    "namespace": "monitoring",
+    "annotations": {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"}
+  },
+  "spec": {
+    "serviceAccountName": "kube-prometheus-stack-prometheus",
+    "image": "quay.io/prometheus/prometheus:v3.6.0",
+    "version": "v3.6.0",
+    "imagePullPolicy": "IfNotPresent",
+    "serviceMonitorSelector": {
+      "matchLabels": {
+        "release": "kube-prometheus-stack"
+      }
+    },
+    "serviceMonitorNamespaceSelector": {},
+    "podMonitorSelector": {},
+    "podMonitorNamespaceSelector": {},
+    "probeSelector": {
+      "matchLabels": {
+        "release": "kube-prometheus-stack"
+      }
+    },
+    "probeNamespaceSelector": {},
+    "scrapeConfigSelector": {
+      "matchLabels": {
+        "release": "kube-prometheus-stack"
+      }
+    },
+    "scrapeConfigNamespaceSelector": {},
+    "ruleSelector": {
+      "matchLabels": {
+        "release": "kube-prometheus-stack"
+      }
+    },
+    "ruleNamespaceSelector": {},
+    "scrapeInterval": "60s",
+    "scrapeTimeout": "30s",
+    "evaluationInterval": "60s",
+    "resources": {
+      "limits": {
+        "cpu": "500m",
+        "memory": "1Gi"
+      },
+      "requests": {
+        "cpu": "150m",
+        "memory": "384Mi"
+      }
+    },
+    "securityContext": {
+      "fsGroup": 2000,
+      "runAsGroup": 2000,
+      "runAsNonRoot": true,
+      "runAsUser": 1000,
+      "seccompProfile": {
+        "type": "RuntimeDefault"
+      }
+    },
+    "portName": "http-web",
+    "walCompression": true,
+    "replicas": 1,
+    "retention": "1h",
+    "externalLabels": {
+      "cluster": "soyspray"
+    },
+    "affinity": {
+      "nodeAffinity": {
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "nodeSelectorTerms": [
+            {
+              "matchExpressions": [
+                {
+                  "key": "kubernetes.io/hostname",
+                  "operator": "NotIn",
+                  "values": [
+                    "node-2"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}
+---
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "soyspray-maintenance-prometheus",
+    "namespace": "monitoring",
+    "annotations": {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"}
+  },
+  "spec": {
+    "selector": {
+      "app.kubernetes.io/name": "prometheus",
+      "operator.prometheus.io/name": "soyspray-maintenance"
+    },
+    "ports": [
+      {
+        "name": "http-web",
+        "port": 9090,
+        "targetPort": 9090
+      }
+    ]
+  }
+}
