@@ -183,9 +183,10 @@ def inspect(ns, target):
         ),
         f"{ns}: two zero-lag synchronous streaming standbys required",
     )
-    backups = get(
-        ns, "backups.postgresql.cnpg.io", "-l", "cnpg.io/scheduled-backup=" + name + "-daily"
-    )["items"]
+    schedule = {"authentik": "authentik-postgresql-daily", "postgresql": "immich-db-daily-a"}[ns]
+    backups = get(ns, "backups.postgresql.cnpg.io", "-l", "cnpg.io/scheduled-backup=" + schedule)[
+        "items"
+    ]
     now = dt.datetime.now(dt.timezone.utc)
     require(
         any(
@@ -305,6 +306,15 @@ def run():
             item = next(x for x in current["clusters"] if x["namespace"] == ns)
             if item["primary"] == item["preferred"]:
                 continue
+            latest = get(ns, "clusters.postgresql.cnpg.io", item["cluster"])
+            require(
+                latest["metadata"]["uid"] == item["uid"]
+                and latest["metadata"]["resourceVersion"] == item["resourceVersion"]
+                and latest["status"]["currentPrimary"]
+                == latest["status"]["targetPrimary"]
+                == item["primary"],
+                f"{ns}: cluster changed after preflight; no switchover issued",
+            )
             # Record intent before the single native call. An interrupted or uncertain
             # call must never be reissued while the old primary remains selected.
             issued = STATE / (target.replace("-", "") + "-" + ns + "-cnpg-promotion-issued")
