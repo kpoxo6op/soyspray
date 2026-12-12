@@ -61,12 +61,3 @@ The Application uses server-side apply for large CNPG schemas. Server-side
 diff lets the Kubernetes API compare fields that the older Argo schema does
 not recognize. Client-side apply migration is disabled to avoid the large
 last-applied annotation.
-
-## Operator placement for node-0 maintenance
-
-After node-1 is readded and accepted, place the singleton CNPG operator on
-accepted node-2 before beginning the node-0 hop. A controller rollout briefly
-interrupts reconciliation; database pods and archive identities stay in place.
-Verify the rollout, operator-to-Barman connectivity, both RW endpoints and
-synchronous quorum, and Argo health before continuing. Revert this placement
-once node maintenance is complete and verify the controller again.
