@@ -10,7 +10,7 @@ The package keeps these Application identities and versions:
 
 | Application | Source | Version |
 | --- | --- | --- |
-| `kube-prometheus-stack` | `prometheus-community/kube-prometheus-stack` through Kustomize | `94.7.1` |
+| `kube-prometheus-stack` | `prometheus-community/kube-prometheus-stack` through Kustomize | `95.0.0` |
 | `prometheus-crds` | `prometheus-community/prometheus-operator-crds` | `33.0.2` |
 | `prometheus-config` | `apps/prometheus/config` | `main` |
 
