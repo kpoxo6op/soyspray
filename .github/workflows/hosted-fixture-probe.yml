@@ -304,7 +304,7 @@ jobs:
           du -B1 kube-images.tar
           df -B1 .
       - name: Boot three isolated Ubuntu guests
-        timeout-minutes: 16
+        timeout-minutes: 30
         run: |
           set -eu
           cd "$RUNNER_TEMP/qemu-probe"
@@ -422,5 +422,8 @@ jobs:
           # Validate the actual guest-only bootstrap configuration with the pinned binary.
           timeout 30 scp $opts -P 22231 "$GITHUB_WORKSPACE/scripts/fixture/kubeadm-init.yaml" fixture@127.0.0.1:/tmp/kubeadm-init.yaml
           timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/kubeadm-init.yaml; echo isolated_kubeadm_config=verified'
+          # Bootstrap only after isolation, binary, image, CRI and config checks pass.
+          # Bound the operation and retain guest diagnostics on failure.
+          timeout 480 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; if ! sudo timeout 420 kubeadm init --config /tmp/kubeadm-init.yaml > /tmp/fixture-init.log 2>&1; then sudo tail -100 /tmp/fixture-init.log; sudo journalctl -u kubelet --no-pager -n 80; exit 1; fi; sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw=/readyz; echo isolated_control_plane_ready=verified'
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
