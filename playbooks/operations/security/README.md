@@ -118,6 +118,9 @@ Run with the normal inventory and privilege flags, `-e target_node=node-2`
 and `--check`; use `-e mosquitto_apparmor_action=apply` only after the check.
 A changed existing local include or distro profile stops the operation.
 Inspect any new denial separately; this rule does not authorize broader access.
+The optional `mosquitto-apparmor-probe.yml` uses disposable files in a private
+mount namespace to check the same read and write paths under the loaded profile;
+it does not access the production volume or prove persistence rename behavior.
 Verify the actual MQTT broker, retained data and Zigbee service after recovery.
 After each other node upgrades to 26.04, check and apply the same operation
 before scheduling this workload there. A future distro fix can supersede it

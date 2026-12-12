@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preserve Ubuntu's enforced Mosquitto profile with one observed read rule."""
+"""Preserve Ubuntu's enforced Mosquitto profile with narrowly scoped rules."""
 
 import glob
 import hashlib
