@@ -21,6 +21,33 @@ resources:
 
 patches:
   - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  - target:
+      kind: StorageClass
+    patch: |-
+      apiVersion: storage.k8s.io/v1
+      kind: StorageClass
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  - target:
+      kind: Setting
+    patch: |-
+      apiVersion: longhorn.io/v1beta2
+      kind: Setting
+      metadata:
+        name: ignored
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  - target:
       kind: DaemonSet
       name: longhorn-manager
     patch: |-
