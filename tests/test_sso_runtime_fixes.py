@@ -55,5 +55,9 @@ def test_authentik_serializes_blueprint_work_on_one_worker() -> None:
     values = load_yaml("apps/authentik/manifests/values.yaml")
 
     assert values["worker"]["replicas"] == 1
+    assert values["worker"]["deploymentStrategy"]["type"] == "Recreate"
+    assert values["worker"].get("nodeSelector", {}) == {}
+    assert values["worker"]["pdb"] == {"enabled": True, "maxUnavailable": 1}
+    assert values["server"]["pdb"] == {"enabled": True, "minAvailable": 1}
     worker_env = {item["name"]: item["value"] for item in values["worker"]["env"]}
     assert worker_env["AUTHENTIK_WORKER__THREADS"] == "1"
