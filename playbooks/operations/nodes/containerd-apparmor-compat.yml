@@ -1,0 +1,34 @@
+---
+- name: Restore intended containerd stacked-peer permissions on Ubuntu 26.04
+  hosts: "{{ target_node | default('none') }}"
+  gather_facts: false
+  become: true
+  vars:
+    apparmor_action: inspect
+  tasks:
+    - name: Validate the exact target and action
+      ansible.builtin.assert:
+        that:
+          - target_node in ['node-0', 'node-1', 'node-2']
+          - inventory_hostname == target_node
+          - apparmor_action in ['inspect', 'apply']
+    - name: Inspect whether the target is absent from Kubernetes
+      ansible.builtin.command:
+        argv: [kubectl, get, node, "{{ target_node }}", -o, name, --ignore-not-found]
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      register: kubernetes_node
+    - name: Compare or update the existing enforced containerd profile
+      ansible.builtin.script:
+        cmd: >-
+          containerd-apparmor-compat.py {{ 'inspect' if ansible_check_mode else apparmor_action }}
+          {{ target_node }} {{ 'true' if kubernetes_node.stdout | trim == '' else 'false' }}
+        executable: /usr/bin/python3
+      check_mode: false
+      changed_when: apparmor_action == 'apply' and not ansible_check_mode
+      register: apparmor_result
+    - name: Report the exact policy result
+      ansible.builtin.debug:
+        var: apparmor_result.stdout_lines

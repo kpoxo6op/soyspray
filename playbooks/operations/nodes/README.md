@@ -211,3 +211,32 @@ previously healthy survivor replicas with no recorded failure. This does not
 prove current writes; verify recovery after release. It uses a resource-version test and
 removes only the specified ticket. Verify Longhorn detachment and workload
 recovery; it does not delete a volume, claim or snapshot.
+
+## Ubuntu 26.04 containerd AppArmor compatibility
+
+Containerd 2.3.5's generated enforced AppArmor profile does not allow its own
+stacked `//&unconfined` peers to exchange signals on the Ubuntu 26.04 kernel.
+That can stall PostgreSQL recovery. `containerd-apparmor-compat.yml` checks
+this exact runtime, Ubuntu release, active AppArmor restriction, generator and
+policy before applying the upstream stacked-peer signal and ptrace rules. It
+compiles the generated baseline and requires a byte-for-byte match with the
+loaded kernel policy; all other rules remain unchanged. It replaces only that
+profile in enforce mode, without restarting containerd or relaxing a sysctl.
+The original and patched source are kept root-only under
+`/var/lib/soyspray-apparmor-compat` for inspection and guarded rollback.
+
+Run check mode with the normal inventory and flags, setting
+`-e target_node=node-2`. Apply the same command with
+`-e apparmor_action=apply` only after its checks pass and while holding the
+shared maintenance lock. The policy update is idempotent for the exact pinned
+runtime and verified patched profile. On node-1 or node-0, run it after the
+Ubuntu reboot and physical identity checks and before the stock Kubespray
+rejoin. It can load the pinned profile if the host is not yet a Kubernetes Node;
+an absent policy on a joined Node fails closed. Verify the profile remains
+enforced and actual workloads exchange signals, reconnect and become healthy.
+The kernel policy must be rechecked after a runtime restart or host reboot.
+A future independently verified containerd upgrade containing the upstream fix
+can retire this compatibility operation.
+
+Upstream references: [containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
+and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487).
