@@ -62,13 +62,6 @@ diff lets the Kubernetes API compare fields that the older Argo schema does
 not recognize. Client-side apply migration is disabled to avoid the large
 last-applied annotation.
 
-## December node maintenance placement
-
-During the serial node-1 and node-0 upgrades, the Barman plugin
-is scheduled on the already accepted node-2. Merge this placement only after
-node-2 is readded, accepted and schedulable. The Barman plugin is a singleton: moving it interrupts plugin calls while
-it rolls out. PostgreSQL data pods are not moved by this change.
-Verify the rollout, Barman Service connectivity from the operator pod, CNPG
-primary and quorum health, and the affected Argo Application before a node
-hop. Revert this placement after the maintenance sequence and verify the new
-placement. A successful placement does not prove a backup or restore.
+The Barman singleton prefers a node separate from the CNPG operator. This is a
+scheduler preference, so either component can still recover if only one node
+is available. A placement change is not evidence of a completed backup or restore.
