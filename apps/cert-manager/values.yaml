@@ -6,6 +6,8 @@ global:
   leaderElection:
     namespace: kube-system
 extraArgs:
+# Preserve the existing key on renewal for Certificates without an explicit policy.
+- --feature-gates=DefaultPrivateKeyRotationPolicyAlways=false
 - --dns01-recursive-nameservers=1.1.1.1:53,8.8.8.8:53
 - --dns01-recursive-nameservers-only=true
 podDnsPolicy: ClusterFirst
