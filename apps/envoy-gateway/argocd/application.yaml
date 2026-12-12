@@ -6,6 +6,7 @@ metadata:
   labels:
     soyspray.vip/owner: platform
   annotations:
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
     soyspray.vip/data: none
     soyspray.vip/backup: not-required
