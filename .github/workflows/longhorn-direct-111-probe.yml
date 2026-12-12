@@ -10,6 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
+      - uses: actions/checkout@v4
+      - name: Install recovery client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/recovery-venv"
+          "$RUNNER_TEMP/recovery-venv/bin/pip" install kubernetes
       - name: Create disposable runner-kernel Kubernetes 1.35 host
         run: |
           set -euxo pipefail
@@ -105,6 +110,11 @@ jobs:
           old_ca=$(cat "$RUNNER_TEMP/old-ca")
           new_ca=$(kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle)
           test "$old_ca" != "$new_ca"
+          # Healthy trust must refuse before any mutation.
+          if "$RUNNER_TEMP/recovery-venv/bin/python" playbooks/operations/storage/longhorn_webhook_recovery.py --kubeconfig "$HOME/.kube/config" --apply; then
+            echo 'Recovery unexpectedly accepted healthy trust' >&2
+            exit 1
+          fi
           # Recreate the documented stale-trust condition on the disposable host.
           for kind in mutatingwebhookconfiguration validatingwebhookconfiguration; do
             name=longhorn-webhook-mutator
@@ -112,9 +122,8 @@ jobs:
             kubectl get "$kind" "$name" -o json | jq --arg ca "$old_ca" '[.webhooks | to_entries[] | {op:"replace",path:("/webhooks/" + (.key|tostring) + "/clientConfig/caBundle"),value:$ca}]' > "$RUNNER_TEMP/stale-patch.json"
             kubectl patch "$kind" "$name" --type=json --patch-file "$RUNNER_TEMP/stale-patch.json"
           done
-          kubectl delete mutatingwebhookconfiguration longhorn-webhook-mutator
-          kubectl delete validatingwebhookconfiguration longhorn-webhook-validator
-          kubectl -n longhorn-system delete pod -l app=longhorn-manager
+          "$RUNNER_TEMP/recovery-venv/bin/python" playbooks/operations/storage/longhorn_webhook_recovery.py --kubeconfig "$HOME/.kube/config"
+          "$RUNNER_TEMP/recovery-venv/bin/python" playbooks/operations/storage/longhorn_webhook_recovery.py --kubeconfig "$HOME/.kube/config" --apply
           kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
           # DaemonSet status can briefly describe the deleted pod as available.
           # Wait for both configurations to be recreated before checking trust.
