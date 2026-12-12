@@ -272,7 +272,7 @@ jobs:
           sha256sum pause-image.tar > pause-image.tar.sha256
           timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'echo guest_before_transfer; df -B1 /'
           timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
-          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images export --platform linux/amd64 resolved.tar registry.k8s.io/pause:3.10.1; sudo chmod a+r resolved.tar; python3 verify-image-export.py resolved.tar registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest resolved.tar; echo guest_after_import; df -B1 /'
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images export --platform linux/amd64 resolved.tar registry.k8s.io/pause:3.10.1; sudo chmod a+r resolved.tar; python3 verify-image-export.py resolved.tar registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest; sudo rm resolved.tar; echo guest_after_import; df -B1 /'
           echo pinned_image_offline_import=verified
           df -B1 "$RUNNER_TEMP"
       - name: Stage verified Kubernetes images for isolated guests
@@ -361,12 +361,21 @@ jobs:
               'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; command -v ping; test -z "$(dpkg --audit)"'
             echo "guest${n}_storage_dependencies=verified"
           done
+          # The runner verified official checksums above; verify again after transfer.
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          sha256sum kubeadm kubelet kubectl > kubernetes-binaries.sha256
+          for n in 1 2 3; do
+            port=$((22230+n))
+            timeout 120 scp $opts -P "$port" kubeadm kubelet kubectl kubernetes-binaries.sha256 fixture@127.0.0.1:/tmp/
+            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kubernetes-binaries.sha256; test "$(uname -m)" = x86_64; for binary in kubeadm kubelet kubectl; do chmod 0755 "$binary"; ./$binary --version | grep -F v1.35.4; done; echo guest_kubernetes_binaries=verified'
+            echo "guest${n}_kubernetes_binaries=verified"
+          done
           # Transfer the same digest-pinned set independently to each pristine guest.
           for n in 1 2 3; do
             port=$((22230+n))
             echo "guest${n}_before_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
             timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
-            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do sudo ctr -n k8s.io images export --platform linux/amd64 image-check.tar "$image"; sudo chmod a+r image-check.tar; python3 verify-image-export.py image-check.tar "$image" "$expected"; rm image-check.tar; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
+            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do sudo ctr -n k8s.io images export --platform linux/amd64 image-check.tar "$image"; sudo chmod a+r image-check.tar; python3 verify-image-export.py image-check.tar "$image" "$expected"; sudo rm image-check.tar; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
             echo "guest${n}_all_kube_images_verified"
           done
           # Two isolated point-to-point socket networks, no external guest route.
