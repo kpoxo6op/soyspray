@@ -61,3 +61,15 @@ The Application uses server-side apply for large CNPG schemas. Server-side
 diff lets the Kubernetes API compare fields that the older Argo schema does
 not recognize. Client-side apply migration is disabled to avoid the large
 last-applied annotation.
+
+## December node maintenance placement
+
+During the serial node-1 and node-0 upgrades, the operator and Barman plugin
+are scheduled on the already accepted node-2. Merge this placement only after
+node-2 is readded, accepted and schedulable. Both are single-replica control
+plane components: moving them interrupts reconciliation and Barman plugin
+calls while they roll out. PostgreSQL data pods are not moved by this change.
+Verify both rollouts, Barman Service connectivity from the operator pod, CNPG
+primary and quorum health, and the affected Argo Application before a node
+hop. Revert this placement after the maintenance sequence and verify the new
+placements. A successful placement does not prove a backup or restore.
