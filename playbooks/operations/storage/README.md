@@ -205,3 +205,15 @@ DaemonSet. Longhorn admission is unenforced until recreation: avoid concurrent
 Longhorn changes. The operation waits for matching trust, an endpoint and a
 server-side admission request. On partial failure stop and investigate; do not
 roll back the manager. Verify workloads and protected data separately.
+
+### Serial Longhorn 1.10 to 1.11 engine upgrade
+
+`longhorn-engine-111.yml` selects exactly one attached V1 volume by name and
+UID. Run `--check` with `-e longhorn_volume=... -e longhorn_volume_uid=...`,
+then apply with `-e longhorn_engine_apply=true` from a pushed revision under the
+shared maintenance lock. It requires manager 1.11.3, automatic engine upgrades
+turned off, and three running RW replicas on distinct nodes. A resource-version
+precondition rejects concurrent volume changes. It waits for the upgraded engine
+and three RW replicas; on timeout stop and inspect rather than retry blindly.
+Verify the application and its recovery evidence independently before and after
+each volume. Detached volumes and degraded volumes are deliberately excluded.

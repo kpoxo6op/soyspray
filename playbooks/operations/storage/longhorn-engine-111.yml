@@ -1,0 +1,19 @@
+---
+- name: Upgrade one healthy Longhorn V1 volume engine to 1.11.3
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/config"
+    longhorn_engine_apply: false
+  tasks:
+    - name: Check or upgrade the explicitly identified volume
+      ansible.builtin.command:
+        argv: >-
+          {{ [ansible_playbook_python, playbook_dir + '/longhorn_engine_111.py',
+              '--kubeconfig', kubeconfig_path, '--volume', longhorn_volume,
+              '--uid', longhorn_volume_uid] +
+             (['--apply'] if longhorn_engine_apply | bool and not ansible_check_mode else []) }}
+      check_mode: false
+      changed_when: longhorn_engine_apply | bool and not ansible_check_mode
