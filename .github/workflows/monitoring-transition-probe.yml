@@ -46,7 +46,7 @@ jobs:
           kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
           kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-uid"
           test -s "$RUNNER_TEMP/pvc-uid"
-          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-prometheus 19090:9090 > "$RUNNER_TEMP/forward.log" 2>&1 &
+          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19090:9090 > "$RUNNER_TEMP/forward.log" 2>&1 &
           for n in $(seq 1 60); do curl -fsS 'http://localhost:19090/api/v1/query?query=up' > "$RUNNER_TEMP/query-before.json" && break; sleep 2; done
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-before.json"
           date +%s > "$RUNNER_TEMP/query-time"
@@ -62,13 +62,14 @@ jobs:
           kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
           kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-after"
           cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-after"
-          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-prometheus 19091:9090 > "$RUNNER_TEMP/forward-after.log" 2>&1 &
+          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19091:9090 > "$RUNNER_TEMP/forward-after.log" 2>&1 &
           for n in $(seq 1 90); do curl -fsS "http://localhost:19091/api/v1/query?query=up&time=$(cat "$RUNNER_TEMP/query-time")" > "$RUNNER_TEMP/query-after.json" && break; sleep 2; done
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-after.json"
           kubectl -n monitoring rollout status deploy/monitor-grafana --timeout=180s
-          kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-operator --timeout=180s
+          kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-st-operator --timeout=180s
       - name: Failure diagnostics
         if: failure()
         run: |
-          kubectl -n monitoring get pods,pvc
+          cat "$RUNNER_TEMP/forward.log" "$RUNNER_TEMP/forward-after.log" 2>/dev/null || true
+          kubectl -n monitoring get pods,pvc,svc
           kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -50
