@@ -18,12 +18,12 @@ jobs:
           set -euxo pipefail
           command -v docker
           docker info
-          curl -fsSLo "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
           curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
           cd "$RUNNER_TEMP"
           sha256sum -c kind.sha256
-          chmod +x kind
-          ./kind create cluster --name cert-transition --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name cert-transition --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
           kubectl version
       - name: Install old release and issue certificate
         run: |
