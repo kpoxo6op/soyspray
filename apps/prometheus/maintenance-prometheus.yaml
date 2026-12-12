@@ -3,7 +3,8 @@
   "kind": "Prometheus",
   "metadata": {
     "name": "soyspray-maintenance",
-    "namespace": "monitoring"
+    "namespace": "monitoring",
+    "annotations": {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"}
   },
   "spec": {
     "serviceAccountName": "kube-prometheus-stack-prometheus",
@@ -92,7 +93,8 @@
   "kind": "Service",
   "metadata": {
     "name": "soyspray-maintenance-prometheus",
-    "namespace": "monitoring"
+    "namespace": "monitoring",
+    "annotations": {"argocd.argoproj.io/sync-options": "Prune=false,Delete=false"}
   },
   "spec": {
     "selector": {

@@ -9,5 +9,6 @@ helmCharts:
     valuesFile: values.yaml
 
 resources:
+  - maintenance-prometheus.yaml
   - authentik-forward-auth.yaml
   - smartctl-exporter-daemonset.yaml
