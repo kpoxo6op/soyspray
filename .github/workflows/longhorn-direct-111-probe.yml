@@ -53,6 +53,7 @@ jobs:
             sleep 5
           done
           kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle > "$RUNNER_TEMP/old-ca"
           kubectl create namespace longhorn-proof
           cat <<'YAML' | kubectl apply -f -
           apiVersion: v1
@@ -92,6 +93,28 @@ jobs:
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-after"
           volume=$(cat "$RUNNER_TEMP/volume-before")
           kubectl -n longhorn-system get volume "$volume" -o json | jq -e '.status.robustness == "healthy" and .status.state == "attached"'
+      - name: Exercise documented webhook recovery on stale trust
+        run: |
+          set -euo pipefail
+          old_ca=$(cat "$RUNNER_TEMP/old-ca")
+          new_ca=$(kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle)
+          test "$old_ca" != "$new_ca"
+          # Recreate the documented stale-trust condition on the disposable host.
+          for kind in mutatingwebhookconfiguration validatingwebhookconfiguration; do
+            name=longhorn-webhook-mutator
+            [ "$kind" != validatingwebhookconfiguration ] || name=longhorn-webhook-validator
+            kubectl get "$kind" "$name" -o json | jq --arg ca "$old_ca" '[.webhooks | to_entries[] | {op:"replace",path:("/webhooks/" + (.key|tostring) + "/clientConfig/caBundle"),value:$ca}]' > "$RUNNER_TEMP/stale-patch.json"
+            kubectl patch "$kind" "$name" --type=json --patch-file "$RUNNER_TEMP/stale-patch.json"
+          done
+          kubectl delete mutatingwebhookconfiguration longhorn-webhook-mutator
+          kubectl delete validatingwebhookconfiguration longhorn-webhook-validator
+          kubectl -n longhorn-system delete pod -l app=longhorn-manager
+          kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle | base64 -d | openssl x509 -noout -subject | grep -F 'CN = longhorn-webhook-ca'
+          test "$(kubectl -n longhorn-system get settings.longhorn.io current-longhorn-version -o jsonpath='{.value}')" = v1.11.3
+          kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-recovered"
+          cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-recovered"
+          test "$(kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}')" = "$(cat "$RUNNER_TEMP/pvc-before")"
       - name: Capture failure diagnostics
         if: failure()
         run: |
