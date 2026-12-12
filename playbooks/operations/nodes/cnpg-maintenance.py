@@ -400,6 +400,11 @@ def run():
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, marker)
+        directory = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
         print(f"{target}: CNPG readiness evidence written")
 
 
