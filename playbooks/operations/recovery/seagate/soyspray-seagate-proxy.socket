@@ -8,6 +8,7 @@ After=soyspray-seagate-verify.service network-online.target
 Wants=network-online.target
 
 [Socket]
+FreeBind=yes
 ListenStream=192.168.20.10:9443
 
 [Install]
