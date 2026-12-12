@@ -197,6 +197,12 @@ def inspect(ns, target):
         f"{ns}: two zero-lag synchronous streaming standbys required",
     )
     schedule = {"authentik": "authentik-postgresql-daily", "postgresql": "immich-db-daily-a"}[ns]
+    schedule_obj = get(ns, "scheduledbackups.postgresql.cnpg.io", schedule)
+    require(
+        schedule_obj["spec"]["cluster"]["name"] == name
+        and not schedule_obj["spec"].get("suspend", False),
+        f"{ns}: backup schedule is suspended or changed",
+    )
     backups = get(ns, "backups.postgresql.cnpg.io", "-l", "cnpg.io/scheduled-backup=" + schedule)[
         "items"
     ]
@@ -205,12 +211,29 @@ def inspect(ns, target):
         any(
             b.get("status", {}).get("phase") == "completed"
             and b["status"].get("stoppedAt")
+            and b["status"].get("endWal")
+            and b["spec"].get("cluster", {}).get("name") == name
+            and b["spec"].get("pluginConfiguration", {}).get("name")
+            == "barman-cloud.cloudnative-pg.io"
+            and any(
+                o.get("controller") and o.get("uid") == schedule_obj["metadata"]["uid"]
+                for o in b["metadata"].get("ownerReferences", [])
+            )
             and dt.timedelta(0)
             <= now - dt.datetime.fromisoformat(b["status"]["stoppedAt"].replace("Z", "+00:00"))
             < dt.timedelta(hours=26)
             for b in backups
         ),
         f"{ns}: no recent completed scheduled backup",
+    )
+    require(
+        sql(
+            ns,
+            primary,
+            "SELECT last_archived_time BETWEEN now()-interval '60 minutes' AND now() AND (last_failed_time IS NULL OR last_failed_time<last_archived_time) FROM pg_stat_archiver",
+        )
+        == "t",
+        f"{ns}: recent WAL archive success not established",
     )
     eps = get(ns, "endpointslice", "-l", "kubernetes.io/service-name=" + name + "-rw")
     active = {
