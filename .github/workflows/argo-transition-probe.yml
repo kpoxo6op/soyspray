@@ -149,6 +149,10 @@ jobs:
           kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v2.14.5/manifests/install.yaml
           kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+          kubectl -n argocd create secret generic envoy-oci-repository \
+            --from-literal=type=helm --from-literal=url=registry-1.docker.io/envoyproxy \
+            --from-literal=enableOCI=true
+          kubectl -n argocd label secret envoy-oci-repository argocd.argoproj.io/secret-type=repository
           cat <<'YAML' | kubectl apply -f -
           apiVersion: argoproj.io/v1alpha1
           kind: Application
@@ -156,9 +160,9 @@ jobs:
           spec:
             project: default
             source:
-              repoURL: oci://registry-1.docker.io/envoyproxy/gateway-helm
-              targetRevision: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
-              path: .
+              repoURL: registry-1.docker.io/envoyproxy
+              chart: gateway-helm
+              targetRevision: v1.10.1
               helm:
                 releaseName: envoy-gateway
                 skipCrds: true
