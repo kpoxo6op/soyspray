@@ -1,8 +1,7 @@
 # Envoy Gateway
 
 The Envoy Gateway Application installs the eight extension CRDs from v1.10.1
-alongside Gateway API v1.6.3. After the extensions are Established, Argo CD 3.6
-deploys the official controller chart by OCI digest into `envoy-gateway-system`.
+alongside Gateway API v1.6.3. After the extensions are Established, Argo CD deploys the checked-in official controller chart into `envoy-gateway-system`. The chart was extracted from OCI v1.10.1 digest `sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a`; review chart changes with each upgrade.
 The chart uses the inventory DNS domain and separately owned schemas. The
 existing ingress controller continues serving traffic until route cutover.
 

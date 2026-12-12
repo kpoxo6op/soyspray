@@ -16,9 +16,9 @@ spec:
     - repoURL: https://github.com/kpoxo6op/soyspray.git
       targetRevision: main
       path: apps/envoy-gateway/manifests
-    - repoURL: oci://registry-1.docker.io/envoyproxy/gateway-helm
-      targetRevision: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
-      path: .
+    - repoURL: https://github.com/kpoxo6op/soyspray.git
+      targetRevision: main
+      path: apps/envoy-gateway/chart
       helm:
         releaseName: envoy-gateway
         skipCrds: true
