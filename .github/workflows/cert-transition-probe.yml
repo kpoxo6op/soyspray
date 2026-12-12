@@ -52,7 +52,12 @@ jobs:
         run: |
           set -euxo pipefail
           helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.18.6 --set crds.enabled=true --set 'extraArgs[0]=--feature-gates=DefaultPrivateKeyRotationPolicyAlways=false' --wait --timeout 5m
-          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["second.example.invalid"]}}'
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["second.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["second.example.invalid"]}}' 
           for n in $(seq 1 90); do
             revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
             if [ "$revision" = 2 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
@@ -78,3 +83,9 @@ jobs:
           openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -noout -ext subjectAltName | grep -F 'DNS:third.example.invalid'
           openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -pubkey -noout > "$RUNNER_TEMP/key-119"
           cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-119"
+      - name: Capture admission diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n cert-manager get pods,svc,endpoints -o wide || true
+          kubectl -n cert-manager get events --sort-by=.lastTimestamp | tail -80 || true
+          kubectl -n cert-manager logs deploy/cert-manager-webhook --all-containers --tail=150 || true
