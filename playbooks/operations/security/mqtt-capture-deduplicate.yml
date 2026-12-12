@@ -1,0 +1,49 @@
+---
+- name: Stop only verified duplicate MQTT capture processes
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Require the exact recovery pod and process identities
+      ansible.builtin.assert:
+        that:
+          - mqtt_capture_pod | default('') == 'mosquitto-66d6fc7d55-tfwqz'
+          - mqtt_capture_old_pids | default('') == '15,21'
+    - name: Inspect broker pod identity
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - home-automation
+          - get
+          - pod
+          - "{{ mqtt_capture_pod }}"
+          - -o
+          - json
+      register: broker
+      changed_when: false
+    - name: Verify broker is ready and container has not restarted
+      ansible.builtin.assert:
+        that:
+          - (broker.stdout | from_json).status.containerStatuses[0].ready
+          - (broker.stdout | from_json).status.containerStatuses[0].restartCount == 16
+    - name: Terminate only the older duplicate captures after exact process checks
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - home-automation
+          - exec
+          - "{{ mqtt_capture_pod }}"
+          - --
+          - sh
+          - -ec
+          - |
+            for pair in 15:supervisor-zigbee-renew-dec10 21:terra-private-zigbee-dec10; do
+              pid=${pair%%:*}; id=${pair#*:}
+              test "$(tr '\0' ' ' < "/proc/$pid/cmdline" | cut -d ' ' -f 1)" = mosquitto_sub
+              tr '\0' ' ' < "/proc/$pid/cmdline" | grep -Fq -- "-i $id "
+              test "$(ps -o args | grep '[m]osquitto_sub' | grep -Fc -- "-i $id ")" -eq 2
+            done
+            kill -TERM 15 21
+      changed_when: true
