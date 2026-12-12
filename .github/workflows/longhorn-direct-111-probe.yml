@@ -30,6 +30,11 @@ jobs:
           helm repo update
           helm install longhorn longhorn/longhorn --namespace longhorn-system --create-namespace --version 1.10.0 --set-string defaultSettings.defaultReplicaCount=1 --set persistence.defaultClassReplicaCount=1 --wait --timeout 10m
           kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          for n in $(seq 1 120); do
+            if kubectl -n longhorn-system get daemonset longhorn-csi-plugin >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
           kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
           kubectl create namespace longhorn-proof
           cat <<'YAML' | kubectl apply -f -
