@@ -143,6 +143,78 @@ sudo nsenter -t "$pid" -n timeout 5 bash -c '</dev/tcp/'"$2"'/9090'
     return {p["metadata"]["name"]: p["metadata"]["uid"] for p in chosen}
 
 
+def confirmed_replay(ns, name, uid, system, primary, instances):
+    # Freeze a durable primary watermark so ordinary new writes cannot move the
+    # goalpost while the two synchronous standbys are being observed.
+    watermark = sql(ns, primary, "SELECT pg_current_wal_flush_lsn()")
+    require(re.fullmatch(r"[0-9A-F]+/[0-9A-F]+", watermark), f"{ns}: invalid WAL watermark")
+    deadline = time.monotonic() + 20
+    while True:
+        cluster = get(ns, "clusters.postgresql.cnpg.io", name)
+        require(
+            cluster["metadata"]["uid"] == uid
+            and cluster["status"]["currentPrimary"]
+            == cluster["status"]["targetPrimary"]
+            == primary,
+            f"{ns}: primary or cluster changed while checking replay",
+        )
+        rows = sql(
+            ns,
+            primary,
+            "SELECT application_name,state,sync_state,"
+            f"pg_wal_lsn_diff(replay_lsn,'{watermark}'::pg_lsn) FROM pg_stat_replication",
+        ).splitlines()
+        replicas = {
+            parts[0]: parts for parts in (row.split("|") for row in rows) if len(parts) == 4
+        }
+        try:
+            caught_up = set(replicas) == set(instances) - {primary} and all(
+                value[1] == "streaming" and value[2] in ("quorum", "sync") and int(value[3]) >= 0
+                for value in replicas.values()
+            )
+        except ValueError:
+            caught_up = False
+        if caught_up and time.monotonic() <= deadline:
+            require(
+                sql(
+                    ns,
+                    primary,
+                    "SELECT pg_is_in_recovery(),(pg_control_system()).system_identifier",
+                )
+                == "f|" + system,
+                f"{ns}: actual primary changed while checking replay",
+            )
+            latest = get(ns, "clusters.postgresql.cnpg.io", name)
+            require(
+                latest["metadata"]["uid"] == uid
+                and latest["status"]["currentPrimary"]
+                == latest["status"]["targetPrimary"]
+                == primary,
+                f"{ns}: primary changed after checking replay",
+            )
+            live_pods = get(ns, "pods", "-l", "cnpg.io/cluster=" + name)["items"]
+            live_pods = [
+                p
+                for p in live_pods
+                if p["metadata"].get("labels", {}).get("cnpg.io/podRole") == "instance"
+            ]
+            require(
+                {
+                    p["metadata"]["name"]: (p["metadata"]["uid"], p["spec"]["nodeName"])
+                    for p in live_pods
+                }
+                == {n: (p["metadata"]["uid"], p["spec"]["nodeName"]) for n, p in instances.items()}
+                and all(ready(p) for p in live_pods),
+                f"{ns}: instance identity or readiness changed while checking replay",
+            )
+            return watermark
+        require(
+            time.monotonic() < deadline,
+            f"{ns}: both synchronous standbys did not reach the fixed WAL watermark",
+        )
+        time.sleep(1)
+
+
 def inspect(ns, target):
     name, uid, system = CLUSTERS[ns]
     cluster = get(ns, "clusters.postgresql.cnpg.io", name)
@@ -182,20 +254,7 @@ def inspect(ns, target):
         == "f|" + system,
         f"{ns}: actual primary identity changed",
     )
-    rows = sql(
-        ns,
-        primary,
-        "SELECT application_name,state,sync_state,pg_wal_lsn_diff(pg_current_wal_lsn(),replay_lsn) FROM pg_stat_replication",
-    ).splitlines()
-    repl = {parts[0]: parts for parts in (r.split("|") for r in rows) if len(parts) == 4}
-    require(
-        set(repl) == set(byname) - {primary}
-        and all(
-            v[1] == "streaming" and v[2] in ("quorum", "sync") and v[3] == "0"
-            for v in repl.values()
-        ),
-        f"{ns}: two zero-lag synchronous streaming standbys required",
-    )
+    watermark = confirmed_replay(ns, name, uid, system, primary, byname)
     schedule = {"authentik": "authentik-postgresql-daily", "postgresql": "immich-db-daily-a"}[ns]
     schedule_obj = get(ns, "scheduledbackups.postgresql.cnpg.io", schedule)
     require(
@@ -263,6 +322,7 @@ def inspect(ns, target):
         "preferred": preferred,
         "pods": mapping,
         "resourceVersion": cluster["metadata"]["resourceVersion"],
+        "walWatermark": watermark,
     }
 
 
