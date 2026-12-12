@@ -276,7 +276,9 @@ jobs:
           digest=sha256:e5b941ef8f71de54dc3a13398226c269ba217d06650a21bd3afcf9d890cf1f41
           docker pull --platform linux/amd64 "$image@$digest"
           docker tag "$image@$digest" "$image:3.10.1"
-          config_digest=$(curl -fsSL "https://registry.k8s.io/v2/pause/manifests/$digest" -o pause-manifest.json; echo "${digest#sha256:}  pause-manifest.json" | sha256sum -c >&2; python3 -c 'import json; print(json.load(open("pause-manifest.json"))["config"]["digest"])')
+          curl -fsSL "https://registry.k8s.io/v2/pause/manifests/$digest" -o pause-manifest.json
+          echo "${digest#sha256:}  pause-manifest.json" | sha256sum -c >&2
+          config_digest=$(python3 -c 'import json; print(json.load(open("pause-manifest.json"))["config"]["digest"])')
           printf '%s\n' "$config_digest" > pause-config-digest
           docker save -o pause-image.tar "$image:3.10.1"
           sha256sum pause-image.tar > pause-image.tar.sha256
