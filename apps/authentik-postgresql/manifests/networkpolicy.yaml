@@ -30,6 +30,13 @@ spec:
             matchLabels:
               app.kubernetes.io/name: prometheus
               prometheus: kube-prometheus-stack-prometheus
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+              prometheus: soyspray-maintenance
       ports:
         - protocol: TCP
           port: 9187
