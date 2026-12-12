@@ -296,7 +296,13 @@ def gates(target):
             app["status"].get("availableReplicas", 0) == app["spec"]["replicas"],
             f"{namespace}/{deployment}: application replicas unavailable",
         )
-    for name in ("authentik", "authentik-postgresql", "immich", "immich-db-active-a"):
+    for name in (
+        "cnpg-operator",
+        "authentik",
+        "authentik-postgresql",
+        "immich",
+        "immich-db-active-a",
+    ):
         app = get("argocd", "applications.argoproj.io", name)
         require(
             app["status"]["sync"]["status"] == "Synced"
