@@ -127,3 +127,55 @@ jobs:
         run: |
           kubectl -n argocd describe application envoy-oci-probe || true
           kubectl -n argocd logs deploy/argocd-repo-server --tail=100 || true
+
+  oci-production-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Create isolated Kubernetes 1.35 cluster
+        run: |
+          set -euxo pipefail
+          curl -fsSLo "$RUNNER_TEMP/kind" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64.sha256sum" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
+          cd "$RUNNER_TEMP"
+          mv kind kind-linux-amd64
+          sha256sum -c kind-linux-amd64.sha256sum
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name argo-oci --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+      - name: Render Envoy Gateway OCI chart with Argo CD 2.14.5
+        run: |
+          set -euxo pipefail
+          kubectl create namespace argocd
+          kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v2.14.5/manifests/install.yaml
+          kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: argoproj.io/v1alpha1
+          kind: Application
+          metadata: {name: envoy-oci-probe, namespace: argocd}
+          spec:
+            project: default
+            source:
+              repoURL: oci://registry-1.docker.io/envoyproxy/gateway-helm
+              targetRevision: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
+              path: .
+              helm:
+                releaseName: envoy-gateway
+                skipCrds: true
+                valuesObject:
+                  crds: {enabled: false}
+                  kubernetesClusterDomain: cluster.local
+            destination: {server: https://kubernetes.default.svc, namespace: envoy-gateway-system}
+          YAML
+          for n in $(seq 1 120); do
+            state=$(kubectl -n argocd get application envoy-oci-probe -o jsonpath='{.status.sync.status}')
+            if [ "$state" = OutOfSync ]; then break; fi
+            sleep 5
+          done
+          test "$state" = OutOfSync
+          kubectl -n argocd get application envoy-oci-probe -o json | jq -e '[.status.resources[] | select(.kind == "Deployment" and .name == "envoy-gateway")] | length == 1'
+      - name: Capture OCI diagnostics
+        if: failure()
+        run: |
+          kubectl -n argocd describe application envoy-oci-probe || true
+          kubectl -n argocd logs deploy/argocd-repo-server --tail=100 || true
