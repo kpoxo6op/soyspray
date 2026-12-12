@@ -1,6 +1,6 @@
 ---
 - name: Probe the enforced Mosquitto profile in disposable chroot
-  hosts: "{{ target_node }}"
+  hosts: "{{ target_node | default('none') }}"
   gather_facts: false
   become: true
   tasks:
