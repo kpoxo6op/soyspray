@@ -135,6 +135,12 @@ jobs:
             [ "$kind" != validatingwebhookconfiguration ] || name=longhorn-webhook-validator
             kubectl get "$kind" "$name" -o json | jq -e --arg ca "$new_ca" '.webhooks | length > 0 and all(.clientConfig.caBundle == $ca)'
           done
+          # Service endpoint propagation can lag manager readiness.
+          deadline=$((SECONDS + 120))
+          until kubectl -n longhorn-system get endpoints longhorn-admission-webhook -o json | jq -e '[.subsets[]?.addresses[]?] | length > 0'; do
+            [ "$SECONDS" -lt "$deadline" ] || exit 1
+            sleep 2
+          done
           kubectl -n longhorn-system annotate settings.longhorn.io default-replica-count fixture-recovery-check=true --overwrite --dry-run=server
           test "$(kubectl -n longhorn-system get settings.longhorn.io current-longhorn-version -o jsonpath='{.value}')" = v1.11.3
           kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-recovered"
