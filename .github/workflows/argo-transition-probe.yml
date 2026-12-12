@@ -211,16 +211,19 @@ jobs:
           metadata: {name: envoy-oci-probe, namespace: argocd}
           spec:
             project: default
-            source:
-              repoURL: https://github.com/kpoxo6op/soyspray.git
-              path: apps/envoy-gateway/chart
-              targetRevision: 155815fe334b60e66d53b1a3ad4d729fda7eb882
-              helm:
-                releaseName: envoy-gateway
-                skipCrds: true
-                valuesObject:
-                  crds: {enabled: false}
-                  kubernetesClusterDomain: cluster.local
+            sources:
+              - repoURL: https://github.com/kpoxo6op/soyspray.git
+                path: apps/envoy-gateway/manifests
+                targetRevision: 7ff7b449149ad59d7bfcfb07a3e7281ef1dfe1f6
+              - repoURL: https://github.com/kpoxo6op/soyspray.git
+                path: apps/envoy-gateway/chart
+                targetRevision: 7ff7b449149ad59d7bfcfb07a3e7281ef1dfe1f6
+                helm:
+                  releaseName: envoy-gateway
+                  skipCrds: true
+                  valuesObject:
+                    crds: {enabled: false}
+                    kubernetesClusterDomain: cluster.local
             destination: {server: https://kubernetes.default.svc, namespace: envoy-gateway-system}
           YAML
           for n in $(seq 1 120); do
