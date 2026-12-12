@@ -150,6 +150,7 @@ configMapGenerator:
         kustomize.toolkit.fluxcd.io/substitute: disabled
 
 resources:
+  - maintenance-prometheus.yaml
   - alerts/backups-essential.yaml
   - alerts/critical-backups.yaml
   - alerts/cert-expiry.yaml
