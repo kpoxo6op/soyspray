@@ -3,4 +3,4 @@ kind: Setting
 metadata:
   name: node-drain-policy
   namespace: longhorn-system
-value: allow-if-replica-is-stopped
+value: block-if-contains-last-replica
