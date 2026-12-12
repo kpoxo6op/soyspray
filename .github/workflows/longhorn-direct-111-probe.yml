@@ -116,7 +116,14 @@ jobs:
           kubectl delete validatingwebhookconfiguration longhorn-webhook-validator
           kubectl -n longhorn-system delete pod -l app=longhorn-manager
           kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
-          kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle | base64 -d | openssl x509 -noout -subject | grep -F 'CN = longhorn-webhook-ca'
+          # Verify both recreated configurations trust the new CA and the API can
+          # actually call admission; certificate subject formatting is not a contract.
+          for kind in mutatingwebhookconfiguration validatingwebhookconfiguration; do
+            name=longhorn-webhook-mutator
+            [ "$kind" != validatingwebhookconfiguration ] || name=longhorn-webhook-validator
+            kubectl get "$kind" "$name" -o json | jq -e --arg ca "$new_ca" '.webhooks | length > 0 and all(.clientConfig.caBundle == $ca)'
+          done
+          kubectl -n longhorn-system annotate settings.longhorn.io default-replica-count fixture-recovery-check=true --overwrite --dry-run=server
           test "$(kubectl -n longhorn-system get settings.longhorn.io current-longhorn-version -o jsonpath='{.value}')" = v1.11.3
           kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-recovered"
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-recovered"
