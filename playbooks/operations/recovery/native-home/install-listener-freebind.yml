@@ -19,7 +19,10 @@
     - name: Refuse an unexpected pilot unit
       ansible.builtin.assert:
         that:
-          - (pilot_socket.content | b64decode | trim) in [lookup('file', '../seagate/soyspray-seagate-proxy.socket'), lookup('file', '../seagate/soyspray-seagate-proxy.socket') | replace('FreeBind=yes\n', '')]
+          - >-
+            (pilot_socket.content | b64decode | trim) in
+            [lookup('file', '../seagate/soyspray-seagate-proxy.socket'),
+             lookup('file', '../seagate/soyspray-seagate-proxy.socket') | replace('FreeBind=yes\n', '')]
     - name: Read existing native listeners
       ansible.builtin.slurp:
         src: "/etc/systemd/system/soyspray-native-{{ item.lane }}-proxy.socket"
