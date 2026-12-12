@@ -3,10 +3,10 @@
 set -eu
 sudo install -d -m 0755 /etc/containerd
 cat <<'CONFIG' | sudo tee /etc/containerd/config.toml >/dev/null
-version = 2
-[plugins."io.containerd.grpc.v1.cri"]
-  sandbox_image = "registry.k8s.io/pause:3.10.1"
-[plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options]
+version = 3
+[plugins."io.containerd.cri.v1.images".pinned_images]
+  sandbox = "registry.k8s.io/pause:3.10.1"
+[plugins."io.containerd.cri.v1.runtime".containerd.runtimes.runc.options]
   SystemdCgroup = true
 CONFIG
 sudo systemctl restart containerd
@@ -21,8 +21,9 @@ with open('/tmp/fixture-cri-info.json') as f:
 conditions = info['status']['conditions']
 assert any(c['type'] == 'RuntimeReady' and c['status'] is True for c in conditions), 'CRI runtime not ready'
 with open('/tmp/fixture-containerd-effective.toml', 'rb') as f:
-    config = tomllib.load(f)['plugins']['io.containerd.grpc.v1.cri']
-assert config['sandbox_image'] == 'registry.k8s.io/pause:3.10.1', 'sandbox image mismatch'
+    plugins = tomllib.load(f)['plugins']
+assert plugins['io.containerd.cri.v1.images']['pinned_images']['sandbox'] == 'registry.k8s.io/pause:3.10.1', 'sandbox image mismatch'
+config = plugins['io.containerd.cri.v1.runtime']
 runtime = config['containerd']['runtimes'][config['containerd']['default_runtime_name']]
 assert runtime['options']['SystemdCgroup'] is True, 'runtime cgroup driver mismatch'
 with open('/tmp/fixture-cri-pause.json') as f:
