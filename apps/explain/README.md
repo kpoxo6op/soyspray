@@ -179,13 +179,18 @@ course runs independently of this supplement.
 
 ## Platform fieldwork
 
-Open `/fieldwork/` for the worked capacity and monitoring cases. Right and Left
-change pages. Play tour advances to the final handover and stops there.
-`/fieldwork/?tour=1` starts playback unless the browser requests reduced motion.
-The terminal download includes the evidence, local replay and Grafana exports.
-For an interview, `/fieldwork/?interview=1` opens an eight-slide manual route
-beginning with two photographs of the original rack. The Contents menu links
-back to the complete terminal walkthrough.
+Open `/fieldwork/` for the continuous Soyspray review. Playback loops after the
+handover. Scroll or tap to stop it, then use Play or Space to resume. Chapter
+links, `?tour=0`, `?interview=1` and reduced motion start with manual scrolling.
+Each terminal replays a saved transcript locally. The page never opens a shell
+or connects to the Kubernetes API.
+
+Use `/fieldwork/guide.html` for the separate exercises. Unpack the download and
+run `./review scope` with Python 3.11 or newer. `./review followup --live` repeats
+the recorded Prometheus queries through kubectl while the samples are retained.
+The simulated OpenShift exercises need no cluster. To check a release, replay a
+terminal, check the node diagram and verify the guide download and dashboard
+pairs on a narrow screen as well as a TV.
 
 The fieldwork report loads each historical panel in a same-origin Grafana viewer
 at `/fieldwork/grafana/`. Its init container extracts the dashboard definitions

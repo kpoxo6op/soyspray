@@ -1,0 +1,21 @@
+{
+  "at": "2026-12-12T18:47:33+13:00",
+  "metrics": {
+    "Deployments": {
+      "query": "count(kube_deployment_created)",
+      "value": 70.0
+    },
+    "Peak CPU over 6h": {
+      "query": "max_over_time((1000 * sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[6h:5m])",
+      "value": 0.32677043823203306
+    },
+    "Min. ready over 6h": {
+      "query": "min_over_time(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}[6h])",
+      "value": 1.0
+    },
+    "Monitor scrape up": {
+      "query": "up{namespace=\"domain-health\",job=\"domain-health\"}",
+      "value": 1.0
+    }
+  }
+}

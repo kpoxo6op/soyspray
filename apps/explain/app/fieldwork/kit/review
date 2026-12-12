@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Read the case files offline. Only 'followup --live' queries Soyspray."""
+import argparse
+import json
+from pathlib import Path
+from subprocess import check_output
+from urllib.parse import urlencode
+
+folder = Path(__file__).resolve().parent / "evidence"
+
+def read(name):
+    return json.loads((folder / (name + ".json")).read_text())
+
+parser = argparse.ArgumentParser()
+parser.add_argument("case", choices=["scope", "cpu", "owners", "media", "space", "policy", "incident", "followup"])
+parser.add_argument("--live", action="store_true", help="repeat the follow-up at the captured timestamp")
+args = parser.parse_args()
+if args.live and args.case != "followup":
+    parser.error("Only followup accepts --live")
+inventory = read("inventory")
+owners = read("ownership-history")
+if args.case == "scope":
+    for k in ["Namespace", "Deployment", "CronJob", "PersistentVolumeClaim"]:
+        print(f"{k:<24}{inventory['inventory'][k]:>3}")
+    print(f"Paused schedules        {len(inventory['suspended_jobs']):>3}")
+elif args.case == "cpu":
+    print("Window    Request    Peak     Ready")
+    for window, series in zip(["Before", "After", "Outage"], read("prometheus")["observations"].values(), strict=True):
+        def value(key):
+            rows = series[key]["result"]
+            return float(rows[0]["value"][1]) if rows else None
+
+        cpu = value("CPU used max_over_time")
+        request = value("CPU reserved min_over_time")
+        ready = value("replicas available min_over_time")
+        peak = "n/a" if cpu is None else f"{cpu*1000:.2f}m"
+        print(f"{window:<10}{request*1000:>4.0f}m   {peak:>6}" + f"{ready:>9.0f}")
+elif args.case == "owners":
+    print("Project            Before    After")
+    for row in owners[0]["workloads"]:
+        name = row["namespace"]
+        current = next(w for w in owners[1]["workloads"] if w["namespace"] == name)
+        print(f"{name:<19}{row['owner'] or 'none':<10}{current['owner']}")
+elif args.case == "media":
+    row = next(w for w in owners[1]["workloads"] if w["namespace"] == "fieldwork-media")
+    print("Deployment           ", row["name"])
+    print("Copies requested     ", row["replicas"])
+    print("Pods, services, routes,")
+    print("schedules and claims ", len(read("media-dependencies")["items"]))
+elif args.case == "space":
+    rows = read("disk-history")
+    if len({row["kube_persistentvolumeclaim_info"] for row in rows}) != 1:
+        raise SystemExit("Volume identity changed")
+    print(rows[0]["pvc"])
+    for row in rows:
+        print(f"{row['at'][5:10]}   {row['kubelet_volume_stats_available_bytes']['bytes']/2**20:>6,.0f} MiB free")
+elif args.case == "policy":
+    print("Pod check        Before     After")
+    a, b = read("admission-history")
+    for key, title in [("exporter_template", "As deployed"), ("missing_safeguard", "Rule omitted")]:
+        print(f"{title:<17}{a[key]:<11}{b[key].split()[0]}")
+    print(f"Ready copies     {a['ready']:<11}{b['ready']}")
+elif args.case == "incident":
+    placement = inventory["web_placement"]
+    print("Online      ", ", ".join(inventory["nodes"]))
+    print("Required    ", placement["node_selector"]["kubernetes.io/hostname"])
+    print("Scheduler   ", placement["reason"])
+elif args.case == "followup":
+    sample = read("followup")
+    print(sample["at"])
+    for key, item in sample["metrics"].items():
+        value = item["value"]
+        if args.live:
+            params = urlencode({"query": item["query"], "time": sample["at"]})
+            url = "/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy/api/v1/query?"
+            result = json.loads(check_output(["kubectl", "get", "--raw", url + params]))["data"]["result"]
+            value = float(result[0]["value"][1]) if len(result) == 1 else None
+        number = "no sample" if value is None else f"{value:.2f}m" if key.startswith("Peak") else f"{value:.0f}"
+        print(f"{key:<25}{number}")
