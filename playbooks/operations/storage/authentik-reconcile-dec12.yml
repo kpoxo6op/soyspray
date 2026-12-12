@@ -1,0 +1,64 @@
+---
+- name: Request CNPG reconciliation after a recovered Barman connection
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/config"
+  tasks:
+    - name: Read the exact production cluster
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+        namespace: authentik
+        name: authentik-postgresql
+        kubeconfig: "{{ kubeconfig_path }}"
+      register: cluster
+      no_log: true
+    - name: Check the unchanged primary and failed reconciliation
+      ansible.builtin.assert:
+        that:
+          - cluster.resources | length == 1
+          - cluster.resources[0].metadata.uid == '629a6348-e4cf-4c11-bb1c-bf3abd536a2d'
+          - cluster.resources[0].status.currentPrimary == 'authentik-postgresql-4'
+          - cluster.resources[0].status.targetPrimary == 'authentik-postgresql-4'
+          - cluster.resources[0].status.phase == 'Cluster cannot proceed to reconciliation due to an error while interacting with plugins'
+          - cluster.resources[0].metadata.annotations is defined
+    - name: Check the target is actually PostgreSQL primary on the expected system
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - authentik
+          - exec
+          - authentik-postgresql-4
+          - -c
+          - postgres
+          - --
+          - psql
+          - -XAtqw
+          - -d
+          - postgres
+          - -c
+          - SELECT pg_is_in_recovery(),(pg_control_system()).system_identifier,(pg_control_checkpoint()).timeline_id
+      register: primary
+      changed_when: false
+      check_mode: false
+    - name: Require the exact primary identity
+      ansible.builtin.assert:
+        that:
+          - primary.stdout == 'f|7671630058247364631|38'
+    - name: Trigger reconciliation using an annotation guarded by UID and resource version
+      kubernetes.core.k8s_json_patch:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+        namespace: authentik
+        name: authentik-postgresql
+        kubeconfig: "{{ kubeconfig_path }}"
+        patch: >-
+          {{ [
+            {'op': 'test', 'path': '/metadata/uid', 'value': cluster.resources[0].metadata.uid},
+            {'op': 'test', 'path': '/metadata/resourceVersion', 'value': cluster.resources[0].metadata.resourceVersion},
+            {'op': 'add', 'path': '/metadata/annotations/soyspray.vip~1reconcile-request', 'value': '2026-12-12-plugin-recovered'}
+          ] }}
+      no_log: true
