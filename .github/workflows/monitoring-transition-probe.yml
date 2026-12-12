@@ -89,6 +89,18 @@ jobs:
           verify_title 'Transition before reload'
           make_dashboard 'Transition after reload'
           verify_title 'Transition after reload'
+      - name: Exercise stack rollback with upgraded CRDs retained
+        run: |
+          set -euxo pipefail
+          helm upgrade monitor prometheus-community/kube-prometheus-stack -n monitoring --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --reset-values --wait --timeout 10m
+          kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
+          kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-rollback"
+          cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-rollback"
+          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19092:9090 > "$RUNNER_TEMP/forward-rollback.log" 2>&1 &
+          for n in $(seq 1 90); do curl -fsS "http://localhost:19092/api/v1/query?query=up&time=$(cat "$RUNNER_TEMP/query-time")" > "$RUNNER_TEMP/query-rollback.json" && break; sleep 2; done
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-rollback.json"
+          kubectl -n monitoring rollout status deploy/monitor-grafana --timeout=180s
+          kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-st-operator --timeout=180s
       - name: Failure diagnostics
         if: failure()
         run: |
