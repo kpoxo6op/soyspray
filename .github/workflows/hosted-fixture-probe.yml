@@ -417,5 +417,8 @@ jobs:
               'python3 -c "import socket; s=socket.create_connection((\"10.231.11.1\", 16443), timeout=10); assert s.recv(7)==b\"fixture\"; s.close()"'
           done
           echo private_all_peer_and_common_tcp_endpoint=verified
+          # Validate the actual guest-only bootstrap configuration with the pinned binary.
+          timeout 30 scp $opts -P 22231 "$GITHUB_WORKSPACE/scripts/fixture/kubeadm-init.yaml" fixture@127.0.0.1:/tmp/kubeadm-init.yaml
+          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/kubeadm-init.yaml; echo isolated_kubeadm_config=verified'
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
