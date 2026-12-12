@@ -67,6 +67,28 @@ jobs:
           python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-after.json"
           kubectl -n monitoring rollout status deploy/monitor-grafana --timeout=180s
           kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-st-operator --timeout=180s
+      - name: Verify dashboard provisioning and reload
+        run: |
+          set -euo pipefail
+          kubectl -n monitoring port-forward svc/monitor-grafana 13000:80 > "$RUNNER_TEMP/grafana-forward.log" 2>&1 &
+          for n in $(seq 1 60); do curl -fsS http://localhost:13000/api/health >/dev/null && break; sleep 2; done
+          make_dashboard() {
+            printf '{"uid":"transition-probe","title":"%s","schemaVersion":39,"panels":[]}' "$1" > "$RUNNER_TEMP/dashboard.json"
+            kubectl -n monitoring create configmap transition-dashboard --from-file=dashboard.json="$RUNNER_TEMP/dashboard.json" --dry-run=client -o yaml | kubectl apply -f -
+            kubectl -n monitoring label configmap transition-dashboard grafana_dashboard=1 --overwrite
+          }
+          verify_title() {
+            for n in $(seq 1 90); do
+              title=$(curl -fsS -u admin:fixture-only http://localhost:13000/api/dashboards/uid/transition-probe | python3 -c 'import json,sys; print(json.load(sys.stdin)["dashboard"]["title"])' 2>/dev/null || true)
+              if [ "$title" = "$1" ]; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          make_dashboard 'Transition before reload'
+          verify_title 'Transition before reload'
+          make_dashboard 'Transition after reload'
+          verify_title 'Transition after reload'
       - name: Failure diagnostics
         if: failure()
         run: |
