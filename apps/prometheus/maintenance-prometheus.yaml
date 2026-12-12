@@ -62,7 +62,7 @@
     "portName": "http-web",
     "walCompression": true,
     "alerting": {"alertmanagers": [{"apiVersion": "v2", "name": "kube-prometheus-stack-alertmanager", "namespace": "monitoring", "pathPrefix": "/", "port": "http-web"}]},
-    "replicas": 1,
+    "replicas": 0,
     "retention": "1h",
     "prometheusExternalLabelName": "",
     "externalLabels": {
