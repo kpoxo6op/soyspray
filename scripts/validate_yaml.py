@@ -19,6 +19,7 @@ YAML_ROOTS = [
     "tests",
 ]
 SKIPPED_DIRECTORIES = {"node_modules"}
+ENVOY_CHART = ROOT / "apps/envoy-gateway/chart"
 
 
 class RepositoryLoader(yaml.SafeLoader):
@@ -70,7 +71,12 @@ def yaml_files() -> list[Path]:
         paths.extend(
             path
             for path in base.rglob("*")
-            if path.suffix in {".yaml", ".yml"} and not SKIPPED_DIRECTORIES.intersection(path.parts)
+            if path.suffix in {".yaml", ".yml"}
+            and not SKIPPED_DIRECTORIES.intersection(path.parts)
+            and not (
+                path.is_relative_to(ENVOY_CHART)
+                and "templates" in path.relative_to(ENVOY_CHART).parts
+            )
         )
     return sorted(set(paths))
 

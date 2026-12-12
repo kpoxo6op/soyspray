@@ -64,6 +64,10 @@ jobs:
         with:
           path: ~/.cache/soyspray/prometheus-3.6.0
           key: promtool-linux-amd64-3.6.0-2002ef4a
+      - name: Validate vendored Envoy chart render
+        run: |
+          helm template envoy-gateway apps/envoy-gateway/chart --namespace envoy-gateway-system --skip-crds --set crds.enabled=false --set kubernetesClusterDomain=cluster.local > "$RUNNER_TEMP/envoy-render.yaml"
+          python3 -c 'from pathlib import Path; from scripts.validate_yaml import load; import sys; assert load(Path(sys.argv[1]).read_text())' "$RUNNER_TEMP/envoy-render.yaml"
       - name: Run shared checks
         run: make lint validate test PYTHON=python3
 
