@@ -1,0 +1,34 @@
+---
+- name: Probe the enforced Mosquitto profile in disposable chroot
+  hosts: "{{ target_node }}"
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Guard target and operating system
+      ansible.builtin.assert:
+        that:
+          - target_node in ['node-0', 'node-1', 'node-2']
+          - inventory_hostname == target_node
+    - name: Exercise isolated manifest paths under the loaded profile
+      ansible.builtin.shell: |
+        set -eu
+        grep -qx 'mosquitto (enforce)' /sys/kernel/security/apparmor/profiles
+        d=$(mktemp -d /tmp/soyspray-mosquitto-probe.XXXXXXXX)
+        trap 'rm -rf "$d"' EXIT
+        mkdir -p "$d/usr/bin" "$d/bin" "$d/mosquitto/config/..generation" "$d/mosquitto/data" "$d/mosquitto/log" "$d/etc/ssl"
+        cp /usr/bin/busybox "$d/bin/busybox"
+        cp /usr/bin/aa-exec "$d/usr/bin/aa-exec"
+        ldd /usr/bin/aa-exec | awk '/=> \// {print $3} /^\s*\// {print $1}' | while read -r lib; do cp --parents "$lib" "$d"; done
+        cp --parents /lib64/ld-linux-x86-64.so.2 "$d"
+        chmod 777 "$d/mosquitto/data" "$d/mosquitto/log"
+        touch "$d/mosquitto/config/..generation/mosquitto.conf" "$d/etc/ssl/libressl.cnf" "$d/mosquitto/data/mosquitto.db"
+        chmod 666 "$d/mosquitto/data/mosquitto.db"
+        chroot "$d" /usr/bin/aa-exec -p mosquitto -- /bin/busybox sh -c '
+          for f in /etc/ssl/libressl.cnf /mosquitto/config/..generation/mosquitto.conf /mosquitto/data/mosquitto.db; do /bin/busybox cat "$f" >/dev/null && echo "read $f ok" || echo "read $f denied"; done
+          for f in /mosquitto/data/mosquitto.db /mosquitto/data/mosquitto.db.new /mosquitto/log/mosquitto.log; do echo test >> "$f" && echo "write $f ok" || echo "write $f denied"; done
+          /bin/busybox mv /mosquitto/data/mosquitto.db.new /mosquitto/data/mosquitto.db && echo "rename ok" || echo "rename denied"
+        '
+      register: probe
+      changed_when: false
+    - ansible.builtin.debug:
+        var: probe.stdout_lines
