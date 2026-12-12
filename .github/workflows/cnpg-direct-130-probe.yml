@@ -115,6 +115,11 @@ jobs:
           done
           test -n "$current" && test "$current" != "$(cat "$RUNNER_TEMP/operator-before")" && test "$ready" = 2
           kubectl -n cnpg-proof wait cluster/proof --for=condition=Ready --timeout=600s
+          for n in $(seq 1 120); do
+            if kubectl -n cnpg-proof get pods -l cnpg.io/cluster=proof -o json | jq -e '[.items[] | select(.metadata.annotations["cnpg.io/operatorVersion"] == "1.30.3" and any(.status.conditions[]?; .type == "Ready" and .status == "True"))] | length == 2'; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
           kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.systemID}' > "$RUNNER_TEMP/system-after"
           cmp "$RUNNER_TEMP/system-before" "$RUNNER_TEMP/system-after"
           primary=$(kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.currentPrimary}')
@@ -166,3 +171,8 @@ jobs:
           kubectl -n cnpg-proof get events --sort-by=.lastTimestamp | tail -100 || true
           kubectl -n cnpg-system logs deploy/cnpg-controller-manager --tail=100 || true
           kubectl -n cnpg-system logs deploy/barman-cloud --tail=100 || true
+          kubectl -n cnpg-proof logs deploy/minio --tail=100 || true
+          for pod in proof-1 proof-2 recovered-1; do
+            kubectl -n cnpg-proof logs "$pod" -c plugin-barman-cloud --tail=150 || true
+            kubectl -n cnpg-proof logs "$pod" -c postgres --tail=100 || true
+          done
