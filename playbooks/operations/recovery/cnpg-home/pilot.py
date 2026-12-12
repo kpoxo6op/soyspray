@@ -1188,9 +1188,11 @@ CloudWalUploader(Transport(),server,compression='gzip').upload_wal('/var/lib/pos
             (repair or inspect_repair) and missing in ([first], []),
             f"Required local WAL missing for base {base_id}: {','.join(missing)}",
         )
-        # Validate the entire segment from its first complete record below. The
-        # backup may begin later in that segment, but a record crossing into it
-        # still fails the first-record and CRC checks before any upload.
+        # This repair handles a single closed segment starting at the long page header;
+        # records crossing into another segment or a different timeline require separate review.
+        require(
+            lsn_number(values["begin_xlog"]) == begin + 40, "Unsupported first-segment boundary"
+        )
         source, current, source_size = sql(
             self.ns,
             self.primary,
