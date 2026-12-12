@@ -221,7 +221,7 @@ jobs:
           timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'cat /var/lib/dpkg/status' > noble/status
           aptopts="-o Dir::Etc::sourcelist=$PWD/noble/sources.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=$PWD/noble/lists -o Dir::State::status=$PWD/noble/status -o Dir::Cache::archives=$PWD/noble/archives -o APT::Get::List-Cleanup=0"
           apt-get $aptopts update
-          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common
+          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common iputils-ping
           ls noble/archives/*.deb >/dev/null
           timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
           timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; dpkg --audit'
@@ -292,7 +292,7 @@ jobs:
             port=$((22230+n))
             timeout 90 scp $opts -P "$port" noble/archives/*.deb fixture@127.0.0.1:/tmp/
             timeout 150 ssh $opts -p "$port" fixture@127.0.0.1 \
-              'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; test -z "$(dpkg --audit)"'
+              'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; command -v ping; test -z "$(dpkg --audit)"'
             echo "guest${n}_storage_dependencies=verified"
           done
           # Two isolated point-to-point socket networks, no external guest route.
