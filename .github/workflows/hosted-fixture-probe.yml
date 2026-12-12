@@ -287,5 +287,23 @@ jobs:
           done
           for pid in $pids; do kill -0 "$pid"; done
           echo three_ubuntu_guests_authenticated=verified
+          # Every guest is a pristine image: install the verified packages on each.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            timeout 90 scp $opts -P "$port" noble/archives/*.deb fixture@127.0.0.1:/tmp/
+            timeout 150 ssh $opts -p "$port" fixture@127.0.0.1 \
+              'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; test -z "$(dpkg --audit)"'
+            echo "guest${n}_storage_dependencies=verified"
+          done
+          # Two isolated point-to-point socket networks, no external guest route.
+          for spec in '1 52:54:00:00:11:01 10.231.11.1/24' '2 52:54:00:00:11:02 10.231.11.2/24' '1 52:54:00:00:12:01 10.231.12.1/24' '3 52:54:00:00:11:03 10.231.12.3/24'; do
+            set -- $spec; port=$((22230+$1)); mac=$2; address=$3
+            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 \
+              "iface=\$(grep -il '^$mac$' /sys/class/net/*/address | cut -d/ -f5); test -n \"\$iface\"; sudo ip addr add $address dev \"\$iface\"; sudo ip link set \"\$iface\" up"
+          done
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.2; ping -c 2 -W 3 10.231.12.3'
+          timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.1'
+          timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.12.1'
+          echo private_ubuntu_guest_connectivity=verified
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
