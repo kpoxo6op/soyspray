@@ -35,15 +35,11 @@ The worker SSD preparation playbook is
 `playbooks/operations/storage/prepare-longhorn-worker-ssd.yml`. It takes a
 stable `/dev/disk/by-id` path per host.
 
-## Rolling maintenance on the original disks
+## Node maintenance
 
-During the in-place node upgrades, Longhorn permits a drain when a volume's
-last replica is already stopped. Before each drain, verify any sole stopped
-replica has an independent copy and every protected running volume has a
-healthy replica on a surviving node. Keep the original disks and update one
-node at a time. This policy applies across the cluster. Return the managed
-`node-drain-policy` value to `block-if-contains-last-replica` when rolling
-maintenance ends or before retiring a disk or node.
+Longhorn blocks a node drain when it contains a volume's last replica. Follow
+the node maintenance operation and verify protected volumes and recovery inputs
+before proceeding.
 
 ## Observe storage and backup state
 
