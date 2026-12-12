@@ -250,6 +250,12 @@ jobs:
           du -sB1 unpacked
           df -B1 "$RUNNER_TEMP"
           echo 'Footprint excludes Kubernetes and Longhorn container images and guest runtime data.'
+      - name: Inspect pinned kubeadm image manifests
+        timeout-minutes: 5
+        run: |
+          set -eu
+          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm"
+          df -B1 "$RUNNER_TEMP"
       - name: Boot three isolated Ubuntu guests
         timeout-minutes: 10
         run: |
