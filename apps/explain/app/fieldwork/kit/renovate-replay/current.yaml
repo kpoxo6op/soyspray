@@ -1,0 +1,10 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reflector-replay
+spec:
+  template:
+    spec:
+      containers:
+        - name: reflector
+          image: ghcr.io/emberstack/kubernetes-reflector:10.0.81@sha256:818d7d62218b0cee62a7eed3e05b23af4ce3b55d8de36a34cb2a40c3871de5d8

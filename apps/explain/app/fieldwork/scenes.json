@@ -2,35 +2,35 @@
   {
     "id": "start",
     "section": "Discover",
-    "title": "Count what was there.",
-    "body": "Start with the first survey. The saved files let you see the cluster as it was before the ownership exercise.",
-    "command": "./review scope",
-    "output": "Namespace                61\nDeployment               67\nCronJob                  16\nPersistentVolumeClaim    38\nPaused schedules          4",
-    "question": "Four schedules are paused. What would you check next?",
+    "title": "Check both photo backup schedules.",
+    "body": "One backup sends my photos off-site. The other writes to a drive at home. I paused the home copy when that drive went offline.",
+    "command": "kubectl -n immich get cronjobs \\\n  -o custom-columns=JOB:.metadata.name,PAUSED:.spec.suspend \\\n  | grep -E '^JOB|^immich-paired'",
+    "output": "JOB                          PAUSED\nimmich-paired-backup         false\nimmich-paired-backup-home    true",
+    "question": "If I delete the paused schedule, do I free CPU for maintenance?",
     "options": [
-      "How much disk I can delete",
-      "What each job does and why it stopped"
+      "Yes",
+      "No, it is already stopped"
     ],
     "answer": 1,
-    "details": "One of the jobs backs up photos. I’d ask who relies on the copy, when it last worked and whether a restore has been tested.",
-    "mode": "Replay",
+    "details": "A schedule tells us when a job should run. The next step is to check whether the off-site job actually completed.",
+    "mode": "Live",
     "link": null
   },
   {
     "id": "inventory",
     "section": "Discover",
-    "title": "Find the paused backup.",
-    "body": "Read the four names. The two status checks and the backup itself have different jobs.",
-    "command": "jq -r '.suspended_jobs[]' evidence/inventory.json",
-    "output": "immich-home-feed-status\nimmich-home-restore-status\nimmich-paired-backup-home\nnode-backup",
-    "question": "Which name suggests the copy itself?",
+    "title": "Check a completed off-site backup.",
+    "body": "This was the job I checked during the review. Kubernetes removes old jobs. If it has expired, use kubectl -n immich get jobs to find a recent immich-paired-backup job.",
+    "command": "kubectl -n immich get job immich-paired-backup-29950950 \\\n  -o custom-columns=JOB:.metadata.name,COMPLETED:.status.succeeded",
+    "output": "JOB                             COMPLETED\nimmich-paired-backup-29950950   1",
+    "question": "Does a completed backup guarantee that I can restore my photos?",
     "options": [
-      "immich-paired-backup-home",
-      "immich-home-restore-status"
+      "No",
+      "Yes"
     ],
     "answer": 0,
-    "details": "The status job reports on a restore. I’d check the backup job’s history and destination before making a decision.",
-    "mode": "Replay",
+    "details": "The job finished. I’d still restore a file to a separate location and open it before relying on the backup.",
+    "mode": "Live",
     "link": null
   },
   {
@@ -38,8 +38,8 @@
     "section": "Discover",
     "title": "Look for unclaimed disks.",
     "body": "This reads the current cluster. Check that your context points to Soyspray before the live steps. Counts can change.",
-    "command": "kubectl get pv --no-headers -o custom-columns=STATUS:.status.phase | sort | uniq -c",
-    "output": "     38 Bound",
+    "command": "kubectl get pv --no-headers \\\n  -o custom-columns=STATUS:.status.phase | sort | uniq -c",
+    "output": "39 Bound",
     "question": "Does Bound tell you an app is writing to the disk?",
     "options": [
       "Yes",
@@ -109,7 +109,7 @@
     "id": "patching",
     "section": "Remediate",
     "title": "Catch an update that never shipped.",
-    "body": "Renovate replayed the old certificate service manifest with a ceiling of 10.0.81. This first check deliberately uses the old deployment. It should exit with status 1.",
+    "body": "Renovate proposed 10.0.81 when I checked the old configuration. This local exercise simulates an update that merged but never reached the cluster. The release checker in the download should exit with status 1.",
     "question": "The PR passed. Can you close the release?",
     "options": [
       "Yes",
@@ -137,7 +137,7 @@
       "All certificate renewals are working"
     ],
     "answer": 0,
-    "details": "I’d still check that a renewed certificate reaches each expected destination. The image check covers rollout only. The kit includes the Renovate configuration and the extracted proposal in renovate-replay.",
+    "details": "The image and rollout match. Check certificate delivery separately. To repeat the version lookup with Renovate installed, use the two sample configurations in the next exercise.",
     "mode": "Recorded release",
     "link": [
       "Renovate local dry run",
@@ -146,6 +146,26 @@
     "command": "./match-release",
     "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.81\nFull digest   matches\nREADY · 1/1 updated and available",
     "highlight": "READY"
+  },
+  {
+    "id": "renovate",
+    "title": "Run Renovate against the old and current versions.",
+    "section": "Remediate",
+    "mode": "Version lookup",
+    "body": "Run this from the unpacked folder with Renovate and jq installed. The first lookup uses the old file. The second uses the deployed image. Both contact the registry, so later results may change.",
+    "command": "(\n  cd renovate-replay\n  for file in reflector.yaml current.yaml; do\n    LOG_LEVEL=debug LOG_FORMAT=json renovate --platform=local \\\n      --include-paths=\"$file\" > \"$file.log\"\n    jq -r '.. | objects | select(.updateType==\"patch\") | .newValue' \"$file.log\" | sort -u\n  done\n)",
+    "output": "10.0.81",
+    "question": "Does an empty patch list mean all security issues are resolved?",
+    "options": [
+      "Yes",
+      "No"
+    ],
+    "answer": 1,
+    "details": "A version check tells me whether the registry offers an update. To close a security ticket I still need a fixed build, a healthy service and a current report that covers it.",
+    "link": [
+      "Renovate local mode",
+      "https://docs.renovatebot.com/modules/platform/local/"
+    ]
   },
   {
     "id": "assistant",
