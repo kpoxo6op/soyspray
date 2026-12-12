@@ -10,12 +10,17 @@ version = 3
   SystemdCgroup = true
 CONFIG
 sudo systemctl restart containerd
+sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock version > /tmp/fixture-cri-version.txt
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock info > /tmp/fixture-cri-info.json
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock inspecti registry.k8s.io/pause:3.10.1 > /tmp/fixture-cri-pause.json
 sudo containerd config dump > /tmp/fixture-containerd-effective.toml
 python3 - <<'PY'
 import json
 import tomllib
+with open('/tmp/fixture-cri-version.txt') as f:
+    api_versions = [line.split(':', 1)[1].strip() for line in f if line.startswith('RuntimeApiVersion:')]
+assert api_versions == ['v1'], 'CRI RuntimeApiVersion must be exactly v1'
+print('cri_runtime_api_version=v1')
 with open('/tmp/fixture-cri-info.json') as f:
     info = json.load(f)
 conditions = info['status']['conditions']
