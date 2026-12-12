@@ -175,3 +175,19 @@ Run with `--check`, then apply from merged main while holding the shared mainten
 locks. Concurrent node updates fail the resource-version guard; recheck before
 retrying. Monitor replica rebuilds and disk free space. Rollback to the previous
 reservations is safe only after scheduled replicas fit; never delete data to fit.
+
+### Authentik replica incident, 12 December
+
+`authentik-rejoin-dec12.yml` is a single-incident guarded operation for the
+observed diverged instance 6. It requires the fresh checksum-verified logical backup and isolated
+restore on node-1, a recent completed production backup, the pinned cluster,
+member and volume identities, the exact timeline fork, a synchronous surviving
+replica, healthy storage and sufficient replacement capacity. It protects the
+original PV with Retain and invokes the CNPG vendor operation with `--keep-pvc`;
+instance 7 is the replacement. Run `authentik-rejoin-dec12-capacity.yml --check` and apply it under the
+maintenance lock only after review. It releases 1 GiB on node-0 and 2 GiB on
+node-1, preserving 1 GiB beyond the new claim; rollback requires scheduled
+replicas to fit the previous reservation. Run `rejoin_action=plan` after capacity is available, followed by `ready`. Run `replace` once under the maintenance lock and
+then `verify`. Stop on any changed state. The retained instance 6 must not be
+deleted as part of this operation. A successful database check does not prove
+an application login; test that separately.
