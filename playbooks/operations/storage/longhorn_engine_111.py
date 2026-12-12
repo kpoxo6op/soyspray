@@ -56,6 +56,10 @@ def main():
         "volume is not three-replica V1",
     )
     require(
+        s.get("frontend") == "blockdev" and not s.get("disableFrontend"),
+        "volume does not have an enabled block device frontend",
+    )
+    require(
         s.get("image") == OLD and state.get("currentImage") == OLD,
         "source image or transition state differs",
     )
