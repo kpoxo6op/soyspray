@@ -1,9 +1,9 @@
 """Single-incident guards for CNPG 1.27.0 destroy --keep-pvc and its replacement."""
 
 import datetime as dt
+import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import time
@@ -207,16 +207,38 @@ def capacity(node, disk, staged, replacement_allocated=False):
 
 def proof(p):
     require(
-        p["source"] == CL_UID
+        p["kind"] == "logical-isolated-container"
+        and p["source"] == CL_UID
         and p["system_id"] == SYSTEM
-        and p["bucket"] == "cnpg-authentik-home"
-        and p["endpoint"] == "https://192.168.20.10:9445"
-        and p["run"] == "dec12replc"
-        and re.fullmatch(r"\d{8}T\d{6}", p["base"])
-        and re.fullmatch("[0-9A-F]+/[0-9A-F]+", p["target_lsn"])
-        and 0 <= time.time() - p["completed_at"] < 7 * 86400,
-        "Independent Authentik PITR receipt absent or stale",
+        and p["primary"] == PRIMARY
+        and p["restored_users"] == 4
+        and p["restored_applications"] == 15
+        and 0 <= time.time() - p["completed_at"] < 24 * 3600,
+        "Fresh isolated logical restore evidence absent or stale",
     )
+
+
+def logical_receipt():
+    root = Path("/storage/soyspray-private/authentik-20261212")
+    for path in (
+        root,
+        root / "authentik.dump",
+        root / "globals.sql",
+        root / "restore-evidence.json",
+    ):
+        st = path.stat()
+        require(
+            st.st_uid == 0 and st.st_mode & 0o077 == 0,
+            "Private backup ownership or permissions changed",
+        )
+    p = json.loads((root / "restore-evidence.json").read_text())
+    proof(p)
+    for name, field in (("authentik.dump", "dump_sha256"), ("globals.sql", "globals_sha256")):
+        require(
+            hashlib.sha256((root / name).read_bytes()).hexdigest() == p[field],
+            "Logical backup checksum changed",
+        )
+    return p
 
 
 def lsn(value):
@@ -351,25 +373,7 @@ def gates(mode, receipt):
 def main():
     mode = sys.argv[1]
     if mode == "receipt":
-        p = json.loads(Path("/var/lib/soyspray-cnpg-home/authentik-proof.json").read_text())
-        proof(p)
-        print(
-            json.dumps(
-                {
-                    k: p[k]
-                    for k in (
-                        "source",
-                        "system_id",
-                        "run",
-                        "bucket",
-                        "endpoint",
-                        "base",
-                        "target_lsn",
-                        "completed_at",
-                    )
-                }
-            )
-        )
+        print(json.dumps(logical_receipt()))
         return
     require(mode in ("plan", "ready", "replace", "verify"), "Unknown operation")
     gates(mode, json.loads(sys.argv[2]))

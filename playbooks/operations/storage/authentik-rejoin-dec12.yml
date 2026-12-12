@@ -14,11 +14,11 @@
           - rejoin_action in ['plan', 'ready', 'replace', 'verify']
           - rejoin_action != 'replace' or not ansible_check_mode
 
-    - name: Read the source-bound successful independent PITR evidence
+    - name: Read the source-bound verified isolated logical restore evidence
       ansible.builtin.script:
         cmd: authentik_rejoin_dec12.py receipt
         executable: python3
-      delegate_to: node-0
+      delegate_to: node-1
       register: rejoin_proof
       check_mode: false
       changed_when: false
