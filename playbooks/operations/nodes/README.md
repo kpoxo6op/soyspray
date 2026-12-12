@@ -251,6 +251,7 @@ On success, the operation writes a private `node1-cnpg-ready` or
 `check node-1` or `check node-0` **after acquiring the maintenance lock** and
 before drain. That read-only check expires the receipt after 180 seconds and
 revalidates pod and controller UIDs, primary placement, endpoints, application
-health, quorum and backups. A stale receipt or any changed state stops the hop;
-inspect before deliberately producing a fresh receipt. This evidence does not
+health, quorum and backups. A stale receipt or any changed state stops the hop.
+The apply action can refresh a matching receipt only after all live gates pass
+and both primaries remain on survivors. This evidence does not
 replace the existing etcd, Longhorn, application and node acceptance gates.

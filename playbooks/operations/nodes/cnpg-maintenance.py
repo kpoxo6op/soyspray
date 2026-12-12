@@ -336,7 +336,13 @@ def run():
                     f"{item['namespace']}: current {item['primary']}, proposed {item['preferred']}"
                 )
             return
-        require(not marker.exists(), "Existing readiness marker requires explicit inspection")
+        if marker.exists():
+            previous = json.loads(marker.read_text())
+            require(
+                previous.get("target") == target
+                and all(x["primary"] == x["preferred"] for x in current["clusters"]),
+                "Existing readiness evidence conflicts with current primary placement",
+            )
         for ns in CLUSTERS:
             current = gates(target)
             item = next(x for x in current["clusters"] if x["namespace"] == ns)
