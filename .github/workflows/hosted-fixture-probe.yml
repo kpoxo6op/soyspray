@@ -272,7 +272,8 @@ jobs:
         timeout-minutes: 5
         run: |
           set -eu
-          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm" | tee "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm" > "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          cat "$RUNNER_TEMP/fixture-artifacts/images.txt"
           df -B1 "$RUNNER_TEMP"
       - name: Stage verified Kubernetes images for isolated guests
         timeout-minutes: 8
