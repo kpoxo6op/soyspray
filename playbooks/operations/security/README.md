@@ -111,7 +111,8 @@ executable and deny its LibreSSL configuration read. The guarded
 `mosquitto-apparmor-local.yml` operation verifies the exact distro profile and
 loaded enforced policy, then permits the observed `/etc/ssl/libressl.cnf`
 read and the projected ConfigMap generation path
-`/mosquitto/config/..*/mosquitto.conf` in its persistent local include. It
+`/mosquitto/config/..*/mosquitto.conf`, and permits the isolated probe’s
+observed database, temporary database, and log accesses at their exact paths. It
 reloads the profile in enforce mode.
 Run with the normal inventory and privilege flags, `-e target_node=node-2`
 and `--check`; use `-e mosquitto_apparmor_action=apply` only after the check.

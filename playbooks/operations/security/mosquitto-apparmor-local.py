@@ -13,7 +13,12 @@ BASE = Path("/etc/apparmor.d/mosquitto")
 LOCAL = Path("/etc/apparmor.d/local/mosquitto")
 BASE_SHA = "e3f0cbc5bdfbf23180ddd51a340e338f7ce1021f7a6039a479429bf055768eab"
 OLD_RULE = b"  /etc/ssl/libressl.cnf r,\n"
-RULE = OLD_RULE + b"  /mosquitto/config/..*/mosquitto.conf r,\n"
+CONFIG_RULE = OLD_RULE + b"  /mosquitto/config/..*/mosquitto.conf r,\n"
+RULE = CONFIG_RULE + (
+    b"  /mosquitto/data/mosquitto.db rwk,\n"
+    b"  /mosquitto/data/mosquitto.db.new rwk,\n"
+    b"  /mosquitto/log/mosquitto.log w,\n"
+)
 
 
 def need(ok, why):
@@ -66,7 +71,7 @@ def main():
     )
     if LOCAL.exists():
         need(
-            LOCAL.is_file() and LOCAL.stat().st_uid == 0 and LOCAL.read_bytes() in (OLD_RULE, RULE),
+            LOCAL.is_file() and LOCAL.stat().st_uid == 0 and LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE, RULE),
             "Existing local Mosquitto policy differs",
         )
     before = compiled()
@@ -86,7 +91,7 @@ def main():
             f.flush()
             os.fsync(f.fileno())
         if LOCAL.exists():
-            need(LOCAL.read_bytes() == OLD_RULE, "Local policy changed during inspection")
+            need(LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE), "Local policy changed during inspection")
         os.replace(temporary, LOCAL)
     finally:
         if os.path.exists(temporary):
