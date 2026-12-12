@@ -509,7 +509,7 @@ jobs:
           # fixture identity is obtained separately over pinned guest SSH.
           printf '%s\n' "$PRODUCTION_UID_DIGEST" > production-uid-digest
           unset PRODUCTION_UID_DIGEST
-          "$GITHUB_WORKSPACE/scripts/fixture/capture-fixture-identity.sh" "$PWD/guest-key" "$PWD/fixture-known-hosts" "$PWD/fixture-uid"
+          "$GITHUB_WORKSPACE/scripts/fixture/capture-fixture-identity.sh" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts" "$PWD/fixture-uid"
           timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo cat /etc/kubernetes/admin.conf' > fixture-admin.conf
           python3 - fixture-admin.conf <<'PYCONFIG'
           import pathlib, sys, yaml
@@ -531,7 +531,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cluster-identity.py" --kubeconfig "$PWD/fixture-admin.conf" --production-uid-file "$PWD/production-uid-digest" >/dev/null
           test "$(kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o jsonpath='{.metadata.uid}')" = "$(cat fixture-uid)"
           echo independent_fixture_identity=verified
-          "$GITHUB_WORKSPACE/scripts/fixture/guarded-cni-install.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/fixture-artifacts/kube-flannel.yml" "$RUNNER_TEMP/fixture-artifacts/cni-plugins.tgz" "$PWD/guest-key" "$PWD/fixture-known-hosts"
-          "$GITHUB_WORKSPACE/scripts/fixture/verify-cni-traffic.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$PWD/guest-key" "$PWD/fixture-known-hosts"
+          "$GITHUB_WORKSPACE/scripts/fixture/guarded-cni-install.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/fixture-artifacts/kube-flannel.yml" "$RUNNER_TEMP/fixture-artifacts/cni-plugins.tgz" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts"
+          "$GITHUB_WORKSPACE/scripts/fixture/verify-cni-traffic.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts"
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
