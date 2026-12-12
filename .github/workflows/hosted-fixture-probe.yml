@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - name: Inspect isolated runner capabilities
         run: |
@@ -155,3 +155,46 @@ jobs:
           curl -fsSL --retry 2 --max-time 120 -o "$image" "$base/$image"
           printf '%s  %s\n' "$expected" "$image" | sha256sum --check
           echo 'ubuntu_image_provenance=signature_and_pinned_digest_verified'
+      - name: Boot Ubuntu guest and inspect storage prerequisites
+        timeout-minutes: 8
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          python3 -m pip install --quiet --target "$PWD/python" pycdlib==1.14.0
+          ssh-keygen -q -t ed25519 -N '' -f "$PWD/guest-key"
+          printf 'instance-id: fixture-probe-ubuntu\nlocal-hostname: fixture-probe\n' > meta-data
+          {
+            printf '#cloud-config\nusers:\n  - name: fixture\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n    ssh_authorized_keys:\n      - '
+            cat guest-key.pub
+            printf 'ssh_pwauth: false\n'
+          } > user-data
+          PYTHONPATH="$PWD/python" python3 - <<'PY'
+          import pycdlib
+          iso = pycdlib.PyCdlib()
+          iso.new(interchange_level=3, vol_ident='cidata', joliet=3, rock_ridge='1.09')
+          for name in ('user-data', 'meta-data'):
+              iso.add_file(name, iso_path='/' + name.upper().replace('-', '_') + ';1', rr_name=name, joliet_path='/' + name)
+          iso.write('seed.iso')
+          iso.close()
+          PY
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$PWD/root/usr/bin/qemu-system-x86_64" -accel tcg -m 2048 -smp 2 \
+            -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+            -display none -vga none -monitor none -serial file:ubuntu-serial.log -no-reboot \
+            -drive file=ubuntu-24.04-minimal-cloudimg-amd64.img,format=qcow2,if=virtio \
+            -drive file=seed.iso,format=raw,media=cdrom \
+            -netdev user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:22229-:22 \
+            -device virtio-net-pci,netdev=management,romfile= >ubuntu-qemu.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          start=$(date +%s)
+          for attempt in $(seq 1 300); do
+            kill -0 "$pid" 2>/dev/null || { cat ubuntu-qemu.log; exit 1; }
+            if timeout 5 ssh -i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR -p 22229 fixture@127.0.0.1 true 2>/dev/null; then break; fi
+            if [ "$attempt" -eq 300 ]; then tail -50 ubuntu-serial.log; exit 1; fi
+            sleep 1
+          done
+          echo "ubuntu_authenticated_ssh_seconds=$(($(date +%s)-start))"
+          ssh -i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR -p 22229 fixture@127.0.0.1 \
+            'uname -a; df -B1 /; cat /proc/filesystems; for tool in iscsiadm mount.nfs mkfs.ext4 losetup; do command -v "$tool" || echo "$tool: absent"; done; for module in iscsi_tcp dm_crypt; do sudo modprobe -n "$module" && echo "$module: available" || echo "$module: unavailable"; done'
+          df -B1 "$RUNNER_TEMP"
