@@ -126,10 +126,10 @@ grafana:
   resources:
     requests:
       cpu: 75m
-      memory: 96Mi
+      memory: 256Mi
     limits:
       cpu: 150m
-      memory: 192Mi
+      memory: 512Mi
   grafana.ini:
     auth.anonymous:
       enabled: false
