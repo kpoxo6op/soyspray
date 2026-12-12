@@ -31,7 +31,7 @@
           mount --bind "$1" "$1"
           cd "$1"
           pivot_root . oldroot
-          umount -l /oldroot
+          /bin/busybox umount -l /oldroot
           exec /usr/bin/aa-exec -p mosquitto -- /bin/busybox sh -c "
           set -e
           for f in /etc/ssl/libressl.cnf /mosquitto/config/..generation/mosquitto.conf /mosquitto/data/mosquitto.db; do read x < \"\$f\"; echo read-ok; done
