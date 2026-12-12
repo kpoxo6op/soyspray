@@ -300,6 +300,14 @@ fix. [Containerd issue 14485](https://github.com/containerd/containerd/issues/14
 and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487)
 document the underlying regression and intended rules.
 
+If Argo reports Barman synced while its old maintenance selector and affinity
+remain stale, `barman-reconcile-placement.yml` compares the exact synced Git
+revision's Kustomize render with the live Deployment, then atomically removes
+only the old selector and installs the rendered affinity. Pass
+`barman_placement_uid` and `barman_placement_revision`, inspect with `--check`,
+and use `-e barman_placement_action=apply` under the maintenance lock. Verify
+rollout, operator-to-Barman connectivity, database replication and Argo health.
+
 After removing the temporary CNPG operator selector from Git, server-side apply
 may retain the old field while Argo reports the Application synced. The guarded
 `cnpg-clear-stale-selector.yml` operation checks the current root revision,
