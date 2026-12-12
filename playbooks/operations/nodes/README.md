@@ -229,14 +229,20 @@ Run check mode with the normal inventory and flags, setting
 `-e target_node=node-2`. Apply the same command with
 `-e apparmor_action=apply` only after its checks pass and while holding the
 shared maintenance lock. The policy update is idempotent for the exact pinned
-runtime and verified patched profile. On node-1 or node-0, run it after the
-Ubuntu reboot and physical identity checks and before the stock Kubespray
-rejoin. It can load the pinned profile if the host is not yet a Kubernetes Node;
-an absent policy on a joined Node fails closed. Verify the profile remains
-enforced and actual workloads exchange signals, reconnect and become healthy.
-The kernel policy must be rechecked after a runtime restart or host reboot.
-A future independently verified containerd upgrade containing the upstream fix
-can retire this compatibility operation.
+runtime and verified patched profile. For node-1 and node-0, after native removal but before the Ubuntu upgrade, run
+with `-e apparmor_action=install`. This installs a pinned, root-owned
+containerd `ExecStartPost` hook without restarting the runtime. The hook is
+inactive on Ubuntu 24.04; on Ubuntu 26.04 it checks the pinned runtime and
+installs or verifies the exact enforced policy. Unexpected versions or policy
+state are logged and left unchanged; the hook does not prevent containerd from
+starting. After reboot and physical identity checks, run the same play with
+`-e apparmor_action=verify_boot` before the stock Kubespray rejoin. This
+requires a receipt tied to the current boot ID and exact enforced policy. An
+absent profile can be installed at runtime start, but the manual operation
+rejects an absent profile on a joined Node. Verify actual workloads exchange
+signals, reconnect and become healthy. A future independently verified
+containerd upgrade containing the upstream fix can retire the hook and this
+compatibility operation.
 
 Upstream references: [containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
 and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487).
