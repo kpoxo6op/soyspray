@@ -1,0 +1,57 @@
+---
+- name: Release the minimum disk reservations for the retained Authentik replica
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    targets:
+      - {name: node-0, disk: replacement-pny-500gb, uid: 870c7035-304a-48ea-914e-dbc9c76e26f3, uuid: 942da1e5-f14f-42ed-86d6-8d690b040efc, previous: 58633590784, target: 57559848960}
+      - {name: node-1, disk: default-disk-9393086242afc42e, uid: 8641540f-2e44-4d37-ab2e-27d11cf60f42, uuid: 96833268-f6cb-4dd8-b52c-27e0777b1a02, previous: 62928558080, target: 60781074432}
+    kubeconfig_path: "{{ lookup('env', 'HOME') }}/.kube/config"
+  tasks:
+    - name: Read node and scheduler limits
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ item.name }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+      loop: "{{ targets }}"
+      register: nodes
+    - name: Validate disk identity, health and replacement headroom
+      ansible.builtin.assert:
+        that:
+          - item.resources | length == 1
+          - item.resources[0].metadata.uid == item.item.uid
+          - item.resources[0].spec.allowScheduling
+          - item.resources[0].spec.disks[item.item.disk].path == '/storage'
+          - item.resources[0].spec.disks[item.item.disk].allowScheduling
+          - not item.resources[0].spec.disks[item.item.disk].evictionRequested
+          - item.resources[0].spec.disks[item.item.disk].storageReserved in [item.item.previous, item.item.target]
+          - item.resources[0].status.diskStatus[item.item.disk].diskUUID == item.item.uuid
+          - item.resources[0].status.diskStatus[item.item.disk].storageMaximum == 491106508800
+          - item.resources[0].status.diskStatus[item.item.disk].storageAvailable - 6442450944 > 245553254400
+          - item.resources[0].status.diskStatus[item.item.disk].storageMaximum - item.item.target - item.resources[0].status.diskStatus[item.item.disk].storageScheduled > 7516192768
+          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
+          - item.resources[0].status.diskStatus[item.item.disk].conditions | selectattr('type', 'equalto', 'Schedulable') | map(attribute='status') | list == ['True']
+      loop: "{{ nodes.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+    - name: Release capacity with identity and concurrent-change guards
+      kubernetes.core.k8s_json_patch:
+        api_version: longhorn.io/v1beta2
+        kind: Node
+        namespace: longhorn-system
+        name: "{{ item.item.name }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+        patch: >-
+          {{ [
+            {'op': 'test', 'path': '/metadata/uid', 'value': item.resources[0].metadata.uid},
+            {'op': 'test', 'path': '/metadata/resourceVersion', 'value': item.resources[0].metadata.resourceVersion},
+            {'op': 'test', 'path': '/spec/disks/' + item.item.disk + '/storageReserved', 'value': item.item.previous},
+            {'op': 'replace', 'path': '/spec/disks/' + item.item.disk + '/storageReserved', 'value': item.item.target}
+          ] }}
+      loop: "{{ nodes.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: item.resources[0].spec.disks[item.item.disk].storageReserved == item.item.previous
