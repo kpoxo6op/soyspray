@@ -47,7 +47,7 @@ jobs:
               spec:
                 containers:
                   - name: minio
-                    image: docker.io/localstack/localstack:3.8.1
+                    image: docker.io/localstack/localstack:4.11.1
                     env:
                       - {name: SERVICES, value: s3}
                       - {name: AWS_DEFAULT_REGION, value: us-east-1}
