@@ -1,0 +1,27 @@
+---
+- name: Prepare CNPG for the next approved node maintenance hop
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cnpg_target: ''
+    cnpg_action: inspect
+  tasks:
+    - name: Validate the requested hop and action
+      ansible.builtin.assert:
+        that:
+          - cnpg_target in ['node-1', 'node-0']
+          - cnpg_action in ['inspect', 'apply']
+    - name: Inspect or perform guarded native switchovers
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ playbook_dir }}/cnpg-maintenance.py"
+          - "{{ 'inspect' if ansible_check_mode else cnpg_action }}"
+          - "{{ cnpg_target }}"
+      check_mode: false
+      changed_when: cnpg_action == 'apply' and not ansible_check_mode
+      register: cnpg_result
+    - name: Report the guarded result
+      ansible.builtin.debug:
+        var: cnpg_result.stdout_lines
