@@ -34,6 +34,8 @@ the root, this Application and every other Application after merge.
 Kubespray upgrades change its upstream tag and use full `upgrade-cluster.yml`
 with the existing complete inventory, OIDC variables and snapshot/health gates.
 
+Before upgrading from 2.14 to 3.0, run `ansible-playbook apps/argocd/preserve-tracking.yml --check` and then the same play without `--check`. It pins the existing label-based ownership while the 2.14 controller is running and guards the ConfigMap update by UID and resource version. Verify a sample tracked resource still has its original Application label and verify all Applications after reconciliation.
+
 ## Limits and rollback
 
 Run `make argo-login` for the local recovery account. It decrypts the private
