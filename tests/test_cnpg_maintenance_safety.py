@@ -32,6 +32,35 @@ class MaintenanceSafetyTests(unittest.TestCase):
                 maintenance.run()
             gates.assert_not_called()
 
+    def test_changed_cluster_version_blocks_promotion(self):
+        item = {
+            "namespace": "authentik",
+            "cluster": "authentik-postgresql",
+            "uid": "cluster-uid",
+            "resourceVersion": "17",
+            "primary": "old",
+            "preferred": "new",
+        }
+        changed = {
+            "metadata": {"uid": "cluster-uid", "resourceVersion": "18"},
+            "status": {"currentPrimary": "old", "targetPrimary": "old"},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            with (
+                patch.object(maintenance, "STATE", state),
+                patch.object(maintenance, "LOCK", state / "lock"),
+                patch.object(maintenance, "verify_plugin_binary"),
+                patch.object(maintenance, "gates", return_value={"clusters": [item]}),
+                patch.object(maintenance, "get", return_value=changed),
+                patch.object(maintenance, "command") as promote,
+                patch.object(sys, "argv", ["script", "apply", "node-1"]),
+                self.assertRaisesRegex(RuntimeError, "changed after preflight"),
+            ):
+                maintenance.run()
+            promote.assert_not_called()
+            self.assertFalse((state / "node1-authentik-cnpg-promotion-issued").exists())
+
     def test_uncertain_promotion_is_not_issued_twice(self):
         item = {
             "namespace": "authentik",
