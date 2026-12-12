@@ -211,3 +211,83 @@ previously healthy survivor replicas with no recorded failure. This does not
 prove current writes; verify recovery after release. It uses a resource-version test and
 removes only the specified ticket. Verify Longhorn detachment and workload
 recovery; it does not delete a volume, claim or snapshot.
+
+## CNPG preparation for the remaining December node hops
+
+The planned `cnpg-maintenance.yml` operation prepares node-1 or node-0 only
+after the preceding node's private acceptance evidence exists. Node-1 also
+requires the monitoring route to be restored; node-0 requires rotation
+reconciliation. The CNPG
+Barman plugin must be Ready on accepted node-2, and the operator must be Ready
+on a survivor and able to connect to the Barman Service. Before node-0
+maintenance the operator must also be on node-2. Merge and verify each
+separate placement change at its documented gate. The operation requires all three nodes and
+both production clusters healthy, one instance per node, two synchronous
+zero-lag streaming standbys, fresh completed scheduled backups, actual primary
+identity and a matching Ready RW endpoint. It also requires the Authentik and
+Immich applications and their Argo Applications healthy.
+
+The operator's `kubectl-cnpg` 1.27.0 archive must be present at
+`/dev/shm/cnpg-plugin-127/plugin.tar.gz`, with its binary at
+`/dev/shm/cnpg-plugin-127/kubectl-cnpg`. The operation verifies the pinned
+archive SHA-256 and compares the executable with the archive member before use.
+With the repository inventory and `node-2` accepted, inspect first:
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml \
+  playbooks/operations/nodes/cnpg-maintenance.yml \
+  -e cnpg_target=node-1 --check
+```
+
+Omit `--check` and add `-e cnpg_action=apply` only during the authorized
+maintenance sequence. The operation holds the shared live-maintenance lock,
+uses the native planned `promote` once for each cluster whose primary is on
+the target, and waits for a settled primary, matching RW endpoint, and two
+streaming replicas before continuing. A persistent issue marker precedes each
+native call. If the call's outcome is uncertain, inspect the native cluster
+and the issue marker; never remove it or repeat the request blindly. No
+switchover is requested when the primary already resides on a survivor.
+
+On success, the operation writes a private `node1-cnpg-ready` or
+`node0-cnpg-ready` JSON receipt. The node runner must call the same script with
+`check node-1` or `check node-0` **after acquiring the maintenance lock** and
+before drain. That read-only check expires the receipt after ten minutes and
+revalidates pod and controller UIDs, primary placement, endpoints, application
+health, quorum and backups. A stale receipt or any changed state stops the hop.
+The apply action can refresh a matching receipt only after all live gates pass
+and both primaries remain on survivors. This evidence does not
+replace the existing etcd, Longhorn, application and node acceptance gates.
+## Ubuntu 26.04 containerd AppArmor compatibility
+
+Containerd 2.3.5's generated enforced AppArmor profile does not allow its own
+stacked `//&unconfined` peers to exchange signals on the Ubuntu 26.04 kernel.
+That can stall PostgreSQL recovery. `containerd-apparmor-compat.yml` checks
+this exact runtime, Ubuntu release, active AppArmor restriction, generator and
+policy before applying the upstream stacked-peer signal and ptrace rules. It
+compiles the generated baseline and requires a byte-for-byte match with the
+loaded kernel policy; all other rules remain unchanged. It replaces only that
+profile in enforce mode, without restarting containerd or relaxing a sysctl.
+The original and patched source are kept root-only under
+`/var/lib/soyspray-apparmor-compat` for inspection and guarded rollback.
+
+Run check mode with the normal inventory and flags, setting
+`-e target_node=node-2`. Apply the same command with
+`-e apparmor_action=apply` only after its checks pass and while holding the
+shared maintenance lock. The policy update is idempotent for the exact pinned
+runtime and verified patched profile. For node-1 and node-0, after native removal but before the Ubuntu upgrade, run
+with `-e apparmor_action=install`. This installs a pinned, root-owned
+containerd `ExecStartPost` hook without restarting the runtime. The hook is
+inactive on Ubuntu 24.04; on Ubuntu 26.04 it checks the pinned runtime and
+installs or verifies the exact enforced policy. Unexpected versions or policy
+state are logged and left unchanged; the hook does not prevent containerd from
+starting. After reboot and physical identity checks, run the same play with
+`-e apparmor_action=verify_boot` before the stock Kubespray rejoin. This
+requires a receipt tied to the current boot ID and exact enforced policy. An
+absent profile can be installed at runtime start, but the manual operation
+rejects an absent profile on a joined Node. Verify actual workloads exchange
+signals, reconnect and become healthy. A future independently verified
+containerd upgrade containing the upstream fix can retire the hook and this
+compatibility operation.
+
+Upstream references: [containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
+and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487).
