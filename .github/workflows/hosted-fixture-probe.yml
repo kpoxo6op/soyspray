@@ -367,7 +367,7 @@ jobs:
           for n in 1 2 3; do
             port=$((22230+n))
             timeout 120 scp $opts -P "$port" kubeadm kubelet kubectl kubernetes-binaries.sha256 fixture@127.0.0.1:/tmp/
-            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kubernetes-binaries.sha256; test "$(uname -m)" = x86_64; for binary in kubeadm kubelet kubectl; do chmod 0755 "$binary"; ./$binary --version | grep -F v1.35.4; done; echo guest_kubernetes_binaries=verified'
+            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kubernetes-binaries.sha256; test "$(uname -m)" = x86_64; chmod 0755 kubeadm kubelet kubectl; test "$(./kubeadm version -o short)" = v1.35.4; test "$(./kubelet --version)" = "Kubernetes v1.35.4"; ./kubectl version --client -o json > kubectl-version.json; python3 -c "import json; assert json.load(open(\"kubectl-version.json\"))[\"clientVersion\"][\"gitVersion\"] == \"v1.35.4\""; echo guest_kubernetes_binaries=verified'
             echo "guest${n}_kubernetes_binaries=verified"
           done
           # Transfer the same digest-pinned set independently to each pristine guest.
