@@ -6,12 +6,14 @@ import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 BASE = Path("/etc/apparmor.d/mosquitto")
 LOCAL = Path("/etc/apparmor.d/local/mosquitto")
 BASE_SHA = "e3f0cbc5bdfbf23180ddd51a340e338f7ce1021f7a6039a479429bf055768eab"
-RULE = b"  /etc/ssl/libressl.cnf r,\n"
+OLD_RULE = b"  /etc/ssl/libressl.cnf r,\n"
+RULE = OLD_RULE + b"  /mosquitto/config/..*/mosquitto.conf r,\n"
 
 
 def need(ok, why):
@@ -64,23 +66,31 @@ def main():
     )
     if LOCAL.exists():
         need(
-            LOCAL.is_file() and LOCAL.stat().st_uid == 0 and LOCAL.read_bytes() == RULE,
+            LOCAL.is_file() and LOCAL.stat().st_uid == 0 and LOCAL.read_bytes() in (OLD_RULE, RULE),
             "Existing local Mosquitto policy differs",
         )
     before = compiled()
     need(loaded() == before, "Loaded policy differs from the exact on-disk profile")
-    if LOCAL.exists():
-        print(f"{target}: enforced Mosquitto local read rule already verified")
+    if LOCAL.exists() and LOCAL.read_bytes() == RULE:
+        print(f"{target}: enforced Mosquitto local read rules already verified")
         return
     if mode == "inspect":
         print(f"{target}: enforced distro baseline verified; exact read rule pending")
         return
     need(loaded() == before, "Policy changed during inspection")
-    fd = os.open(LOCAL, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-    with os.fdopen(fd, "wb") as f:
-        f.write(RULE)
-        f.flush()
-        os.fsync(f.fileno())
+    fd, temporary = tempfile.mkstemp(prefix=".mosquitto-", dir=LOCAL.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o644)
+            f.write(RULE)
+            f.flush()
+            os.fsync(f.fileno())
+        if LOCAL.exists():
+            need(LOCAL.read_bytes() == OLD_RULE, "Local policy changed during inspection")
+        os.replace(temporary, LOCAL)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
     directory = os.open(LOCAL.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         os.fsync(directory)
