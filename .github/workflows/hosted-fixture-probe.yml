@@ -342,7 +342,8 @@ jobs:
               extra='-netdev socket,id=private2,listen=127.0.0.1:23012 -device virtio-net-pci,netdev=private2,mac=52:54:00:00:12:01,romfile='
             elif [ "$n" = 2 ]; then net='socket,id=private,connect=127.0.0.1:23011'; extra=''
             else net='socket,id=private,connect=127.0.0.1:23012'; extra=''; fi
-            "$qemu" -accel tcg -m 2048 -smp 1 -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+            cpus=1; if [ "$n" = 1 ]; then cpus=2; fi
+            "$qemu" -accel tcg -m 2048 -smp "$cpus" -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
               -display none -vga none -monitor none -serial "file:multi-serial$n.log" -no-reboot \
               -drive "file=ubuntu$n.img,format=qcow2,if=virtio" -drive "file=multi-seed$n.iso,format=raw,media=cdrom" \
               -netdev "user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
@@ -362,6 +363,7 @@ jobs:
             echo "ubuntu_guest${n}_ssh_seconds=$(($(date +%s)-start))"
           done
           for pid in $pids; do kill -0 "$pid"; done
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; cpus=$(nproc); echo "control_plane_nproc=$cpus"; test "$cpus" -ge 2'
           echo three_ubuntu_guests_authenticated=verified
           # Every guest is a pristine image: install the verified packages on each.
           for n in 1 2 3; do
