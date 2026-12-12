@@ -103,3 +103,19 @@ systemctl --user enable --now soyspray-operator-client.timer
 systemctl --user start soyspray-operator-client.service
 journalctl --user -u soyspray-operator-client.service -n 5
 ```
+
+## Ubuntu 26.04 Mosquitto profile
+
+The Ubuntu 26.04 host `mosquitto` AppArmor profile can attach to the container
+executable and deny its LibreSSL configuration read. The guarded
+`mosquitto-apparmor-local.yml` operation verifies the exact distro profile and
+loaded enforced policy, then adds only the observed `/etc/ssl/libressl.cnf`
+read to its persistent local include and reloads that profile in enforce mode.
+Run with the normal inventory and privilege flags, `-e target_node=node-2`
+and `--check`; use `-e mosquitto_apparmor_action=apply` only after the check.
+A changed existing local include or distro profile stops the operation.
+Inspect any new denial separately; this rule does not authorize broader access.
+Verify the actual MQTT broker, retained data and Zigbee service after recovery.
+After each other node upgrades to 26.04, check and apply the same operation
+before scheduling this workload there. A future distro fix can supersede it
+only after the local rule is removed through a guarded, verified rollback.
