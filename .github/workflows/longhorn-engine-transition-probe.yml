@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/longhorn-engine-transition-probe.yml
+      - playbooks/operations/storage/longhorn_engine_111.py
 permissions:
   contents: read
 jobs:
@@ -155,6 +156,19 @@ jobs:
           kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-recovered"
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-recovered"
           test "$(kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}')" = "$(cat "$RUNNER_TEMP/pvc-before")"
+      - name: Verify the production operation refuses a single-node fixture
+        run: |
+          set -euo pipefail
+          volume=$(cat "$RUNNER_TEMP/volume-before")
+          uid=$(kubectl -n longhorn-system get volume "$volume" -o jsonpath='{.metadata.uid}')
+          before=$(kubectl -n longhorn-system get volume "$volume" -o jsonpath='{.spec.image}')
+          if "$RUNNER_TEMP/recovery-venv/bin/python" playbooks/operations/storage/longhorn_engine_111.py --kubeconfig "$HOME/.kube/config" --volume "$volume" --uid "$uid" --apply > "$RUNNER_TEMP/refusal" 2>&1; then
+            cat "$RUNNER_TEMP/refusal"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/refusal"
+          grep -F 'Refusing: manager is not ready on three nodes' "$RUNNER_TEMP/refusal"
+          test "$(kubectl -n longhorn-system get volume "$volume" -o jsonpath='{.spec.image}')" = "$before"
       - name: Upgrade the attached V1 engine to 1.11.3
         run: |
           set -euxo pipefail
