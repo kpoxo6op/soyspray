@@ -24,7 +24,7 @@ jobs:
           set -euxo pipefail
           kubectl create namespace argocd
           kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/v2.14.5/manifests/install.yaml
-          kubectl -n argocd patch configmap argocd-cm --type merge -p '{"data":{"application.resourceTrackingMethod":"label"}}'
+          kubectl -n argocd patch configmap argocd-cm --type merge -p '{"data":{"application.resourceTrackingMethod":"label","application.instanceLabelKey":"argocd.argoproj.io/instance"}}'
           kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
           cat <<'YAML' | kubectl apply -f -
@@ -54,7 +54,7 @@ jobs:
           set -euxo pipefail
           for version in v2.14.21 v3.0.23; do
             kubectl apply -n argocd -f "https://raw.githubusercontent.com/argoproj/argo-cd/$version/manifests/install.yaml"
-            kubectl -n argocd patch configmap argocd-cm --type merge -p '{"data":{"application.resourceTrackingMethod":"label"}}'
+            kubectl -n argocd patch configmap argocd-cm --type merge -p '{"data":{"application.resourceTrackingMethod":"label","application.instanceLabelKey":"argocd.argoproj.io/instance"}}'
             kubectl -n argocd rollout status deploy/argocd-repo-server --timeout=300s
             kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
             kubectl -n default patch deployment guestbook-ui --type merge -p '{"spec":{"replicas":2}}'
