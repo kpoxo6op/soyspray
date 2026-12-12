@@ -71,7 +71,9 @@ def main():
     )
     if LOCAL.exists():
         need(
-            LOCAL.is_file() and LOCAL.stat().st_uid == 0 and LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE, RULE),
+            LOCAL.is_file()
+            and LOCAL.stat().st_uid == 0
+            and LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE, RULE),
             "Existing local Mosquitto policy differs",
         )
     before = compiled()
@@ -91,7 +93,10 @@ def main():
             f.flush()
             os.fsync(f.fileno())
         if LOCAL.exists():
-            need(LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE), "Local policy changed during inspection")
+            need(
+                LOCAL.read_bytes() in (OLD_RULE, CONFIG_RULE),
+                "Local policy changed during inspection",
+            )
         os.replace(temporary, LOCAL)
     finally:
         if os.path.exists(temporary):
