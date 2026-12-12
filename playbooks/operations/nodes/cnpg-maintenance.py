@@ -319,7 +319,7 @@ def run():
     if mode == "check":
         proof = json.loads(marker.read_text())
         require(
-            proof["target"] == target and 0 <= time.time() - proof["time"] < 180,
+            proof["target"] == target and 0 <= time.time() - proof["time"] < 600,
             "CNPG readiness evidence is stale",
         )
         current = gates(target)

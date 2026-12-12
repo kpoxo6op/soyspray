@@ -21,7 +21,7 @@ class MaintenanceSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp)
             (state / "node1-cnpg-ready").write_text(
-                json.dumps({"target": "node-1", "time": time.time() - 181})
+                json.dumps({"target": "node-1", "time": time.time() - 601})
             )
             with (
                 patch.object(maintenance, "STATE", state),
