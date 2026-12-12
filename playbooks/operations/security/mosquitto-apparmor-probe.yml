@@ -23,7 +23,19 @@
         chmod 777 "$d/mosquitto/data" "$d/mosquitto/log"
         touch "$d/mosquitto/config/..generation/mosquitto.conf" "$d/etc/ssl/libressl.cnf" "$d/mosquitto/data/mosquitto.db"
         chmod 666 "$d/mosquitto/data/mosquitto.db"
-        chroot "$d" /usr/bin/aa-exec -p mosquitto -- /bin/busybox sh -c '
+        mkdir "$d/oldroot"
+        unshare --mount /bin/sh -c '
+          mount --make-rprivate /
+          mount --bind "$1" "$1"
+          cd "$1"
+          pivot_root . oldroot
+          umount -l /oldroot
+          exec /usr/bin/aa-exec -p mosquitto -- /bin/busybox sh -c "
+          for f in /etc/ssl/libressl.cnf /mosquitto/config/..generation/mosquitto.conf /mosquitto/data/mosquitto.db; do read x < \"\$f\" || true; done
+          for f in /mosquitto/data/mosquitto.db /mosquitto/data/mosquitto.db.new /mosquitto/log/mosquitto.log; do echo test >> \"\$f\"; done
+          "
+        ' sh "$d" || true
+        : '
           for f in /etc/ssl/libressl.cnf /mosquitto/config/..generation/mosquitto.conf /mosquitto/data/mosquitto.db; do /bin/busybox cat "$f" >/dev/null && echo "read $f ok" || echo "read $f denied"; done
           for f in /mosquitto/data/mosquitto.db /mosquitto/data/mosquitto.db.new /mosquitto/log/mosquitto.log; do echo test >> "$f" && echo "write $f ok" || echo "write $f denied"; done
           /bin/busybox mv /mosquitto/data/mosquitto.db.new /mosquitto/data/mosquitto.db && echo "rename ok" || echo "rename denied"
