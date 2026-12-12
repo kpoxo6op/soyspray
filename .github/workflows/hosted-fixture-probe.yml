@@ -324,6 +324,9 @@ jobs:
           docker save -o cni-images.tar $(awk '{print $1}' cni-pins.txt)
           sha256sum cni-images.tar > cni-images.tar.sha256
           du -B1 cni-images.tar
+          curl --fail --location --retry 3 --max-time 180 -o kube-flannel.yml https://github.com/flannel-io/flannel/releases/download/v0.27.4/kube-flannel.yml
+          curl --fail --location --retry 3 --max-time 180 -o cni-plugins.tgz https://github.com/containernetworking/plugins/releases/download/v1.7.1/cni-plugins-linux-amd64-v1.7.1.tgz
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cni-artifacts.py" kube-flannel.yml cni-plugins.tgz
           df -B1 .
       - name: Boot three isolated Ubuntu guests
         timeout-minutes: 42
@@ -525,5 +528,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cluster-identity.py" --kubeconfig "$PWD/fixture-admin.conf" --production-uid-file "$PWD/production-uid-digest" >/dev/null
           test "$(kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o jsonpath='{.metadata.uid}')" = "$(cat fixture-uid)"
           echo independent_fixture_identity=verified
+          "$GITHUB_WORKSPACE/scripts/fixture/guarded-cni-install.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/fixture-artifacts/kube-flannel.yml" "$RUNNER_TEMP/fixture-artifacts/cni-plugins.tgz" "$PWD/guest-key" "$PWD/fixture-known-hosts"
+          "$GITHUB_WORKSPACE/scripts/fixture/verify-cni-traffic.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$PWD/guest-key" "$PWD/fixture-known-hosts"
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
