@@ -1,0 +1,62 @@
+---
+- name: Install early-bind configuration for existing backup listeners
+  hosts: node-0
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    listeners:
+      - {lane: longhorn, port: 9444}
+      - {lane: authentik, port: 9445}
+      - {lane: immich-cnpg, port: 9446}
+      - {lane: node, port: 9447}
+      - {lane: obsidian, port: 9448}
+  tasks:
+    - name: Read existing pilot listener
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/soyspray-seagate-proxy.socket
+      register: pilot_socket
+    - name: Refuse an unexpected pilot unit
+      ansible.builtin.assert:
+        that:
+          - (pilot_socket.content | b64decode | trim) in [lookup('file', '../seagate/soyspray-seagate-proxy.socket'), lookup('file', '../seagate/soyspray-seagate-proxy.socket') | replace('FreeBind=yes\n', '')]
+    - name: Read existing native listeners
+      ansible.builtin.slurp:
+        src: "/etc/systemd/system/soyspray-native-{{ item.lane }}-proxy.socket"
+      loop: "{{ listeners }}"
+      register: native_sockets
+    - name: Refuse any unexpected native unit before writing
+      ansible.builtin.assert:
+        that:
+          - (item.content | b64decode | trim) in [rendered_socket | trim, rendered_socket | replace('FreeBind=yes\n', '') | trim]
+      vars:
+        native_lane: "{{ item.item.lane }}"
+        native_profile: {port: "{{ item.item.port }}"}
+        unit_prefix: "soyspray-native-{{ native_lane }}"
+        rendered_socket: "{{ lookup('template', 'proxy.socket.j2') }}"
+      loop: "{{ native_sockets.results }}"
+      loop_control:
+        label: "{{ item.item.lane }}"
+    - name: Install pilot socket definition without interrupting the listener
+      ansible.builtin.copy:
+        src: ../seagate/soyspray-seagate-proxy.socket
+        dest: /etc/systemd/system/soyspray-seagate-proxy.socket
+        owner: root
+        group: root
+        mode: '0644'
+    - name: Install native socket definitions without interrupting listeners
+      ansible.builtin.template:
+        src: proxy.socket.j2
+        dest: "/etc/systemd/system/soyspray-native-{{ item.lane }}-proxy.socket"
+        owner: root
+        group: root
+        mode: '0644'
+      vars:
+        native_lane: "{{ item.lane }}"
+        native_profile: {port: "{{ item.port }}"}
+        unit_prefix: "soyspray-native-{{ native_lane }}"
+      loop: "{{ listeners }}"
+    - name: Reload systemd definitions without restarting sockets
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: not ansible_check_mode
