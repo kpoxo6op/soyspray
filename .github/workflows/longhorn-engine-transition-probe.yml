@@ -167,7 +167,11 @@ jobs:
             (( SECONDS < deadline )) || exit 1
             sleep 5
           done
-          kubectl -n longhorn-system get engines -o json | jq -e --arg volume "$volume" '[.items[] | select(.spec.volumeName == $volume and .status.currentState == "running") | .status.replicaModeMap | to_entries | map(select(.value == "RW")) | length] == [2]'
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get engines -o json | jq -e --arg volume "$volume" '[.items[] | select(.spec.volumeName == $volume and .status.currentState == "running") | .status.replicaModeMap // {} | to_entries | map(.value) | sort] == [["RW", "RW"]]'; do
+            (( SECONDS < deadline )) || exit 1
+            sleep 5
+          done
           test "$(kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}')" = "$(cat "$RUNNER_TEMP/pvc-before")"
           kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-engine-111"
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-engine-111"
@@ -200,7 +204,11 @@ jobs:
             (( SECONDS < deadline )) || exit 1
             sleep 5
           done
-          kubectl -n longhorn-system get engines -o json | jq -e --arg volume "$volume" '[.items[] | select(.spec.volumeName == $volume and .status.currentState == "running") | .status.replicaModeMap | to_entries | map(select(.value == "RW")) | length] == [2]'
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get engines -o json | jq -e --arg volume "$volume" '[.items[] | select(.spec.volumeName == $volume and .status.currentState == "running") | .status.replicaModeMap // {} | to_entries | map(.value) | sort] == [["RW", "RW"]]'; do
+            (( SECONDS < deadline )) || exit 1
+            sleep 5
+          done
           test "$(kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}')" = "$(cat "$RUNNER_TEMP/pvc-before")"
           kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-engine-112"
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-engine-112"
