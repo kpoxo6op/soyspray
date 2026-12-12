@@ -212,4 +212,17 @@ jobs:
           echo "ubuntu_authenticated_ssh_seconds=$(($(date +%s)-start))"
           timeout 45 ssh -i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR -p 22229 fixture@127.0.0.1 \
             'uname -a; df -B1 /; cat /proc/filesystems; for tool in iscsiadm mount.nfs mkfs.ext4 losetup; do command -v "$tool" || echo "$tool: absent"; done; for module in iscsi_tcp dm_crypt; do sudo modprobe -n "$module" && echo "$module: available" || echo "$module: unavailable"; done'
+          # Resolve signed Noble packages on the runner using the guest's own dpkg state;
+          # the restricted guest never receives external network access.
+          sshopts="-i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR"
+          mkdir -p noble/lists/partial noble/archives/partial
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble main universe\ndeb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble-updates main universe\ndeb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu noble-security main universe\n' > noble/sources.list
+          timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'cat /var/lib/dpkg/status' > noble/status
+          aptopts="-o Dir::Etc::sourcelist=$PWD/noble/sources.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=$PWD/noble/lists -o Dir::State::status=$PWD/noble/status -o Dir::Cache::archives=$PWD/noble/archives -o APT::Get::List-Cleanup=0"
+          apt-get $aptopts update
+          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common
+          ls noble/archives/*.deb >/dev/null
+          timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; dpkg --audit'
+          echo guest_storage_dependencies=verified
           df -B1 "$RUNNER_TEMP"
