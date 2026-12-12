@@ -416,6 +416,11 @@ jobs:
           echo private_ubuntu_guest_connectivity=verified
           # Route the two private links through guest 1. No default routes are changed.
           timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo sysctl -w net.ipv4.ip_forward=1'
+          # kubeadm requires IPv4 forwarding on each node, including workers.
+          for n in 2 3; do
+            port=$((22230+n))
+            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; printf "worker_ip_forward_before="; sysctl -n net.ipv4.ip_forward; sudo sysctl -w net.ipv4.ip_forward=1 >/dev/null; test "$(sysctl -n net.ipv4.ip_forward)" = 1; echo worker_ip_forward=verified'
+          done
           timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'sudo ip route add 10.231.12.0/24 via 10.231.11.1'
           timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'sudo ip route add 10.231.11.0/24 via 10.231.12.1'
           timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.12.3'
