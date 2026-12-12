@@ -19,10 +19,10 @@ jobs:
           free -h
           df -h "$RUNNER_TEMP"
           ls -l /dev/kvm
-          test -r /dev/kvm
-          test -w /dev/kvm
+          sudo test -r /dev/kvm
+          sudo test -w /dev/kvm
           sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86
           qemu-system-x86_64 -accel help
-          qemu-system-x86_64 -machine accel=kvm -display none -nodefaults -S -daemonize -pidfile "$RUNNER_TEMP/kvm-probe.pid"
-          kill "$(cat "$RUNNER_TEMP/kvm-probe.pid")"
+          sudo qemu-system-x86_64 -machine accel=kvm -display none -nodefaults -S -daemonize -pidfile "$RUNNER_TEMP/kvm-probe.pid"
+          sudo kill "$(cat "$RUNNER_TEMP/kvm-probe.pid")"
