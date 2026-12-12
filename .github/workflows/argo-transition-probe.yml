@@ -162,7 +162,7 @@ jobs:
             source:
               repoURL: registry-1.docker.io/envoyproxy
               chart: gateway-helm
-              targetRevision: v1.10.1
+              targetRevision: sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a
               helm:
                 releaseName: envoy-gateway
                 skipCrds: true
