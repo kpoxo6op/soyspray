@@ -100,12 +100,21 @@ jobs:
           YAML
           kubectl -n cnpg-proof wait cluster/proof --for=condition=Ready --timeout=600s
           kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.systemID}' > "$RUNNER_TEMP/system-before"
-          kubectl -n cnpg-proof exec proof-1 -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE TABLE fixture (value text); INSERT INTO fixture VALUES ('before-upgrade');"
+          primary=$(kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.currentPrimary}')
+          kubectl -n cnpg-proof exec "$primary" -- psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c "CREATE TABLE fixture (value text); INSERT INTO fixture VALUES ('before-upgrade');"
+          kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.cloudNativePGOperatorHash}' > "$RUNNER_TEMP/operator-before"
       - name: Upgrade operator and back up the existing database
         run: |
           set -euxo pipefail
           kubectl apply --server-side -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.30.3/cnpg-1.30.3.yaml
           kubectl -n cnpg-system rollout status deployment/cnpg-controller-manager --timeout=300s
+          for n in $(seq 1 120); do
+            current=$(kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.cloudNativePGOperatorHash}')
+            ready=$(kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.readyInstances}')
+            if [ -n "$current" ] && [ "$current" != "$(cat "$RUNNER_TEMP/operator-before")" ] && [ "$ready" = 2 ]; then break; fi
+            sleep 5
+          done
+          test -n "$current" && test "$current" != "$(cat "$RUNNER_TEMP/operator-before")" && test "$ready" = 2
           kubectl -n cnpg-proof wait cluster/proof --for=condition=Ready --timeout=600s
           kubectl -n cnpg-proof get cluster proof -o jsonpath='{.status.systemID}' > "$RUNNER_TEMP/system-after"
           cmp "$RUNNER_TEMP/system-before" "$RUNNER_TEMP/system-after"
