@@ -109,6 +109,26 @@ jobs:
           openssl x509 -in "$RUNNER_TEMP/cert-120.pem" -noout -ext subjectAltName | grep -F 'DNS:fourth.example.invalid'
           openssl x509 -in "$RUNNER_TEMP/cert-120.pem" -pubkey -noout > "$RUNNER_TEMP/key-120"
           cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-120"
+      - name: Upgrade to 1.21 and verify key reuse
+        run: |
+          set -euxo pipefail
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.21.3 --set crds.enabled=true --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["fifth.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["fifth.example.invalid"]}}'
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 5 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 5
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert-121.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert-121.pem" -noout -ext subjectAltName | grep -F 'DNS:fifth.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert-121.pem" -pubkey -noout > "$RUNNER_TEMP/key-121"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-121"
       - name: Capture admission diagnostics on failure
         if: failure()
         run: |
