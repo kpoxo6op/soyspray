@@ -216,9 +216,10 @@ recovery; it does not delete a volume, claim or snapshot.
 
 The planned `cnpg-maintenance.yml` operation prepares node-1 or node-0 only
 after the preceding node's private acceptance evidence exists. The CNPG
-operator and Barman plugin must both be Ready on accepted node-2, with the
-operator pod able to connect to the Barman Service. Merge and verify the
-separate placement change first. The operation requires all three nodes and
+Barman plugin must be Ready on accepted node-2, and the operator must be Ready
+on a survivor and able to connect to the Barman Service. Before node-0
+maintenance the operator must also be on node-2. Merge and verify each
+separate placement change at its documented gate. The operation requires all three nodes and
 both production clusters healthy, one instance per node, two synchronous
 zero-lag streaming standbys, fresh completed scheduled backups, actual primary
 identity and a matching Ready RW endpoint. It also requires the Authentik and

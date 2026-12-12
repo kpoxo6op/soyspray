@@ -86,14 +86,18 @@ def verify_plugin_binary():
     )
 
 
-def control_plane():
+def control_plane(target):
     pods = get("cnpg-system", "pods")["items"]
     chosen = []
     for prefix in ("cnpg-operator-cloudnative-pg-", "barman-cloud-"):
         found = [p for p in pods if p["metadata"]["name"].startswith(prefix) and ready(p)]
+        require(len(found) == 1, f"{prefix} must have one Ready pod")
+        node = found[0]["spec"]["nodeName"]
         require(
-            len(found) == 1 and found[0]["spec"]["nodeName"] == "node-2",
-            f"{prefix} must have one Ready pod on accepted node-2",
+            node == "node-2"
+            if prefix == "barman-cloud-" or target == "node-0"
+            else node in ("node-0", "node-2"),
+            f"{prefix} must be on a verified survivor",
         )
         chosen.append(found[0])
     endpoints = get("cnpg-system", "endpointslice", "-l", "kubernetes.io/service-name=barman-cloud")
@@ -119,7 +123,7 @@ sudo nsenter -t "$pid" -n timeout 5 bash -c '</dev/tcp/'"$2"'/9090'
         "BatchMode=yes",
         "-o",
         "ConnectTimeout=5",
-        "ubuntu@node-2",
+        "ubuntu@" + chosen[0]["spec"]["nodeName"],
         "bash",
         "-s",
         "--",
@@ -267,7 +271,7 @@ def gates(target):
             and app["status"]["health"]["status"] == "Healthy",
             f"{name}: Argo application not Synced and Healthy",
         )
-    return {"control": control_plane(), "clusters": [inspect(ns, target) for ns in CLUSTERS]}
+    return {"control": control_plane(target), "clusters": [inspect(ns, target) for ns in CLUSTERS]}
 
 
 def run():
