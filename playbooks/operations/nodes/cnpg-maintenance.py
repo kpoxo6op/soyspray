@@ -92,6 +92,15 @@ def control_plane(target):
     for prefix in ("cnpg-operator-cloudnative-pg-", "barman-cloud-"):
         found = [p for p in pods if p["metadata"]["name"].startswith(prefix) and ready(p)]
         require(len(found) == 1, f"{prefix} must have one Ready pod")
+        images = {
+            "cnpg-operator-cloudnative-pg-": "ghcr.io/cloudnative-pg/cloudnative-pg:1.27.0",
+            "barman-cloud-": "ghcr.io/cloudnative-pg/plugin-barman-cloud@sha256:563c680fe7fda3466ca2b1f55a1397ed2ddc9e760360107dd7724f1959c1a536",
+        }
+        require(
+            len(found[0]["spec"]["containers"]) == 1
+            and found[0]["spec"]["containers"][0]["image"] == images[prefix],
+            f"{prefix} image changed",
+        )
         node = found[0]["spec"]["nodeName"]
         require(
             node == "node-2"
