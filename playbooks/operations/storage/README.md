@@ -191,3 +191,16 @@ replicas to fit the previous reservation. Run `rejoin_action=plan` after capacit
 then `verify`. Stop on any changed state. The retained instance 6 must not be
 deleted as part of this operation. A successful database check does not prove
 an application login; test that separately.
+
+### Node-2 standby recovery reload, 12 December
+
+`reload-node2-standbys.yml` is a one-shot incident operation for the identified
+Authentik and Immich standby pods stalled during recovery after node-2 readd.
+It checks the exact cluster, pod and claim UIDs, primary and TLS connection,
+healthy attached volumes, and unchanged PostgreSQL configuration. Under the
+shared maintenance lock it writes a separate issue marker before each native
+`pg_ctl reload`. It never restarts a pod or changes a PVC. Run `--check` first;
+apply with `-e standby_reload_action=apply` only for these same stalled pods.
+Stop if any identity or state differs, and inspect any issue marker before a
+retry. A successful signal is not proof of streaming: verify WAL receiver,
+replay lag, primary quorum and application health independently.

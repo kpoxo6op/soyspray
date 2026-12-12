@@ -1,0 +1,24 @@
+---
+- name: Reload unchanged configuration of the identified stalled node-2 standbys
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    standby_reload_action: inspect
+  tasks:
+    - name: Validate the explicit action
+      ansible.builtin.assert:
+        that:
+          - standby_reload_action in ['inspect', 'apply']
+    - name: Inspect or issue one guarded PostgreSQL reload per standby
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ playbook_dir }}/reload-node2-standbys.py"
+          - "{{ 'inspect' if ansible_check_mode else standby_reload_action }}"
+      check_mode: false
+      changed_when: standby_reload_action == 'apply' and not ansible_check_mode
+      register: standby_reload_result
+    - name: Report the aggregate result
+      ansible.builtin.debug:
+        var: standby_reload_result.stdout_lines
