@@ -1,6 +1,6 @@
 # Gateway API
 
-Argo CD owns the standard Gateway API CRDs from the upstream v1.6.1 release.
+Argo CD owns the standard Gateway API CRDs from the upstream v1.6.3 release.
 Kubespray's Gateway API addon stays disabled. The schema updates precede the ingress
 migration. The existing controller continues serving traffic during adoption.
 
