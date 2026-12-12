@@ -19,7 +19,26 @@ jobs:
           cd "$RUNNER_TEMP"
           sha256sum -c kind.sha256
           chmod +x kind-linux-amd64
-          ./kind-linux-amd64 create cluster --name longhorn-direct --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+          sudo modprobe loop
+          truncate -s 8G "$RUNNER_TEMP/longhorn-disk.img"
+          disk=$(sudo losetup --find --show "$RUNNER_TEMP/longhorn-disk.img")
+          sudo mkfs.ext4 -F "$disk"
+          sudo mkdir -p /mnt/longhorn-fixture
+          sudo mount "$disk" /mnt/longhorn-fixture
+          sudo mount --make-shared /mnt/longhorn-fixture
+          cat > "$RUNNER_TEMP/kind-longhorn.yaml" <<YAML
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+              extraMounts:
+                - hostPath: /mnt/longhorn-fixture
+                  containerPath: /var/lib/longhorn
+                  propagation: Bidirectional
+                - hostPath: $disk
+                  containerPath: $disk
+          YAML
+          ./kind-linux-amd64 create cluster --name longhorn-direct --config "$RUNNER_TEMP/kind-longhorn.yaml" --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
           docker exec longhorn-direct-control-plane apt-get update
           docker exec longhorn-direct-control-plane apt-get install -y open-iscsi nfs-common
           docker exec longhorn-direct-control-plane systemctl enable --now iscsid
@@ -82,3 +101,6 @@ jobs:
           kubectl -n longhorn-system get volumes,engines,replicas -o wide || true
           kubectl -n longhorn-system get events --sort-by=.lastTimestamp | tail -100 || true
           kubectl -n longhorn-system logs daemonset/longhorn-manager --tail=100 || true
+          kubectl -n longhorn-proof describe pod writer || true
+          kubectl -n longhorn-proof get events --sort-by=.lastTimestamp | tail -100 || true
+          for pod in $(kubectl -n longhorn-system get pods -l longhorn.io/component=instance-manager -o name); do kubectl -n longhorn-system logs "$pod" --all-containers --tail=150 || true; done
