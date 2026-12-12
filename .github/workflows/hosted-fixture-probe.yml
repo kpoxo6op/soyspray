@@ -1,0 +1,537 @@
+name: Hosted fixture capability probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/hosted-fixture-probe.yml
+      - scripts/fixture/**
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Inspect isolated runner capabilities
+        run: |
+          set -eu
+          printf 'logical_cpus='; nproc
+          awk '/MemTotal|MemAvailable/ {print}' /proc/meminfo
+          df -B1 / "$RUNNER_TEMP"
+          df -i / "$RUNNER_TEMP"
+          if [ -e /dev/kvm ]; then
+            ls -l /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo kvm_access=read_write; else echo kvm_access=unavailable; fi
+          else echo kvm_device=absent; fi
+          for binary in qemu-system-x86_64 qemu-img docker kubectl; do
+            if command -v "$binary" >/dev/null 2>&1; then printf '%s=present\n' "$binary"; else printf '%s=absent\n' "$binary"; fi
+          done
+          if grep -Eq '(^| )(vmx|svm)( |$)' /proc/cpuinfo; then echo virtualization_flag=present; else echo virtualization_flag=absent; fi
+      - name: Check unprivileged software emulator availability
+        timeout-minutes: 7
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/qemu-probe/packages" "$RUNNER_TEMP/qemu-probe/root" "$RUNNER_TEMP/qemu-probe/lists/partial"
+          . /etc/os-release
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu %s main universe\n' "$VERSION_CODENAME" > "$RUNNER_TEMP/qemu-probe/sources.list"
+          apt-get -o Dir::Etc::sourcelist="$RUNNER_TEMP/qemu-probe/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" -o APT::Get::List-Cleanup=0 update
+          cd "$RUNNER_TEMP/qemu-probe/packages"
+          apt-get -o Dir::Etc::sourcelist="$RUNNER_TEMP/qemu-probe/sources.list" -o Dir::Etc::sourceparts=- -o Dir::State::lists="$RUNNER_TEMP/qemu-probe/lists" download \
+            qemu-system-x86 qemu-system-common qemu-system-data libpmem1 libfdt1 \
+            librdmacm1t64 libndctl6 libdaxctl1 seabios sshpass
+          for package in ./*.deb; do dpkg-deb -x "$package" ../root; done
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/qemu-probe/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          binary="$RUNNER_TEMP/qemu-probe/root/usr/bin/qemu-system-x86_64"
+          ldd "$binary" > "$RUNNER_TEMP/qemu-probe/dependencies.txt"
+          if grep 'not found' "$RUNNER_TEMP/qemu-probe/dependencies.txt"; then
+            echo 'QEMU has unresolved runtime dependencies' >&2
+            exit 1
+          fi
+          "$binary" --version
+          "$binary" -accel help
+          df -B1 "$RUNNER_TEMP"
+      - name: Verify pinned fixture artifact footprint
+        timeout-minutes: 5
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/fixture-artifacts/unpacked"
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          for binary in kubeadm kubelet kubectl; do
+            curl --fail --location --retry 2 --max-time 90 -o "$binary" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary"
+            case "$binary" in
+              kubeadm) digest=0c0497da793f8897c14e45340da919534b615294a1aab69dc1998896c0f11145 ;;
+              kubelet) digest=983a6ba5a49823dcdd745c674e5e2416377dd27d6ad1b42d2befa0fb961a19f6 ;;
+              kubectl) digest=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd ;;
+            esac
+            printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
+            chmod 0755 "$binary"
+          done
+          curl --fail --location --retry 2 --max-time 90 -o crictl.tgz https://github.com/kubernetes-sigs/cri-tools/releases/download/v1.35.0/crictl-v1.35.0-linux-amd64.tar.gz
+          echo '2e141e5b22cb189c40365a11807d69b76b9b3caced89fac2f4ec879408ce2177  crictl.tgz' | sha256sum --check
+          tar -xzf crictl.tgz crictl
+          # Pin the upstream service templates as well as the binaries.
+          for spec in 'kubelet/kubelet.service kubelet.service ccc966cee3d366b3e9ca0fe3f603b09218a0d5ed01e54f9cae953208f411141f' 'kubeadm/10-kubeadm.conf 10-kubeadm.conf 46458e5b4adf851099e591acb3248931fc5f4073976fedb11c49d6bfad5c41a8'; do
+            set -- $spec
+            curl --fail --location --retry 2 --max-time 90 -o "$2" "https://raw.githubusercontent.com/kubernetes/release/v0.16.2/cmd/krel/templates/latest/$1"
+            printf '%s  %s\n' "$3" "$2" | sha256sum --check
+          done
+          curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
+          echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
+          tar -xzf longhorn.tgz -C unpacked
+          echo 'fixture_artifact_bytes:'
+          du -B1 kubeadm kubelet kubectl longhorn.tgz
+          du -sB1 unpacked
+          df -B1 "$RUNNER_TEMP"
+          echo 'Footprint excludes Kubernetes and Longhorn container images and guest runtime data.'
+      - name: Inspect pinned kubeadm image manifests
+        timeout-minutes: 5
+        run: |
+          set -eu
+          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm" > "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          cat "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          df -B1 "$RUNNER_TEMP"
+      - name: Boot verified isolated guest and probe SSH
+        timeout-minutes: 5
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          curl --fail --location --retry 2 --max-time 90 -o guest.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
+          echo '7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  guest.img' | sha256sum --check
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$PWD/root/usr/bin/qemu-system-x86_64" -accel tcg -m 512 -smp 2 \
+            -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+            -display none -vga none -monitor none \
+            -serial file:guest-serial.log -no-reboot \
+            -drive file=guest.img,format=qcow2,if=virtio \
+            -netdev user,id=net0,restrict=on,hostfwd=tcp:127.0.0.1:22222-:22 \
+            -device virtio-net-pci,netdev=net0,romfile= >qemu.log 2>&1 &
+          guest_pid=$!
+          trap 'kill "$guest_pid" 2>/dev/null || true; wait "$guest_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 150); do
+            kill -0 "$guest_pid" 2>/dev/null || { cat qemu.log; exit 1; }
+            if timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/22222; read -r -t 1 banner <&3; [[ "$banner" == SSH-* ]]' ; then
+              echo 'guest_ssh_banner=verified'
+              echo 'guest_provenance=cirros-0.6.3-pinned-sha256'
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'Guest SSH did not become reachable within the bound' >&2
+          tail -30 guest-serial.log
+          cat qemu.log
+          exit 1
+      - name: Test three isolated guests and private connectivity
+        timeout-minutes: 5
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          curl -fsSL --retry 2 --max-time 90 -o pristine.img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img
+          echo '7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  pristine.img' | sha256sum -c
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          qemu="$PWD/root/usr/bin/qemu-system-x86_64"
+          sshpass="$PWD/root/usr/bin/sshpass"
+          pids=''
+          trap 'kill $pids 2>/dev/null || true; wait 2>/dev/null || true' EXIT
+          start=$(date +%s)
+          for n in 1 2 3; do
+            cp pristine.img "guest$n.img"
+            port=$((22222+n))
+            if [ "$n" = 1 ]; then net='socket,id=private,listen=127.0.0.1:23001'; else net='socket,id=private,connect=127.0.0.1:23001'; fi
+            # Socket networking supports a single peer; each client gets a separate link to guest 1.
+            if [ "$n" = 1 ]; then
+              extra='-netdev socket,id=private2,listen=127.0.0.1:23002 -device virtio-net-pci,netdev=private2,mac=52:54:00:00:02:01,romfile='
+            elif [ "$n" = 3 ]; then net='socket,id=private,connect=127.0.0.1:23002'; extra=''; else extra=''; fi
+            "$qemu" -accel tcg -m 512 -smp 1 -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+              -display none -vga none -monitor none -serial "file:serial$n.log" -no-reboot \
+              -drive "file=guest$n.img,format=qcow2,if=virtio" \
+              -netdev "user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
+              -device "virtio-net-pci,netdev=management,mac=52:54:00:00:00:0$n,romfile=" \
+              -netdev "$net" -device "virtio-net-pci,netdev=private,mac=52:54:00:00:01:0$n,romfile=" $extra >"qemu$n.log" 2>&1 &
+            pids="$pids $!"
+            sleep 1
+          done
+          for n in 1 2 3; do
+            port=$((22222+n))
+            for attempt in $(seq 1 150); do
+              if timeout 2 bash -c 'exec 3<>/dev/tcp/127.0.0.1/'"$port"'; read -r -t 1 b <&3; [[ "$b" == SSH-* ]]' 2>/dev/null; then break; fi
+              [ "$attempt" -lt 150 ] || { tail -20 "serial$n.log"; cat "qemu$n.log"; exit 1; }
+              sleep 1
+            done
+            echo "guest${n}_ssh_seconds=$(($(date +%s)-start))"
+          done
+          for pid in $pids; do kill -0 "$pid"; done
+          sshopt='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR'
+          for n in 1 2 3; do
+            port=$((22222+n))
+            "$sshpass" -p 'gocubsgo' ssh $sshopt -p "$port" cirros@127.0.0.1 "sudo ip addr add 10.77.1.$n/24 dev eth1; sudo ip link set eth1 up"
+          done
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.1.2'
+          # Guest 3 is on a separate point-to-point private link.
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'sudo ip addr add 10.77.2.1/24 dev eth2; sudo ip link set eth2 up'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22225 cirros@127.0.0.1 'sudo ip addr add 10.77.2.3/24 dev eth1'
+          "$sshpass" -p 'gocubsgo' ssh $sshopt -p 22223 cirros@127.0.0.1 'ping -c 2 -W 3 10.77.2.3'
+          echo private_guest_connectivity=verified
+          # Read-only capability evidence; these tiny guests are not yet a Longhorn fixture.
+          for n in 1 2 3; do
+            port=$((22222+n))
+            echo "guest${n}_kernel_storage_capabilities:"
+            "$sshpass" -p 'gocubsgo' ssh $sshopt -p "$port" cirros@127.0.0.1 \
+              'uname -r; cat /proc/filesystems; cat /proc/partitions; df -k /; for tool in iscsiadm mount.nfs mkfs.ext4 losetup; do command -v "$tool" || echo "$tool: absent"; done; for module in iscsi_tcp dm_crypt; do test -d "/sys/module/$module" && echo "$module: loaded" || echo "$module: not-loaded"; done'
+          done
+          awk '/MemAvailable/ {print}' /proc/meminfo
+          df -B1 "$RUNNER_TEMP"
+      - name: Verify pinned Ubuntu cloud image provenance
+        timeout-minutes: 3
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          base=https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211
+          curl -fsSL --retry 2 --max-time 30 -o ubuntu-SHA256SUMS "$base/SHA256SUMS"
+          curl -fsSL --retry 2 --max-time 30 -o ubuntu-SHA256SUMS.gpg "$base/SHA256SUMS.gpg"
+          keyring=/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg
+          test -r "$keyring" || { echo 'Ubuntu cloud image keyring unavailable' >&2; exit 1; }
+          gpgv --keyring "$keyring" ubuntu-SHA256SUMS.gpg ubuntu-SHA256SUMS
+          image=ubuntu-24.04-minimal-cloudimg-amd64.img
+          expected=998917f30f02a11770923b651ee0b8526b54096b375981b4b3d1fbf232e59b60
+          grep -Fx "$expected *$image" ubuntu-SHA256SUMS
+          curl -fsSL --retry 2 --max-time 120 -o "$image" "$base/$image"
+          printf '%s  %s\n' "$expected" "$image" | sha256sum --check
+          cp "$image" ubuntu-pristine.img
+          echo 'ubuntu_image_provenance=signature_and_pinned_digest_verified'
+      - name: Boot Ubuntu guest and inspect storage prerequisites
+        timeout-minutes: 8
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          step_start=$(date +%s)
+          deadline=$((step_start + 390)) # Leave 90 seconds for diagnostics and teardown.
+          python3 -m pip install --quiet --target "$PWD/python" pycdlib==1.14.0
+          ssh-keygen -q -t ed25519 -N '' -f "$PWD/guest-key"
+          printf 'instance-id: fixture-probe-ubuntu\nlocal-hostname: fixture-probe\n' > meta-data
+          {
+            printf '#cloud-config\nusers:\n  - name: fixture\n    sudo: ALL=(ALL) NOPASSWD:ALL\n    shell: /bin/bash\n    ssh_authorized_keys:\n      - '
+            cat guest-key.pub
+            printf 'ssh_pwauth: false\n'
+          } > user-data
+          PYTHONPATH="$PWD/python" python3 - <<'PY'
+          import pycdlib
+          iso = pycdlib.PyCdlib()
+          iso.new(interchange_level=3, vol_ident='cidata', joliet=3, rock_ridge='1.09')
+          for name in ('user-data', 'meta-data'):
+              iso.add_file(name, iso_path='/' + name.upper().replace('-', '_') + ';1', rr_name=name, joliet_path='/' + name)
+          iso.write('seed.iso')
+          iso.close()
+          PY
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          "$PWD/root/usr/bin/qemu-system-x86_64" -accel tcg -m 2048 -smp 2 \
+            -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+            -display none -vga none -monitor none -serial file:ubuntu-serial.log -no-reboot \
+            -drive file=ubuntu-24.04-minimal-cloudimg-amd64.img,format=qcow2,if=virtio \
+            -drive file=seed.iso,format=raw,media=cdrom \
+            -netdev user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:22229-:22 \
+            -device virtio-net-pci,netdev=management,romfile= >ubuntu-qemu.log 2>&1 &
+          pid=$!
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              echo "ubuntu_probe_failure_elapsed_seconds=$(($(date +%s)-step_start))"
+              tail -50 ubuntu-serial.log 2>/dev/null || true
+              tail -50 ubuntu-qemu.log 2>/dev/null || true
+            fi
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          start=$(date +%s)
+          authenticated=false
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            kill -0 "$pid" 2>/dev/null || { echo 'ubuntu_qemu_exited'; exit 1; }
+            if timeout 5 ssh -i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR -p 22229 fixture@127.0.0.1 true 2>/dev/null; then authenticated=true; break; fi
+            sleep 1
+          done
+          [ "$authenticated" = true ] || { echo 'ubuntu_ssh_deadline_expired'; exit 1; }
+          echo "ubuntu_authenticated_ssh_seconds=$(($(date +%s)-start))"
+          timeout 45 ssh -i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR -p 22229 fixture@127.0.0.1 \
+            'uname -a; df -B1 /; cat /proc/filesystems; for tool in iscsiadm mount.nfs mkfs.ext4 losetup; do command -v "$tool" || echo "$tool: absent"; done; for module in iscsi_tcp dm_crypt; do sudo modprobe -n "$module" && echo "$module: available" || echo "$module: unavailable"; done'
+          # Resolve signed Noble packages on the runner using the guest's own dpkg state;
+          # the restricted guest never receives external network access.
+          sshopts="-i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o LogLevel=ERROR"
+          mkdir -p noble/lists/partial noble/archives/partial
+          printf 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble main universe\ndeb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://archive.ubuntu.com/ubuntu noble-updates main universe\ndeb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://security.ubuntu.com/ubuntu noble-security main universe\n' > noble/sources.list
+          timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'cat /var/lib/dpkg/status' > noble/status
+          aptopts="-o Dir::Etc::sourcelist=$PWD/noble/sources.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=$PWD/noble/lists -o Dir::State::status=$PWD/noble/status -o Dir::Cache::archives=$PWD/noble/archives -o APT::Get::List-Cleanup=0"
+          apt-get $aptopts update
+          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common iputils-ping containerd
+          ls noble/archives/*.deb >/dev/null
+          timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; test -z "$(dpkg --audit)"'
+          echo guest_storage_dependencies=verified
+          # Pull only the pinned amd64 manifest on the hosted runner. The guest
+          # has a restricted management interface and receives the archive via SSH.
+          image=registry.k8s.io/pause
+          digest=sha256:e5b941ef8f71de54dc3a13398226c269ba217d06650a21bd3afcf9d890cf1f41
+          docker pull --platform linux/amd64 "$image@$digest"
+          docker tag "$image@$digest" "$image:3.10.1"
+          curl -fsSL "https://registry.k8s.io/v2/pause/manifests/$digest" -o pause-manifest.json
+          echo "${digest#sha256:}  pause-manifest.json" | sha256sum -c >&2
+          config_digest=$(python3 -c 'import json; print(json.load(open("pause-manifest.json"))["config"]["digest"])')
+          printf '%s\n' "$config_digest" > pause-config-digest
+          docker save -o pause-image.tar "$image:3.10.1"
+          sha256sum pause-image.tar > pause-image.tar.sha256
+          timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'echo guest_before_transfer; df -B1 /'
+          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest "$GITHUB_WORKSPACE/scripts/fixture/verify-image-content.py" fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; python3 verify-image-content.py registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest; echo guest_after_import; df -B1 /'
+          echo pinned_image_offline_import=verified
+          df -B1 "$RUNNER_TEMP"
+      - name: Stage verified Kubernetes images for isolated guests
+        timeout-minutes: 8
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          awk '/^registry.k8s.io\// {sub(/^config_digest=/, "", $3); print $1, $2, $3}' images.txt > image-pins.txt
+          test "$(wc -l < image-pins.txt)" -eq 7
+          : > image-configs.txt
+          while read -r image digest config; do
+            repository=${image%:*}
+            docker pull --platform linux/amd64 "$repository@$digest"
+            docker tag "$repository@$digest" "$image"
+            printf '%s %s\n' "$image" "$config" >> image-configs.txt
+          done < image-pins.txt
+          docker save -o kube-images.tar $(awk '{print $1}' image-pins.txt)
+          sha256sum kube-images.tar > kube-images.tar.sha256
+          du -B1 kube-images.tar
+          df -B1 .
+      - name: Stage pinned fixture network images
+        timeout-minutes: 8
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/cni-image-footprint.py" > cni-manifests.txt
+          cat cni-manifests.txt
+          awk '/^flannel-io\// {sub(/^manifest=/, "", $2); sub(/^config=/, "", $3); print "ghcr.io/" $1, $2, $3}' cni-manifests.txt > cni-pins.txt
+          test "$(wc -l < cni-pins.txt)" -eq 2
+          : > cni-configs.txt
+          while read -r image digest config; do
+            repository=${image%:*}
+            docker pull --platform linux/amd64 "$repository@$digest"
+            docker tag "$repository@$digest" "$image"
+            printf '%s %s\n' "$image" "$config" >> cni-configs.txt
+          done < cni-pins.txt
+          docker save -o cni-images.tar $(awk '{print $1}' cni-pins.txt)
+          sha256sum cni-images.tar > cni-images.tar.sha256
+          du -B1 cni-images.tar
+          curl --fail --location --retry 3 --max-time 180 -o kube-flannel.yml https://github.com/flannel-io/flannel/releases/download/v0.27.4/kube-flannel.yml
+          curl --fail --location --retry 3 --max-time 180 -o cni-plugins.tgz https://github.com/containernetworking/plugins/releases/download/v1.7.1/cni-plugins-linux-amd64-v1.7.1.tgz
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cni-artifacts.py" kube-flannel.yml cni-plugins.tgz
+          df -B1 .
+      - name: Boot three isolated Ubuntu guests
+        timeout-minutes: 42
+        env:
+          PRODUCTION_UID_DIGEST: ${{ vars.SOYSPRAY_PRODUCTION_KUBE_SYSTEM_UID_SHA256 }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          start=$(date +%s)
+          deadline=$((start + 480))
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          qemu="$PWD/root/usr/bin/qemu-system-x86_64"
+          pids=''
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              for n in 1 2 3; do tail -30 "multi-serial$n.log" 2>/dev/null || true; tail -30 "multi-qemu$n.log" 2>/dev/null || true; done
+            fi
+            kill $pids 2>/dev/null || true
+            wait 2>/dev/null || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          umask 077
+          : > fixture-known-hosts
+          for n in 1 2 3; do
+            cp ubuntu-pristine.img "ubuntu$n.img"
+            ssh-keygen -q -t ed25519 -N '' -f "fixture-host-$n"
+            printf '[127.0.0.1]:%s ' "$((22230+n))" >> fixture-known-hosts
+            cat "fixture-host-$n.pub" >> fixture-known-hosts
+            # Cloud-init receives each independently generated host identity via its private seed.
+            python3 - "$n" <<'PYKEY'
+          import json, pathlib, sys
+          n = sys.argv[1]
+          data = {
+              'users': [{'name': 'fixture', 'sudo': 'ALL=(ALL) NOPASSWD:ALL',
+                         'shell': '/bin/bash', 'ssh_authorized_keys': [pathlib.Path('guest-key.pub').read_text().strip()]}],
+              'ssh_pwauth': False,
+              'ssh_keys': {'ed25519_private': pathlib.Path('fixture-host-' + n).read_text(),
+                           'ed25519_public': pathlib.Path('fixture-host-' + n + '.pub').read_text().strip()},
+          }
+          pathlib.Path('user-data').write_text('#cloud-config\n' + json.dumps(data) + '\n')
+          PYKEY
+            printf 'instance-id: isolated-ubuntu-%s\nlocal-hostname: fixture-%s\n' "$n" "$n" > meta-data
+            PYTHONPATH="$PWD/python" python3 - "$n" <<'PYISO'
+          import pycdlib, sys
+          iso = pycdlib.PyCdlib()
+          iso.new(interchange_level=3, vol_ident='cidata', joliet=3, rock_ridge='1.09')
+          for name in ('user-data', 'meta-data'):
+              iso.add_file(name, iso_path='/' + name.upper().replace('-', '_') + ';1', rr_name=name, joliet_path='/' + name)
+          iso.write('multi-seed' + sys.argv[1] + '.iso')
+          iso.close()
+          PYISO
+            port=$((22230+n))
+            if [ "$n" = 1 ]; then
+              net='socket,id=private,listen=127.0.0.1:23011'
+              extra='-netdev socket,id=private2,listen=127.0.0.1:23012 -device virtio-net-pci,netdev=private2,mac=52:54:00:00:12:01,romfile='
+            elif [ "$n" = 2 ]; then net='socket,id=private,connect=127.0.0.1:23011'; extra=''
+            else net='socket,id=private,connect=127.0.0.1:23012'; extra=''; fi
+            cpus=1; if [ "$n" = 1 ]; then cpus=2; fi
+            "$qemu" -accel tcg -m 2048 -smp "$cpus" -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+              -display none -vga none -monitor none -serial "file:multi-serial$n.log" -no-reboot \
+              -drive "file=ubuntu$n.img,format=qcow2,if=virtio" -drive "file=multi-seed$n.iso,format=raw,media=cdrom" \
+              -netdev "user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
+              -device "virtio-net-pci,netdev=management,mac=52:54:00:00:10:0$n,romfile=" \
+              -netdev "$net" -device "virtio-net-pci,netdev=private,mac=52:54:00:00:11:0$n,romfile=" $extra >"multi-qemu$n.log" 2>&1 &
+            pids="$pids $!"
+            sleep 1
+          done
+          opts="-i $RUNNER_TEMP/qemu-probe/guest-key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/qemu-probe/fixture-known-hosts -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR"
+          for n in 1 2 3; do
+            port=$((22230+n)); ready=false
+            while [ "$(date +%s)" -lt "$deadline" ]; do
+              if timeout 5 ssh $opts -p "$port" fixture@127.0.0.1 true 2>/dev/null; then ready=true; break; fi
+              sleep 1
+            done
+            [ "$ready" = true ] || { echo "guest${n}_ssh_deadline_expired"; exit 1; }
+            echo "ubuntu_guest${n}_ssh_seconds=$(($(date +%s)-start))"
+          done
+          for pid in $pids; do kill -0 "$pid"; done
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; cpus=$(nproc); echo "control_plane_nproc=$cpus"; test "$cpus" -ge 2'
+          echo three_ubuntu_guests_authenticated=verified
+          # Every guest is a pristine image: install the verified packages on each.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            timeout 90 scp $opts -P "$port" noble/archives/*.deb fixture@127.0.0.1:/tmp/
+            timeout 150 ssh $opts -p "$port" fixture@127.0.0.1 \
+              'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; command -v ping; test -z "$(dpkg --audit)"'
+            echo "guest${n}_storage_dependencies=verified"
+          done
+          # The runner verified official checksums above; verify again after transfer.
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          sha256sum kubeadm kubelet kubectl > kubernetes-binaries.sha256
+          for n in 1 2 3; do
+            port=$((22230+n))
+            timeout 120 scp $opts -P "$port" kubeadm kubelet kubectl kubernetes-binaries.sha256 kubelet.service 10-kubeadm.conf fixture@127.0.0.1:/tmp/
+            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kubernetes-binaries.sha256; test "$(uname -m)" = x86_64; chmod 0755 kubeadm kubelet kubectl; test "$(./kubeadm version -o short)" = v1.35.4; test "$(./kubelet --version)" = "Kubernetes v1.35.4"; ./kubectl version --client -o json > kubectl-version.json; python3 -c "import json; assert json.load(open(\"kubectl-version.json\"))[\"clientVersion\"][\"gitVersion\"] == \"v1.35.4\""; echo guest_kubernetes_binaries=verified'
+            # Install the upstream kubeadm unit without starting an unconfigured kubelet.
+            timeout 60 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sudo install -m 0755 kubeadm kubelet kubectl /usr/bin/; sudo install -d -m 0755 /usr/lib/systemd/system/kubelet.service.d; sudo install -m 0644 kubelet.service /usr/lib/systemd/system/kubelet.service; sudo install -m 0644 10-kubeadm.conf /usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf; sudo systemctl daemon-reload; systemctl cat kubelet.service >/dev/null; sudo systemctl enable kubelet.service; test "$(systemctl is-enabled kubelet.service)" = enabled; echo guest_kubelet_unit=verified'
+            echo "guest${n}_kubernetes_binaries=verified"
+          done
+          # Validate the actual guest-only bootstrap configuration with the pinned binary.
+          timeout 30 scp $opts -P 22231 "$GITHUB_WORKSPACE/scripts/fixture/kubeadm-init.yaml" fixture@127.0.0.1:/tmp/kubeadm-init.yaml
+          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/kubeadm-init.yaml; echo isolated_kubeadm_config=verified'
+          # Transfer the same digest-pinned set independently to each pristine guest.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            echo "guest${n}_before_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
+            timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-content.py" fixture@127.0.0.1:/tmp/
+            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do python3 verify-image-content.py "$image" "$expected"; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
+            echo "guest${n}_all_kube_images_verified"
+          done
+          # Network image import is independent of cluster writes and verified per guest.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            echo "guest${n}_before_cni_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
+            timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{cni-images.tar,cni-images.tar.sha256,cni-configs.txt} fixture@127.0.0.1:/tmp/
+            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c cni-images.tar.sha256; sudo ctr -n k8s.io images import cni-images.tar; rm cni-images.tar cni-images.tar.sha256; while read -r image expected; do python3 verify-image-content.py "$image" "$expected"; done < cni-configs.txt; rm cni-configs.txt; df -B1 /'
+            echo "guest${n}_cni_image_config_digests=verified"
+          done
+          # Keep the independent image proof visible even if a CRI check fails.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            timeout 90 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/crictl" "$GITHUB_WORKSPACE/scripts/fixture/guest-cri-preflight.sh" "$GITHUB_WORKSPACE/scripts/fixture/guest-cni-diagnostics.sh" "$GITHUB_WORKSPACE/scripts/fixture/check-cni-runtime.py" fixture@127.0.0.1:/tmp/
+            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; sudo install -m 0755 /tmp/crictl /usr/local/bin/crictl; sh /tmp/guest-cri-preflight.sh'
+            echo "guest${n}_cri_preflight=verified"
+            echo "guest${n}_cni_diagnostics_begin"
+            echo "guest${n}_cni_preflight=deferred_until_identity_guard"
+            echo "guest${n}_cni_diagnostics_end"
+          done
+          # Two isolated point-to-point socket networks, no external guest route.
+          for spec in '1 52:54:00:00:11:01 10.231.11.1/24' '2 52:54:00:00:11:02 10.231.11.2/24' '1 52:54:00:00:12:01 10.231.12.1/24' '3 52:54:00:00:11:03 10.231.12.3/24'; do
+            set -- $spec; port=$((22230+$1)); mac=$2; address=$3
+            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 \
+              "set -eu; iface=\$(grep -il '^$mac$' /sys/class/net/*/address | cut -d/ -f5); test -n \"\$iface\"; sudo ip addr add $address dev \"\$iface\"; sudo ip link set \"\$iface\" up"
+          done
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; ping -c 2 -W 3 10.231.11.2; ping -c 2 -W 3 10.231.12.3'
+          timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.1'
+          timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.12.1'
+          echo private_ubuntu_guest_connectivity=verified
+          # Route the two private links through guest 1. No default routes are changed.
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo sysctl -w net.ipv4.ip_forward=1'
+          # kubeadm requires IPv4 forwarding on each node, including workers.
+          for n in 2 3; do
+            port=$((22230+n))
+            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; printf "worker_ip_forward_before="; sysctl -n net.ipv4.ip_forward; sudo sysctl -w net.ipv4.ip_forward=1 >/dev/null; test "$(sysctl -n net.ipv4.ip_forward)" = 1; echo worker_ip_forward=verified'
+          done
+          timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'sudo ip route add 10.231.12.0/24 via 10.231.11.1'
+          timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'sudo ip route add 10.231.11.0/24 via 10.231.12.1'
+          timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.12.3'
+          timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.2'
+          # One private control-plane address must be reachable from both workers.
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 \
+            'nohup python3 -c "import socket; s=socket.socket(); s.bind((\"10.231.11.1\", 16443)); s.listen(2); s.settimeout(60); [(lambda c: (c.sendall(b\"fixture\"), c.close()))(s.accept()[0]) for _ in range(2)]" >/tmp/fixture-listener.log 2>&1 </dev/null &'
+          sleep 1
+          for port in 22232 22233; do
+            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 \
+              'python3 -c "import socket; s=socket.create_connection((\"10.231.11.1\", 16443), timeout=10); assert s.recv(7)==b\"fixture\"; s.close()"'
+          done
+          echo private_all_peer_and_common_tcp_endpoint=verified
+          # Bootstrap only after isolation, binary, image, CRI and config checks pass.
+          # Bound the operation and retain guest diagnostics on failure.
+          timeout 480 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; if ! sudo timeout 420 kubeadm init --skip-token-print --config /tmp/kubeadm-init.yaml > /tmp/fixture-init.log 2>&1; then echo isolated_init_failed; sudo systemctl is-active kubelet || true; exit 1; fi; sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw=/readyz; echo isolated_control_plane_ready=verified'
+          # Join only these disposable guests over the private endpoint. Keep the
+          # short-lived token out of command output and use explicit node IPs.
+          token=$(timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo kubeadm token create --ttl 15m')
+          ca_hash=$(timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt | openssl pkey -pubin -outform DER | openssl dgst -sha256 -hex' | awk '{print $NF}')
+          test -n "$token"; test "${#ca_hash}" -eq 64
+          for n in 2 3; do
+            port=$((22230+n)); if [ "$n" = 2 ]; then node_ip=10.231.11.2; else node_ip=10.231.12.3; fi
+            timeout 30 scp $opts -P "$port" "$GITHUB_WORKSPACE/scripts/fixture/classify-join-failure.sh" fixture@127.0.0.1:/tmp/
+            printf '%s\n' 'apiVersion: kubeadm.k8s.io/v1beta4' 'kind: JoinConfiguration' 'discovery:' '  bootstrapToken:' "    apiServerEndpoint: 10.231.11.1:6443" "    token: $token" '    caCertHashes:' "      - sha256:$ca_hash" 'nodeRegistration:' "  name: fixture-$n" '  criSocket: unix:///run/containerd/containerd.sock' '  imagePullPolicy: IfNotPresent' '  kubeletExtraArgs:' '    - name: node-ip' "      value: $node_ip" | timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'umask 077; cat > /tmp/fixture-join.yaml'
+            timeout 360 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; if ! kubeadm config validate --config /tmp/fixture-join.yaml >/dev/null 2>&1; then echo isolated_join_config_invalid; exit 1; fi; if ! sudo timeout 300 kubeadm join --config /tmp/fixture-join.yaml > /tmp/fixture-join.log 2>&1; then echo isolated_join_failed; sh /tmp/classify-join-failure.sh /tmp/fixture-join.log; sudo systemctl is-active kubelet || true; exit 1; fi; rm /tmp/fixture-join.yaml; echo isolated_worker_join=verified'
+          done
+          unset token ca_hash
+          timeout 270 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do deadline=$(($(date +%s) + 120)); until sudo timeout 10 kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; do if [ "$(date +%s)" -ge "$deadline" ]; then echo "isolated_registration_timeout=$node"; exit 1; fi; sleep 3; done; done; echo isolated_workers_registered=verified'
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get nodes -o json' | python3 "$GITHUB_WORKSPACE/scripts/fixture/check-node-addresses.py"
+          # Reference comes from the independently verified production identity;
+          # fixture identity is obtained separately over pinned guest SSH.
+          printf '%s\n' "$PRODUCTION_UID_DIGEST" > production-uid-digest
+          unset PRODUCTION_UID_DIGEST
+          "$GITHUB_WORKSPACE/scripts/fixture/capture-fixture-identity.sh" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts" "$PWD/fixture-uid"
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo cat /etc/kubernetes/admin.conf' > fixture-admin.conf
+          python3 - fixture-admin.conf <<'PYCONFIG'
+          import pathlib, sys, yaml
+          p = pathlib.Path(sys.argv[1]); c = yaml.safe_load(p.read_text())
+          assert len(c['clusters']) == 1
+          cluster = c['clusters'][0]['cluster']
+          assert cluster['server'] == 'https://10.231.11.1:6443'
+          cluster['server'] = 'https://127.0.0.1:26443'
+          cluster['tls-server-name'] = '10.231.11.1'
+          p.write_text(yaml.safe_dump(c))
+          PYCONFIG
+          ssh $opts -N -L 127.0.0.1:26443:10.231.11.1:6443 -p 22231 fixture@127.0.0.1 &
+          pids="$pids $!"
+          export PATH="$RUNNER_TEMP/fixture-artifacts:$PATH"
+          for attempt in $(seq 1 20); do
+            if kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o name >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cluster-identity.py" --kubeconfig "$PWD/fixture-admin.conf" --production-uid-file "$PWD/production-uid-digest" >/dev/null
+          test "$(kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o jsonpath='{.metadata.uid}')" = "$(cat fixture-uid)"
+          echo independent_fixture_identity=verified
+          "$GITHUB_WORKSPACE/scripts/fixture/guarded-cni-install.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/fixture-artifacts/kube-flannel.yml" "$RUNNER_TEMP/fixture-artifacts/cni-plugins.tgz" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts"
+          "$GITHUB_WORKSPACE/scripts/fixture/verify-cni-traffic.sh" "$PWD/fixture-admin.conf" "$PWD/production-uid-digest" "$PWD/fixture-uid" "$RUNNER_TEMP/qemu-probe/guest-key" "$RUNNER_TEMP/qemu-probe/fixture-known-hosts"
+          awk '/MemAvailable/ {print}' /proc/meminfo
+          df -B1 "$RUNNER_TEMP"

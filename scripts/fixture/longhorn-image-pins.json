@@ -1,0 +1,71 @@
+{
+  "description": "Longhorn 1.10.0 chart defaults, linux/amd64; registry manifest and config pins",
+  "images": [
+    {
+      "ref": "longhornio/backing-image-manager:v1.10.0",
+      "manifest": "sha256:f9a13e39d782293645267669b1781d12d68f3d58132d83e5b48cd12dfed1fe14",
+      "config": "sha256:11462e2995aaec71b2fae87d2ad9f6e6854921ae30c5def94eacdd855418a6eb"
+    },
+    {
+      "ref": "longhornio/csi-attacher:v4.9.0-20250826",
+      "manifest": "sha256:82e72481f098f60bb3a7b8abcb48dc81d80cd2e9c5e6e2ead78cf2797fb156a4",
+      "config": "sha256:0bee3db60e537337fdbb3d90452d59b51d80c54fcc5195202e552e38b57713a4"
+    },
+    {
+      "ref": "longhornio/csi-node-driver-registrar:v2.14.0-20250826",
+      "manifest": "sha256:20e6e7e644141a8f6574733590663b70d0959e62a1236d5418652a98e3d71304",
+      "config": "sha256:1bee1bbeaba43adb05d8ec9e4656488287d74039e16a324299bdf73aeaf68a64"
+    },
+    {
+      "ref": "longhornio/csi-provisioner:v5.3.0-20250826",
+      "manifest": "sha256:7a97a8b338ca0915b6b99d952dccc26fb9d8eacb53eac4631cd31bf2c37be0fa",
+      "config": "sha256:f925ddce8e97d0cf655653ccdfba2119d0103674d8d3fd966d70cdb7367f6b70"
+    },
+    {
+      "ref": "longhornio/csi-resizer:v1.14.0-20250826",
+      "manifest": "sha256:7cd8d82cf93eca2031f6b27e37f0573782803c7443f02ca6d1d405b0d1a52d97",
+      "config": "sha256:d7c2f02d5b834ff63462cd81b6a5c9d035206dddf7add2b666ed17b14e94b20c"
+    },
+    {
+      "ref": "longhornio/csi-snapshotter:v8.3.0-20250826",
+      "manifest": "sha256:0439af2382e1f6f7d50a985fe85dd84f24b6e79b603ff829186de2e74caea1fa",
+      "config": "sha256:37f86c22fcc2dd103a1b4b4abacccea1a75628e1aa63159bd19d193117b19504"
+    },
+    {
+      "ref": "longhornio/livenessprobe:v2.16.0-20250826",
+      "manifest": "sha256:f77d384145006246e2e1da915441c17c666eafff8adf16a65de3e8272abebb62",
+      "config": "sha256:5a09101970c412f48015cec10d015157ba158f9ce41520abf9ecc716b2855e1c"
+    },
+    {
+      "ref": "longhornio/longhorn-engine:v1.10.0",
+      "manifest": "sha256:1324f8fad117a0e27f4e0bad1e4d5ec31e82cbef16f44b3a04cf65f9e8d3074e",
+      "config": "sha256:5022bbcfe58b480a3e0c3cdcf77fb0e01b880005747d804718f9c6c1e6c5bed5"
+    },
+    {
+      "ref": "longhornio/longhorn-instance-manager:v1.10.0",
+      "manifest": "sha256:76c527b1a4b0d1d2a07e65f58fb65bed5b6dcd23f27ad945bf8afb452eadd137",
+      "config": "sha256:f8e1084e068f014fd9a2fc87c464155a75ed2a8e86c208eb15906b69864caace"
+    },
+    {
+      "ref": "longhornio/longhorn-manager:v1.10.0",
+      "manifest": "sha256:e32f9602cef01e07f3bb5705c6dc707c2d716f3b50c2b4d5cd26c3215bf6c7f8",
+      "config": "sha256:307f1325040d985c475f76124955e5950d6eba0c661420cd2877df563f041300"
+    },
+    {
+      "ref": "longhornio/longhorn-share-manager:v1.10.0",
+      "manifest": "sha256:6088676d164514c256c50d57cba30a23729aef3a0ee737811145e711a923efe0",
+      "config": "sha256:e5b56d5fa151b76eb3accbf2c509b62154abe35283922075b1715b95a203a9fe"
+    },
+    {
+      "ref": "longhornio/longhorn-ui:v1.10.0",
+      "manifest": "sha256:fbda6fe66d7dfbc41d0fe7fb8cac1eb48ede2d00905b5beb9b5179d88ef5f779",
+      "config": "sha256:19591304b056a453bbdc886cb13983d94c11bfad13b9ee3e1e0cee3f6ddaf09b"
+    },
+    {
+      "ref": "longhornio/support-bundle-kit:v0.0.69",
+      "manifest": "sha256:f519e5de8b38f8a84e5d779ec3c6648b5e30c540677516be8929cf03e8eca7b6",
+      "config": "sha256:1cbe7708c512de5d67882cef8aac1c24dabb1cae613ca22b9b978ce25c1562fe"
+    }
+  ],
+  "compressed_unique_bytes": 1004490729
+}
