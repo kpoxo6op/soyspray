@@ -47,27 +47,26 @@ jobs:
               spec:
                 containers:
                   - name: minio
-                    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
-                    args: [server, /data]
+                    image: docker.io/localstack/localstack:3.8.1
                     env:
-                      - {name: MINIO_ROOT_USER, value: fixture-user}
-                      - {name: MINIO_ROOT_PASSWORD, value: fixture-password}
-                    ports: [{containerPort: 9000}]
+                      - {name: SERVICES, value: s3}
+                      - {name: AWS_DEFAULT_REGION, value: us-east-1}
+                    ports: [{containerPort: 4566}]
                     volumeMounts: [{name: data, mountPath: /data}]
                 volumes: [{name: data, emptyDir: {}}]
           ---
           apiVersion: v1
           kind: Service
           metadata: {name: minio, namespace: cnpg-proof}
-          spec: {selector: {app: minio}, ports: [{port: 9000, targetPort: 9000}]}
+          spec: {selector: {app: minio}, ports: [{port: 4566, targetPort: 4566}]}
           YAML
           kubectl -n cnpg-proof rollout status deploy/minio --timeout=180s
           python3 -m pip install --quiet boto3
-          kubectl -n cnpg-proof port-forward svc/minio 19000:9000 > "$RUNNER_TEMP/minio-port-forward.log" 2>&1 &
+          kubectl -n cnpg-proof port-forward svc/minio 19000:4566 > "$RUNNER_TEMP/minio-port-forward.log" 2>&1 &
           forward=$!
           trap 'kill "$forward" 2>/dev/null || true' EXIT
           for n in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:19000/minio/health/ready >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:19000/_localstack/health >/dev/null; then break; fi
             sleep 2
           done
           python3 -c 'import boto3; boto3.client("s3",endpoint_url="http://127.0.0.1:19000",aws_access_key_id="fixture-user",aws_secret_access_key="fixture-password",region_name="us-east-1").create_bucket(Bucket="backups")'
@@ -81,7 +80,7 @@ jobs:
           spec:
             configuration:
               destinationPath: s3://backups/
-              endpointURL: http://minio.cnpg-proof.svc:9000
+              endpointURL: http://minio.cnpg-proof.svc:4566
               s3Credentials:
                 accessKeyId: {name: minio, key: ACCESS_KEY_ID}
                 secretAccessKey: {name: minio, key: ACCESS_SECRET_KEY}
