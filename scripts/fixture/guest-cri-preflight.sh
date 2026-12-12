@@ -12,15 +12,18 @@ CONFIG
 sudo systemctl restart containerd
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock info > /tmp/fixture-cri-info.json
 sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock --image-endpoint unix:///run/containerd/containerd.sock inspecti registry.k8s.io/pause:3.10.1 > /tmp/fixture-cri-pause.json
+sudo containerd config dump > /tmp/fixture-containerd-effective.toml
 python3 - <<'PY'
 import json
+import tomllib
 with open('/tmp/fixture-cri-info.json') as f:
     info = json.load(f)
 conditions = info['status']['conditions']
 assert any(c['type'] == 'RuntimeReady' and c['status'] is True for c in conditions), 'CRI runtime not ready'
-config = info['config']
-assert config['sandboxImage'] == 'registry.k8s.io/pause:3.10.1', 'sandbox image mismatch'
-runtime = config['containerd']['runtimes'][config['containerd']['defaultRuntimeName']]
+with open('/tmp/fixture-containerd-effective.toml', 'rb') as f:
+    config = tomllib.load(f)['plugins']['io.containerd.grpc.v1.cri']
+assert config['sandbox_image'] == 'registry.k8s.io/pause:3.10.1', 'sandbox image mismatch'
+runtime = config['containerd']['runtimes'][config['containerd']['default_runtime_name']]
 assert runtime['options']['SystemdCgroup'] is True, 'runtime cgroup driver mismatch'
 with open('/tmp/fixture-cri-pause.json') as f:
     assert json.load(f)['status']['id'], 'sandbox image absent from CRI'
