@@ -41,6 +41,24 @@ def test_cnpg_operator_can_read_authentik_instance_status() -> None:
             ],
             "ports": [{"protocol": "TCP", "port": 9187}],
         },
+        {
+            "from": [
+                {
+                    "namespaceSelector": {
+                        "matchLabels": {
+                            "kubernetes.io/metadata.name": "monitoring",
+                        },
+                    },
+                    "podSelector": {
+                        "matchLabels": {
+                            "app.kubernetes.io/name": "prometheus",
+                            "prometheus": "soyspray-maintenance",
+                        },
+                    },
+                },
+            ],
+            "ports": [{"protocol": "TCP", "port": 9187}],
+        },
     ]
 
 
