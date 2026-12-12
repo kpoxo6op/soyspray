@@ -63,3 +63,18 @@ jobs:
           openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -ext subjectAltName | grep -F 'DNS:second.example.invalid'
           openssl x509 -in "$RUNNER_TEMP/cert.pem" -pubkey -noout > "$RUNNER_TEMP/key-after"
           cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-after"
+      - name: Upgrade to 1.19 and exercise another reissuance
+        run: |
+          set -euxo pipefail
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.19.6 --set crds.enabled=true --set 'extraArgs[0]=--feature-gates=DefaultPrivateKeyRotationPolicyAlways=false' --wait --timeout 5m
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["third.example.invalid"]}}'
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 3 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 3
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert-119.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -noout -ext subjectAltName | grep -F 'DNS:third.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -pubkey -noout > "$RUNNER_TEMP/key-119"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-119"
