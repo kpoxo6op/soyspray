@@ -72,6 +72,11 @@ jobs:
         run: |
           set -euxo pipefail
           helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.19.6 --set crds.enabled=true --set 'extraArgs[0]=--feature-gates=DefaultPrivateKeyRotationPolicyAlways=false' --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["third.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
           kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["third.example.invalid"]}}'
           for n in $(seq 1 90); do
             revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
