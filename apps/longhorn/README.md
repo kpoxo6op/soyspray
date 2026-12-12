@@ -4,6 +4,13 @@ Distributed block storage system for Kubernetes. This setup is optimized for a
 resource-constrained cluster with three SSD-backed storage nodes and
 conservative resource limits.
 
+The chart installs Longhorn manager 1.11.3. Upstream supports upgrading from
+1.10.x on Kubernetes 1.34 or newer, but does not support downgrading after a
+successful upgrade. Verify protected recovery copies, source volume health and
+replica placement before promotion. Manager and engine upgrades are separate;
+keep existing engine versions until each volume's supported upgrade procedure
+and recovery checks are complete. Preserve the original drain policy.
+
 ## Configuration
 
 - New default StorageClass volumes use three replicas across the SSD-backed
