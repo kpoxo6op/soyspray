@@ -17,10 +17,6 @@ spec:
     - repoURL: "https://cloudnative-pg.github.io/charts"
       chart: cloudnative-pg
       targetRevision: "0.26.0"
-      helm:
-        valuesObject:
-          nodeSelector:
-            kubernetes.io/hostname: node-2
     - repoURL: "https://github.com/kpoxo6op/soyspray.git"
       targetRevision: main
       path: apps/cnpg-operator/manifests
