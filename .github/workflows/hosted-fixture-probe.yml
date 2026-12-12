@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/hosted-fixture-probe.yml
+      - scripts/fixture/**
 permissions:
   contents: read
 jobs:
@@ -67,6 +68,9 @@ jobs:
             printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
             chmod 0755 "$binary"
           done
+          curl --fail --location --retry 2 --max-time 90 -o crictl.tgz https://github.com/kubernetes-sigs/cri-tools/releases/download/v1.35.0/crictl-v1.35.0-linux-amd64.tar.gz
+          echo '2e141e5b22cb189c40365a11807d69b76b9b3caced89fac2f4ec879408ce2177  crictl.tgz' | sha256sum --check
+          tar -xzf crictl.tgz crictl
           # Pin the upstream service templates as well as the binaries.
           for spec in 'kubelet/kubelet.service kubelet.service ccc966cee3d366b3e9ca0fe3f603b09218a0d5ed01e54f9cae953208f411141f' 'kubeadm/10-kubeadm.conf 10-kubeadm.conf 46458e5b4adf851099e591acb3248931fc5f4073976fedb11c49d6bfad5c41a8'; do
             set -- $spec
@@ -384,6 +388,8 @@ jobs:
             echo "guest${n}_before_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
             timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
             timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do sudo ctr -n k8s.io images export --platform linux/amd64 image-check.tar "$image"; sudo chmod a+r image-check.tar; python3 verify-image-export.py image-check.tar "$image" "$expected"; sudo rm image-check.tar; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
+            timeout 90 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/crictl" "$GITHUB_WORKSPACE/scripts/fixture/guest-cri-preflight.sh" fixture@127.0.0.1:/tmp/
+            timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; sudo install -m 0755 /tmp/crictl /usr/local/bin/crictl; sh /tmp/guest-cri-preflight.sh'
             echo "guest${n}_all_kube_images_verified"
           done
           # Two isolated point-to-point socket networks, no external guest route.
