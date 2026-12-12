@@ -327,6 +327,8 @@ jobs:
           df -B1 .
       - name: Boot three isolated Ubuntu guests
         timeout-minutes: 42
+        env:
+          PRODUCTION_UID_DIGEST: ${{ vars.SOYSPRAY_PRODUCTION_KUBE_SYSTEM_UID_SHA256 }}
         run: |
           set -eu
           cd "$RUNNER_TEMP/qemu-probe"
@@ -497,5 +499,31 @@ jobs:
           unset token ca_hash
           timeout 270 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do deadline=$(($(date +%s) + 120)); until sudo timeout 10 kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; do if [ "$(date +%s)" -ge "$deadline" ]; then echo "isolated_registration_timeout=$node"; exit 1; fi; sleep 3; done; done; echo isolated_workers_registered=verified'
           timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get nodes -o json' | python3 "$GITHUB_WORKSPACE/scripts/fixture/check-node-addresses.py"
+          # Reference comes from the independently verified production identity;
+          # fixture identity is obtained separately over pinned guest SSH.
+          printf '%s\n' "$PRODUCTION_UID_DIGEST" > production-uid-digest
+          unset PRODUCTION_UID_DIGEST
+          "$GITHUB_WORKSPACE/scripts/fixture/capture-fixture-identity.sh" "$PWD/guest-key" "$PWD/fixture-known-hosts" "$PWD/fixture-uid"
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo cat /etc/kubernetes/admin.conf' > fixture-admin.conf
+          python3 - fixture-admin.conf <<'PYCONFIG'
+          import pathlib, sys, yaml
+          p = pathlib.Path(sys.argv[1]); c = yaml.safe_load(p.read_text())
+          assert len(c['clusters']) == 1
+          cluster = c['clusters'][0]['cluster']
+          assert cluster['server'] == 'https://10.231.11.1:6443'
+          cluster['server'] = 'https://127.0.0.1:26443'
+          cluster['tls-server-name'] = '10.231.11.1'
+          p.write_text(yaml.safe_dump(c))
+          PYCONFIG
+          ssh $opts -N -L 127.0.0.1:26443:10.231.11.1:6443 -p 22231 fixture@127.0.0.1 &
+          pids="$pids $!"
+          export PATH="$RUNNER_TEMP/fixture-artifacts:$PATH"
+          for attempt in $(seq 1 20); do
+            if kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o name >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/check-cluster-identity.py" --kubeconfig "$PWD/fixture-admin.conf" --production-uid-file "$PWD/production-uid-digest" >/dev/null
+          test "$(kubectl --kubeconfig "$PWD/fixture-admin.conf" get namespace kube-system -o jsonpath='{.metadata.uid}')" = "$(cat fixture-uid)"
+          echo independent_fixture_identity=verified
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"

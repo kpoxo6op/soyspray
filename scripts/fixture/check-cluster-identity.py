@@ -3,6 +3,8 @@
 
 import argparse
 import json
+import hashlib
+import re
 import subprocess
 import sys
 import uuid
@@ -28,7 +30,14 @@ def main():
     parser.add_argument("--kubeconfig", required=True)
     args = parser.parse_args()
     try:
-        production = parse_uid(Path(args.production_uid_file).read_text().strip())
+        reference = Path(args.production_uid_file).read_text().strip()
+        if reference.startswith("sha256:"):
+            digest = reference.removeprefix("sha256:")
+            if not re.fullmatch(r"[0-9a-f]{64}", digest):
+                raise ValueError("invalid production digest")
+        else:
+            production = parse_uid(reference)
+            digest = hashlib.sha256(production.encode("ascii")).hexdigest()
         raw = subprocess.run(
             [
                 "kubectl",
@@ -49,7 +58,7 @@ def main():
         if obj.get("kind") != "Namespace" or obj.get("metadata", {}).get("name") != "kube-system":
             raise ValueError("unexpected namespace")
         fixture = parse_uid(obj["metadata"]["uid"])
-        if fixture == production:
+        if hashlib.sha256(fixture.encode("ascii")).hexdigest() == digest:
             raise ValueError("fixture matches production")
     except (OSError, ValueError, KeyError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
         print(f"fixture identity rejected: {type(exc).__name__}", file=sys.stderr)
