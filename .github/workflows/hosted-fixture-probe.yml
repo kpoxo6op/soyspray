@@ -8,7 +8,7 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
     steps:
       - name: Inspect isolated runner capabilities
         run: |
@@ -154,6 +154,7 @@ jobs:
           grep -Fx "$expected *$image" ubuntu-SHA256SUMS
           curl -fsSL --retry 2 --max-time 120 -o "$image" "$base/$image"
           printf '%s  %s\n' "$expected" "$image" | sha256sum --check
+          cp "$image" ubuntu-pristine.img
           echo 'ubuntu_image_provenance=signature_and_pinned_digest_verified'
       - name: Boot Ubuntu guest and inspect storage prerequisites
         timeout-minutes: 8
@@ -225,4 +226,66 @@ jobs:
           timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
           timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; dpkg --audit'
           echo guest_storage_dependencies=verified
+          df -B1 "$RUNNER_TEMP"
+      - name: Boot three isolated Ubuntu guests
+        timeout-minutes: 10
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          start=$(date +%s)
+          deadline=$((start + 480))
+          export LD_LIBRARY_PATH="$PWD/root/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          qemu="$PWD/root/usr/bin/qemu-system-x86_64"
+          pids=''
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if [ "$result" -ne 0 ]; then
+              for n in 1 2 3; do tail -30 "multi-serial$n.log" 2>/dev/null || true; tail -30 "multi-qemu$n.log" 2>/dev/null || true; done
+            fi
+            kill $pids 2>/dev/null || true
+            wait 2>/dev/null || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          for n in 1 2 3; do
+            cp ubuntu-pristine.img "ubuntu$n.img"
+            printf 'instance-id: isolated-ubuntu-%s\nlocal-hostname: fixture-%s\n' "$n" "$n" > meta-data
+            PYTHONPATH="$PWD/python" python3 - "$n" <<'PYISO'
+          import pycdlib, sys
+          iso = pycdlib.PyCdlib()
+          iso.new(interchange_level=3, vol_ident='cidata', joliet=3, rock_ridge='1.09')
+          for name in ('user-data', 'meta-data'):
+              iso.add_file(name, iso_path='/' + name.upper().replace('-', '_') + ';1', rr_name=name, joliet_path='/' + name)
+          iso.write('multi-seed' + sys.argv[1] + '.iso')
+          iso.close()
+          PYISO
+            port=$((22230+n))
+            if [ "$n" = 1 ]; then
+              net='socket,id=private,listen=127.0.0.1:23011'
+              extra='-netdev socket,id=private2,listen=127.0.0.1:23012 -device virtio-net-pci,netdev=private2,mac=52:54:00:00:12:01,romfile='
+            elif [ "$n" = 2 ]; then net='socket,id=private,connect=127.0.0.1:23011'; extra=''
+            else net='socket,id=private,connect=127.0.0.1:23012'; extra=''; fi
+            "$qemu" -accel tcg -m 2048 -smp 1 -L "$PWD/root/usr/share/qemu" -bios "$PWD/root/usr/share/seabios/bios-256k.bin" \
+              -display none -vga none -monitor none -serial "file:multi-serial$n.log" -no-reboot \
+              -drive "file=ubuntu$n.img,format=qcow2,if=virtio" -drive "file=multi-seed$n.iso,format=raw,media=cdrom" \
+              -netdev "user,id=management,restrict=on,hostfwd=tcp:127.0.0.1:$port-:22" \
+              -device "virtio-net-pci,netdev=management,mac=52:54:00:00:10:0$n,romfile=" \
+              -netdev "$net" -device "virtio-net-pci,netdev=private,mac=52:54:00:00:11:0$n,romfile=" $extra >"multi-qemu$n.log" 2>&1 &
+            pids="$pids $!"
+            sleep 1
+          done
+          opts='-i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR'
+          for n in 1 2 3; do
+            port=$((22230+n)); ready=false
+            while [ "$(date +%s)" -lt "$deadline" ]; do
+              if timeout 5 ssh $opts -p "$port" fixture@127.0.0.1 true 2>/dev/null; then ready=true; break; fi
+              sleep 1
+            done
+            [ "$ready" = true ] || { echo "guest${n}_ssh_deadline_expired"; exit 1; }
+            echo "ubuntu_guest${n}_ssh_seconds=$(($(date +%s)-start))"
+          done
+          for pid in $pids; do kill -0 "$pid"; done
+          echo three_ubuntu_guests_authenticated=verified
+          awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
