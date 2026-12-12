@@ -67,6 +67,12 @@ jobs:
             printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
             chmod 0755 "$binary"
           done
+          # Pin the upstream service templates as well as the binaries.
+          for spec in 'kubelet/kubelet.service kubelet.service ccc966cee3d366b3e9ca0fe3f603b09218a0d5ed01e54f9cae953208f411141f' 'kubeadm/10-kubeadm.conf 10-kubeadm.conf 46458e5b4adf851099e591acb3248931fc5f4073976fedb11c49d6bfad5c41a8'; do
+            set -- $spec
+            curl --fail --location --retry 2 --max-time 90 -o "$2" "https://raw.githubusercontent.com/kubernetes/release/v0.16.2/cmd/krel/templates/latest/$1"
+            printf '%s  %s\n' "$3" "$2" | sha256sum --check
+          done
           curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
           echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
           tar -xzf longhorn.tgz -C unpacked
@@ -366,8 +372,10 @@ jobs:
           sha256sum kubeadm kubelet kubectl > kubernetes-binaries.sha256
           for n in 1 2 3; do
             port=$((22230+n))
-            timeout 120 scp $opts -P "$port" kubeadm kubelet kubectl kubernetes-binaries.sha256 fixture@127.0.0.1:/tmp/
+            timeout 120 scp $opts -P "$port" kubeadm kubelet kubectl kubernetes-binaries.sha256 kubelet.service 10-kubeadm.conf fixture@127.0.0.1:/tmp/
             timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kubernetes-binaries.sha256; test "$(uname -m)" = x86_64; chmod 0755 kubeadm kubelet kubectl; test "$(./kubeadm version -o short)" = v1.35.4; test "$(./kubelet --version)" = "Kubernetes v1.35.4"; ./kubectl version --client -o json > kubectl-version.json; python3 -c "import json; assert json.load(open(\"kubectl-version.json\"))[\"clientVersion\"][\"gitVersion\"] == \"v1.35.4\""; echo guest_kubernetes_binaries=verified'
+            # Install the upstream kubeadm unit without starting an unconfigured kubelet.
+            timeout 60 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sudo install -m 0755 kubeadm kubelet kubectl /usr/bin/; sudo install -d -m 0755 /usr/lib/systemd/system/kubelet.service.d; sudo install -m 0644 kubelet.service /usr/lib/systemd/system/kubelet.service; sudo install -m 0644 10-kubeadm.conf /usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf; sudo systemctl daemon-reload; systemctl cat kubelet.service >/dev/null; sudo systemctl enable kubelet.service; test "$(systemctl is-enabled kubelet.service)" = enabled; echo guest_kubelet_unit=verified'
             echo "guest${n}_kubernetes_binaries=verified"
           done
           # Transfer the same digest-pinned set independently to each pristine guest.
