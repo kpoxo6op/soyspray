@@ -66,7 +66,8 @@ def main():
              {"op": "test", "path": "/metadata/resourceVersion", "value": v["metadata"]["resourceVersion"]},
              {"op": "test", "path": "/spec/image", "value": OLD},
              {"op": "replace", "path": "/spec/image", "value": NEW}]
-    api.patch_namespaced_custom_object("longhorn.io", "v1beta2", NS, "volumes", a.volume, patch)
+    api.patch_namespaced_custom_object("longhorn.io", "v1beta2", NS, "volumes", a.volume, patch,
+                                       _content_type="application/json-patch+json")
     deadline = time.monotonic() + 900
     while time.monotonic() < deadline:
         v = get("volumes", a.volume)
