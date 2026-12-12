@@ -341,7 +341,7 @@ jobs:
             pids="$pids $!"
             sleep 1
           done
-          opts='-i guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR'
+          opts="-i $RUNNER_TEMP/qemu-probe/guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR"
           for n in 1 2 3; do
             port=$((22230+n)); ready=false
             while [ "$(date +%s)" -lt "$deadline" ]; do
