@@ -84,7 +84,13 @@ jobs:
           set -euxo pipefail
           helm upgrade longhorn longhorn/longhorn --namespace longhorn-system --version 1.11.3 --set-string defaultSettings.defaultReplicaCount=1 --set persistence.defaultClassReplicaCount=1 --wait --timeout 10m
           kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
-          kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          # The upgrade can replace the CSI DaemonSet while rollout status watches it.
+          # Re-observe the replacement, with a bounded deadline.
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=30s; do
+            (( SECONDS < deadline )) || exit 1
+            sleep 5
+          done
           kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-after"
           kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-after"
           cmp "$RUNNER_TEMP/pvc-before" "$RUNNER_TEMP/pvc-after"
