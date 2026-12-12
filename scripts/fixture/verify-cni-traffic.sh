@@ -10,6 +10,11 @@ guard() {
   kubectl --kubeconfig "$config" get nodes -o json | python3 "$here/check-node-addresses.py" >/dev/null
 }
 guard
+opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$known" -o ConnectTimeout=5)
+# Authenticate every guest before any test workload is created.
+for n in 1 2 3; do
+  timeout 20 ssh "${opts[@]}" -p "$((22230+n))" fixture@127.0.0.1 "test \"\$(hostname)\" = fixture-$n"
+done
 for n in 1 2 3; do
   timeout 300 kubectl --kubeconfig "$config" wait --for=condition=Ready "node/fixture-$n" --timeout=280s
 done
@@ -35,7 +40,6 @@ done
 for n in 2 3; do
   timeout 180 kubectl --kubeconfig "$config" wait --for=condition=Ready "pod/fixture-traffic-$n" --timeout=160s
 done
-opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$known" -o ConnectTimeout=5)
 for n in 2 3; do
   if [ "$n" = 2 ]; then peer=3; else peer=2; fi
   ip=$(kubectl --kubeconfig "$config" get pod "fixture-traffic-$peer" -o jsonpath='{.status.podIP}')

@@ -15,7 +15,7 @@ guard() {
 guard
 python3 "$here/check-cni-artifacts.py" "$manifest" "$plugins"
 kubectl --kubeconfig "$config" get nodes -o json | python3 "$here/check-node-addresses.py"
-opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$known" -o ConnectTimeout=5)
+opts=(-i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$known" -o ConnectTimeout=5)
 # Preflight every endpoint before the first guest write.
 for n in 1 2 3; do
   port=$((22230+n)); case $n in 1) ip=10.231.11.1;; 2) ip=10.231.11.2;; 3) ip=10.231.12.3;; esac

@@ -6,7 +6,7 @@ key=$1 known=$2 output=$3
 umask 077
 tmp=$(mktemp "${output}.tmp.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
-timeout 30 ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$known" -o ConnectTimeout=5 -p 22231 fixture@127.0.0.1 'sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get namespace kube-system -o json' > "$tmp"
+timeout 30 ssh -i "$key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$known" -o ConnectTimeout=5 -p 22231 fixture@127.0.0.1 'sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get namespace kube-system -o json' > "$tmp"
 python3 - "$tmp" <<'PY'
 import json, pathlib, sys, uuid
 p = pathlib.Path(sys.argv[1])
