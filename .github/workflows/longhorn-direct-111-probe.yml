@@ -8,45 +8,33 @@ permissions:
 jobs:
   transition:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
-      - name: Create isolated Kubernetes 1.35 storage host
+      - name: Create disposable runner-kernel Kubernetes 1.35 host
         run: |
           set -euxo pipefail
+          # This is a GitHub-hosted ephemeral VM, not a nested kind node.
+          test "${GITHUB_ACTIONS}" = true
+          test ! -e "$HOME/.kube/config"
           sudo modprobe iscsi_tcp
           sudo apt-get update
-          sudo apt-get install -y open-iscsi
+          sudo apt-get install -y open-iscsi nfs-common
           sudo systemctl enable --now iscsid.socket iscsid.service
-          sudo systemctl is-active iscsid.socket
-          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
-          curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
-          cd "$RUNNER_TEMP"
-          sha256sum -c kind.sha256
-          chmod +x kind-linux-amd64
-          sudo modprobe loop
-          truncate -s 8G "$RUNNER_TEMP/longhorn-disk.img"
-          disk=$(sudo losetup --find --show "$RUNNER_TEMP/longhorn-disk.img")
-          sudo mkfs.ext4 -F "$disk"
-          sudo mkdir -p /mnt/longhorn-fixture
-          sudo mount "$disk" /mnt/longhorn-fixture
-          sudo mount --make-shared /mnt/longhorn-fixture
-          cat > "$RUNNER_TEMP/kind-longhorn.yaml" <<YAML
-          kind: Cluster
-          apiVersion: kind.x-k8s.io/v1alpha4
-          nodes:
-            - role: control-plane
-              extraMounts:
-                - hostPath: /mnt/longhorn-fixture
-                  containerPath: /var/lib/longhorn
-                  propagation: Bidirectional
-                - hostPath: $disk
-                  containerPath: $disk
-          YAML
-          ./kind-linux-amd64 create cluster --name longhorn-direct --config "$RUNNER_TEMP/kind-longhorn.yaml" --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
-          docker exec longhorn-direct-control-plane apt-get update
-          docker exec longhorn-direct-control-plane apt-get install -y open-iscsi nfs-common
-          docker exec longhorn-direct-control-plane systemctl enable --now iscsid.socket iscsid.service
-          docker exec longhorn-direct-control-plane systemctl is-active iscsid.socket
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/k3s" 'https://github.com/k3s-io/k3s/releases/download/v1.35.4%2Bk3s1/k3s'
+          echo '080498ece50acdaf23fe5d736f41c616e276a89a4e5605a3f274f39b0fcee85b  '"$RUNNER_TEMP/k3s" | sha256sum -c
+          sudo install -m 0755 "$RUNNER_TEMP/k3s" /usr/local/bin/k3s
+          sudo systemd-run --unit=fixture-k3s --property=Restart=no /usr/local/bin/k3s server --write-kubeconfig-mode=0644 --disable=traefik --disable=servicelb --disable=metrics-server
+          for n in $(seq 1 120); do
+            if test -s /etc/rancher/k3s/k3s.yaml && KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl get nodes >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          mkdir -p "$HOME/.kube"
+          cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl wait node --all --for=condition=Ready --timeout=300s
+          kubectl version
+          kubectl get nodes -o wide
       - name: Install current manager and create data
         run: |
           set -euxo pipefail
@@ -107,7 +95,7 @@ jobs:
           kubectl -n longhorn-system get events --sort-by=.lastTimestamp | tail -100 || true
           kubectl -n longhorn-system logs daemonset/longhorn-manager --tail=100 || true
           sudo systemctl status iscsid.socket iscsid.service --no-pager || true
-          docker exec longhorn-direct-control-plane systemctl status iscsid.socket iscsid.service --no-pager || true
+          sudo journalctl -u fixture-k3s --no-pager -n 100 || true
           kubectl -n longhorn-proof describe pod writer || true
           kubectl -n longhorn-proof get events --sort-by=.lastTimestamp | tail -100 || true
           for pod in $(kubectl -n longhorn-system get pods -l longhorn.io/component=instance-manager -o name); do kubectl -n longhorn-system logs "$pod" --all-containers --tail=150 || true; done
