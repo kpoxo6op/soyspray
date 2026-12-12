@@ -1,7 +1,7 @@
 # Envoy Gateway
 
-The Envoy Gateway Application installs the eight extension CRDs from v1.10.0
-after the standard Gateway API reaches v1.6.1. Its AppProject grants only CRD
+The Envoy Gateway Application installs the eight extension CRDs from v1.10.1
+after the standard Gateway API reaches v1.6.3. Its AppProject grants only CRD
 ownership. The existing ingress controller continues serving traffic during
 this step.
 
