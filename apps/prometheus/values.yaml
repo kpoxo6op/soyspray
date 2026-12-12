@@ -30,7 +30,7 @@ prometheus:
   prometheusSpec:
     image:
       tag: v3.6.0
-    replicas: 1
+    replicas: 0
     retention: 15d
     walCompression: true
     podMonitorSelectorNilUsesHelmValues: false
