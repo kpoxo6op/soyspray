@@ -1,0 +1,50 @@
+---
+- name: Probe the enforced Mosquitto profile in disposable chroot
+  hosts: "{{ target_node | default('none') }}"
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Guard target and operating system
+      ansible.builtin.assert:
+        that:
+          - target_node in ['node-0', 'node-1', 'node-2']
+          - inventory_hostname == target_node
+    - name: Exercise isolated manifest paths under the loaded profile
+      ansible.builtin.shell: |
+        set -euo pipefail
+        grep -qx 'mosquitto (enforce)' /sys/kernel/security/apparmor/profiles
+        d=$(mktemp -d /tmp/soyspray-mosquitto-probe.XXXXXXXX)
+        trap 'rm -rf "$d"' EXIT
+        mkdir -p "$d/usr/bin" "$d/bin" "$d/mosquitto/config/..generation" "$d/mosquitto/data" "$d/mosquitto/log" "$d/etc/ssl"
+        cp /usr/bin/busybox "$d/bin/busybox"
+        cp /usr/bin/aa-exec "$d/usr/bin/aa-exec"
+        ldd /usr/bin/aa-exec | awk '/=> \// {print $3} /^\s*\// {print $1}' | while read -r lib; do cp --parents "$lib" "$d"; done
+        cp --parents /lib64/ld-linux-x86-64.so.2 "$d"
+        chmod 777 "$d/mosquitto/data" "$d/mosquitto/log"
+        touch "$d/mosquitto/config/..generation/mosquitto.conf" "$d/etc/ssl/libressl.cnf" "$d/mosquitto/data/mosquitto.db"
+        for f in "$d/etc/ssl/libressl.cnf" "$d/mosquitto/config/..generation/mosquitto.conf" \
+          "$d/mosquitto/data/mosquitto.db"; do echo probe > "$f"; done
+        chmod 666 "$d/mosquitto/data/mosquitto.db"
+        mkdir "$d/oldroot"
+        unshare --mount /bin/sh -c '
+          set -e
+          mount --make-rprivate /
+          mount --bind "$1" "$1"
+          cd "$1"
+          pivot_root . oldroot
+          /bin/busybox umount -l /oldroot
+          exec /usr/bin/aa-exec -p mosquitto -- /bin/busybox sh -c "
+          set -e
+          for f in /etc/ssl/libressl.cnf /mosquitto/config/..generation/mosquitto.conf \
+            /mosquitto/data/mosquitto.db; do read x < \"\$f\"; echo read-ok; done
+          for f in /mosquitto/data/mosquitto.db /mosquitto/data/mosquitto.db.new \
+            /mosquitto/log/mosquitto.log; do echo test >> \"\$f\"; echo write-ok; done
+          "
+        ' sh "$d"
+      args:
+        executable: /bin/bash
+      register: probe
+      changed_when: false
+    - name: Report isolated access results
+      ansible.builtin.debug:
+        var: probe.stdout_lines

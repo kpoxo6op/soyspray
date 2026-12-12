@@ -1,0 +1,26 @@
+---
+- name: Add the observed LibreSSL read to the enforced Ubuntu Mosquitto profile
+  hosts: "{{ target_node | default('none') }}"
+  gather_facts: false
+  become: true
+  vars:
+    mosquitto_apparmor_action: inspect
+  tasks:
+    - name: Validate the selected node and operation
+      ansible.builtin.assert:
+        that:
+          - target_node in ['node-0', 'node-1', 'node-2']
+          - inventory_hostname == target_node
+          - mosquitto_apparmor_action in ['inspect', 'apply']
+    - name: Inspect or add the exact local read rule
+      ansible.builtin.script:
+        cmd: >-
+          mosquitto-apparmor-local.py {{ 'inspect' if ansible_check_mode else mosquitto_apparmor_action }}
+          {{ target_node }}
+        executable: /usr/bin/python3
+      check_mode: false
+      changed_when: mosquitto_apparmor_action == 'apply' and not ansible_check_mode
+      register: mosquitto_apparmor_result
+    - name: Report the verified policy state
+      ansible.builtin.debug:
+        var: mosquitto_apparmor_result.stdout_lines
