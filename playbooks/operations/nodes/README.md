@@ -215,7 +215,9 @@ recovery; it does not delete a volume, claim or snapshot.
 ## CNPG preparation for the remaining December node hops
 
 The planned `cnpg-maintenance.yml` operation prepares node-1 or node-0 only
-after the preceding node's private acceptance evidence exists. The CNPG
+after the preceding node's private acceptance evidence exists. Node-1 also
+requires the monitoring route to be restored; node-0 requires rotation
+reconciliation. The CNPG
 Barman plugin must be Ready on accepted node-2, and the operator must be Ready
 on a survivor and able to connect to the Barman Service. Before node-0
 maintenance the operator must also be on node-2. Merge and verify each

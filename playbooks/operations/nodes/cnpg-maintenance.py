@@ -269,7 +269,7 @@ def inspect(ns, target):
 def gates(target):
     require(target in ("node-1", "node-0"), "Only the remaining node hops are supported")
     for marker in (
-        ["foundation-reconciled", "node2-accepted"]
+        ["foundation-reconciled", "node2-accepted", "monitoring-route-restored"]
         if target == "node-1"
         else ["node2-accepted", "node1-accepted", "node0-rotation-reconciled"]
     ):
