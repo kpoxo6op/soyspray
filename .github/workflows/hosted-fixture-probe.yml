@@ -224,9 +224,28 @@ jobs:
           apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common iputils-ping
           ls noble/archives/*.deb >/dev/null
           timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
-          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; dpkg --audit'
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; test -z "$(dpkg --audit)"'
           echo guest_storage_dependencies=verified
           df -B1 "$RUNNER_TEMP"
+      - name: Verify pinned fixture artifact footprint
+        timeout-minutes: 5
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/fixture-artifacts/unpacked"
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          for binary in kubeadm kubelet kubectl; do
+            curl --fail --location --retry 2 --max-time 90 -o "$binary" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary"
+            curl --fail --location --retry 2 --max-time 30 -o "$binary.sha256" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary.sha256"
+            printf '%s  %s\n' "$(cat "$binary.sha256")" "$binary" | sha256sum --check
+          done
+          curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
+          echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
+          tar -xzf longhorn.tgz -C unpacked
+          echo 'fixture_artifact_bytes:'
+          du -B1 kubeadm kubelet kubectl longhorn.tgz
+          du -sB1 unpacked
+          df -B1 "$RUNNER_TEMP"
+          echo 'Footprint excludes Kubernetes and Longhorn container images and guest runtime data.'
       - name: Boot three isolated Ubuntu guests
         timeout-minutes: 10
         run: |
@@ -292,16 +311,16 @@ jobs:
             port=$((22230+n))
             timeout 90 scp $opts -P "$port" noble/archives/*.deb fixture@127.0.0.1:/tmp/
             timeout 150 ssh $opts -p "$port" fixture@127.0.0.1 \
-              'sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; command -v ping; test -z "$(dpkg --audit)"'
+              'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; command -v ping; test -z "$(dpkg --audit)"'
             echo "guest${n}_storage_dependencies=verified"
           done
           # Two isolated point-to-point socket networks, no external guest route.
           for spec in '1 52:54:00:00:11:01 10.231.11.1/24' '2 52:54:00:00:11:02 10.231.11.2/24' '1 52:54:00:00:12:01 10.231.12.1/24' '3 52:54:00:00:11:03 10.231.12.3/24'; do
             set -- $spec; port=$((22230+$1)); mac=$2; address=$3
             timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 \
-              "iface=\$(grep -il '^$mac$' /sys/class/net/*/address | cut -d/ -f5); test -n \"\$iface\"; sudo ip addr add $address dev \"\$iface\"; sudo ip link set \"\$iface\" up"
+              "set -eu; iface=\$(grep -il '^$mac$' /sys/class/net/*/address | cut -d/ -f5); test -n \"\$iface\"; sudo ip addr add $address dev \"\$iface\"; sudo ip link set \"\$iface\" up"
           done
-          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.2; ping -c 2 -W 3 10.231.12.3'
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; ping -c 2 -W 3 10.231.11.2; ping -c 2 -W 3 10.231.12.3'
           timeout 30 ssh $opts -p 22232 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.11.1'
           timeout 30 ssh $opts -p 22233 fixture@127.0.0.1 'ping -c 2 -W 3 10.231.12.1'
           echo private_ubuntu_guest_connectivity=verified
