@@ -77,7 +77,7 @@ document.addEventListener('visibilitychange',()=>{
     else if (resume) setPlaying(true);
 });
 window.addEventListener('load',()=>{
-    setPlaying(!location.hash && !reduced.matches && args.get('tour') !== '0' && args.get('interview') !== '1' && !document.hidden);
+    setPlaying((!location.hash || args.get('tour') === '1') && !reduced.matches && args.get('tour') !== '0' && args.get('interview') !== '1' && !document.hidden);
 },{once:true});
 
 // The transcript holds its full height even while a command is being typed.

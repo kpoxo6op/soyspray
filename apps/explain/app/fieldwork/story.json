@@ -21,6 +21,10 @@
         "I made the cluster reject updates that gave a domain monitor more freedom than it needed."
       ],
       [
+        "Patching",
+        "I replayed a real update with Renovate and checked the deployed version. A separate OpenShift exercise follows two reported security issues."
+      ],
+      [
         "Ownership",
         "I gave three test projects a named owner and removed one unused deployment."
       ]
@@ -159,22 +163,100 @@
     "phaseTitle": "Remediate"
   },
   {
+    "id": "patching",
+    "title": "A green pull request can still leave the old version running.",
+    "body": "Soyspray uses a small service to copy renewed certificates to other projects. I took the image reference from before its last update and ran Renovate against that one file.",
+    "source": "Renovate · replay with the old deployment",
+    "rows": [
+      {
+        "command": "./match-release --before",
+        "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.3\nFull digest   differs\nHOLD · release not verified",
+        "highlight": "HOLD"
+      }
+    ],
+    "caption": "I capped the replay at 10.0.81, the release used in pull request #857. All three checks passed. Here I deliberately left the old version in the example. The check caught it.",
+    "link": [
+      "Review the one-line patch · #857",
+      "https://github.com/kpoxo6op/soyspray/pull/857"
+    ]
+  },
+  {
+    "id": "patch-proof",
+    "title": "I checked the version that reached the cluster.",
+    "body": "This time I read the real deployment. Renovate’s proposed image, the merged change and the deployment all had the same digital fingerprint. The updated copy was ready.",
+    "source": "Soyspray · deployed image",
+    "rows": [
+      {
+        "command": "./match-release --live",
+        "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.81\nFull digest   matches\nREADY · 1/1 updated and available",
+        "highlight": "READY"
+      }
+    ],
+    "caption": "The check compares the whole SHA-256 digest. It also checks that all the requested copies have updated and are available.",
+    "after": "I used AI to draft the change note from these records. The draft can say the new version is running. To say certificate delivery works, I’d also check that each project received the renewed certificate."
+  },
+  {
+    "id": "auto-pr",
+    "title": "Which pull request did the bot open?",
+    "body": "I submitted the original certificate update. For an example of automation, here’s the release of this page. GitHub Actions built the image and opened a second pull request to put it into service.",
+    "rows": [
+      {
+        "command": "gh pr view 930 -R kpoxo6op/soyspray --json author,state --jq '.author.login, .state'",
+        "output": "app/github-actions\nMERGED",
+        "highlight": "app/github-actions"
+      }
+    ],
+    "source": "GitHub · Explain release",
+    "caption": "The bot proposed one change to the image reference. The repository checks ran again before merge. Argo CD then rolled it out.",
+    "link": [
+      "See the PR opened by GitHub Actions · #930",
+      "https://github.com/kpoxo6op/soyspray/pull/930"
+    ]
+  },
+  {
     "id": "triage",
-    "title": "Who fixes a security finding?",
-    "body": "This one was a configuration gap. I could close it on the platform. A software vulnerability takes a different check before I assign the work.",
+    "title": "Two issues came in. Who fixes each one?",
+    "body": "Here’s how I’d handle a report from Red Hat Advanced Cluster Security for Kubernetes (RHACS). In this OpenShift example, one issue affects the router that carries customer traffic. The other sits in our catalogue app.",
+    "screen": "results",
+    "caption": "The router belongs to the platform team. The catalogue team builds its own image, so I sent them the affected build and asked for a release date.",
+    "after": "I recommended the router first. Several customer sites rely on it, and Red Hat had a supported fix. The client agreed the priority."
+  },
+  {
+    "id": "handoff",
+    "title": "Three alerts added up to two issues.",
+    "body": "Checkmarx also reported the catalogue library. The app team matched the package, version and image to the RHACS record. I linked both reports to one ticket so the team only had to fix it once.",
+    "screen": "handoff",
+    "caption": "In this example Dependabot opens the library update. The catalogue team reviews the change, runs its tests and releases a new image. The ticket stays open until that image is running.",
+    "after": "Snyk and Renovate can also propose updates. I’d use one bot per dependency so the team gets one pull request."
+  },
+  {
+    "id": "patch",
+    "title": "I tried the patch in staging first.",
+    "body": "Red Hat’s advisory listed a fix in a patch for our current OpenShift release. I checked that the cluster offered it, updated the test cluster and loaded a page through the router.",
+    "screen": "window",
+    "caption": "The client approved the production window after the staging check. OpenShift rolled out the patch. RHACS tracked the finding.",
+    "after": "If an Operator reports a problem or pages start failing, I’d stop further rollouts, alert the service owner and follow the agreed recovery plan with Red Hat support."
+  },
+  {
+    "id": "verify-patch",
+    "title": "The observed list is empty. One fix is still due.",
+    "body": "The platform update finished. I checked the router build, loaded a page through it and matched that build to the fresh RHACS report. The catalogue team had a different outcome.",
+    "screen": "review",
+    "caption": "The catalogue team needed another week. The client approved a delay until Friday. That moved the issue to Deferred. The affected build is still running.",
     "steps": [
       [
-        "Platform component",
-        "I check the installed release against the vendor’s affected builds. If an exposed component needs a fix, I propose the supported update for approval."
+        "Fixed",
+        "The patched router passed the service check. The fresh report covers that build and no longer flags the issue."
       ],
       [
-        "Application image",
-        "I give the app team the exact running image, affected package and the route a caller could use to reach it. They own the rebuild and application tests."
-      ],
-      [
-        "Follow-up",
-        "I check the new running version against the advisory and ask for a fresh scan. An unresolved finding stays with its owner and a review date."
+        "Still open",
+        "The catalogue team owns the replacement image and its tests. On Friday I’d ask for the deployed build and a fresh report. If the deadline slips, I’d escalate it."
       ]
+    ],
+    "after": "Each week I’d review new Red Hat advisories, available patch releases and overdue work with the owners. Urgent issues go straight to the client’s emergency change process.",
+    "link": [
+      "Red Hat’s RHACS guide",
+      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
     ]
   },
   {

@@ -181,7 +181,7 @@ course runs independently of this supplement.
 
 Open `/fieldwork/` for the continuous Soyspray review. Playback loops after the
 handover. Scroll or tap to stop it, then use Play or Space to resume. Chapter
-links, `?tour=0`, `?interview=1` and reduced motion start with manual scrolling.
+links (unless explicitly opened with `?tour=1`), `?tour=0`, `?interview=1` and reduced motion start with manual scrolling.
 Each terminal replays a saved transcript locally. The page never opens a shell
 or connects to the Kubernetes API.
 
@@ -198,3 +198,16 @@ and captured-data source from the deployed report. The viewer has no persistent
 database, cluster credentials or outbound network access. The guide keeps the
 links to the monitoring instance. A direct report visit starts the scroll;
 `?tour=0` opens it for manual reading.
+
+The patch review in `/fieldwork/?tour=0#patching` separates the actual reflector
+update from a fictional OpenShift exercise. The screens are local illustrations.
+From the unpacked kit, `./match-release --before` simulates a stale deployment
+and exits 1. `./match-release` compares the captured image and rollout with PR
+857. `./match-release --live` reads the current deployment and can fail after
+another release. The check covers rollout, not certificate delivery or CVE status.
+
+The kit's `renovate-replay/` holds a minimal input, a version ceiling for the
+historical replay and selected fields from the Renovate 42.99.0 lookup. Run
+`renovate --platform=local --dry-run=lookup` there to repeat the version lookup.
+It needs registry access. The original change predates the replay. No update bot
+or scanner is installed in the cluster by this guide.

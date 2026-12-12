@@ -106,21 +106,160 @@
     "link": null
   },
   {
-    "id": "classify",
-    "section": "Analyse",
-    "title": "Decide who owns an image finding.",
-    "body": "In this example a scanner flags a library in a team’s application image. You have the running build and the vendor confirms that build is affected.",
-    "command": "./practice finding",
-    "output": "SIMULATED REVIEW\nSERVICE    COMPONENT    STATUS\ncatalogue  app library  affected build",
-    "question": "Who should rebuild and test the image?",
+    "id": "patching",
+    "section": "Remediate",
+    "title": "Catch an update that never shipped.",
+    "body": "Renovate replayed the old certificate service manifest with a ceiling of 10.0.81. This first check deliberately uses the old deployment. It should exit with status 1.",
+    "question": "The PR passed. Can you close the release?",
     "options": [
-      "The application team",
-      "The platform team"
+      "Yes",
+      "No, the deployment still uses 10.0.3"
+    ],
+    "answer": 1,
+    "details": "The pull request changed Git. The deployment still points at the old image in this rehearsal. A green build alone cannot close the ticket.",
+    "mode": "Simulated mismatch",
+    "link": [
+      "Review the one-line patch · #857",
+      "https://github.com/kpoxo6op/soyspray/pull/857"
+    ],
+    "command": "./match-release --before",
+    "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.3\nFull digest   differs\nHOLD · release not verified",
+    "highlight": "HOLD"
+  },
+  {
+    "id": "patch-proof",
+    "section": "Remediate",
+    "title": "Match the release to the deployment.",
+    "body": "Use the captured result first. Add --live to read the deployment on Soyspray. The script compares the full image digest with the Renovate proposal and the merged line in Git.",
+    "question": "What can you tell the client?",
+    "options": [
+      "The deployment matches the reviewed image and its copy is ready",
+      "All certificate renewals are working"
     ],
     "answer": 0,
-    "details": "I’d send the running image identifier, affected package, impact and exposure to the app owner. The platform team owns platform updates and shared policy.",
-    "mode": "Simulated finding",
-    "link": null
+    "details": "I’d still check that a renewed certificate reaches each expected destination. The image check covers rollout only. The kit includes the Renovate configuration and the extracted proposal in renovate-replay.",
+    "mode": "Recorded release",
+    "link": [
+      "Renovate local dry run",
+      "https://docs.renovatebot.com/modules/platform/local/"
+    ],
+    "command": "./match-release",
+    "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.81\nFull digest   matches\nREADY · 1/1 updated and available",
+    "highlight": "READY"
+  },
+  {
+    "id": "assistant",
+    "section": "Remediate",
+    "title": "Give AI a narrow review task.",
+    "body": "I gave the assistant the release records and asked for a change summary. Compare the draft with what the records cover.",
+    "question": "Which sentence would you send?",
+    "options": [
+      "The patch fixed a critical vulnerability.",
+      "The deployed image matches PR #857. One updated copy is available."
+    ],
+    "answer": 1,
+    "details": "The records show a version change. They contain no vulnerability advisory. I use AI to draft the summary and point out missing checks. A person approves the change.",
+    "mode": "Release review",
+    "link": [
+      "See the PR opened by GitHub Actions · #930",
+      "https://github.com/kpoxo6op/soyspray/pull/930"
+    ],
+    "screen": "receipt"
+  },
+  {
+    "id": "classify",
+    "section": "Analyse",
+    "mode": "OpenShift simulation",
+    "title": "Decide who owns the two findings.",
+    "body": "The client sends a RHACS report. In this exercise the OpenShift router serves several public sites. The catalogue app is internal. The vendor has confirmed the affected builds.",
+    "screen": "results",
+    "question": "Which change would you propose to the client first?",
+    "options": [
+      "Patch the router and assign the catalogue issue to its team",
+      "Rebuild both images yourself"
+    ],
+    "answer": 0,
+    "details": "The router serves several customer sites and has a supported fix. I’d explain the impact, give the catalogue team its own deadline and ask the client to confirm the order. The app owner handles the rebuild and tests.",
+    "link": [
+      "Red Hat’s vulnerability management guide",
+      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
+    ]
+  },
+  {
+    "id": "handoff",
+    "section": "Remediate",
+    "title": "Count the work once.",
+    "body": "In this rehearsal the code and cluster tools report the same library in the same build. SCA means software composition analysis. It covers third-party packages.",
+    "question": "How many catalogue fixes do you assign?",
+    "options": [
+      "One, with both reports attached",
+      "Two, one for each scanner"
+    ],
+    "answer": 0,
+    "details": "Match the component, version, affected image and advisory. When they match, keep both links in one ticket. Let one bot propose the update. Snyk, Dependabot and Renovate are alternatives here.",
+    "mode": "Simulated handover",
+    "link": [
+      "Checkmarx SCA",
+      "https://docs.checkmarx.com/en/34965-253661-sca-results.html"
+    ],
+    "screen": "handoff"
+  },
+  {
+    "id": "code-review",
+    "section": "Remediate",
+    "title": "Separate a code smell from a security review.",
+    "body": "SAST means static application security testing. It looks at source code. A heuristic is a rule of thumb. It can flag a pattern for a person to review.",
+    "question": "Do all three entries count as confirmed vulnerabilities?",
+    "options": [
+      "Yes",
+      "No, each needs a different decision"
+    ],
+    "answer": 1,
+    "details": "A code smell is a maintenance concern. A hotspot needs someone to judge its context. The application team reviews a source-code finding and owns any code change. A dependency bot cannot rewrite that logic for them.",
+    "mode": "Simulated review",
+    "link": [
+      "Sonar rule types",
+      "https://docs.sonarsource.com/sonarqube-cloud/standards/managing-rules/rules"
+    ],
+    "screen": "quality"
+  },
+  {
+    "id": "patch-window",
+    "section": "Remediate",
+    "mode": "OpenShift simulation",
+    "title": "Choose the production window.",
+    "body": "Red Hat lists a fix in a patch for the release we use. Staging passed and the client approved the production window. The simulation shows what happens during the update.",
+    "screen": "window",
+    "question": "What would you do if the router stopped serving pages halfway through?",
+    "options": [
+      "Wait for the progress bars to finish",
+      "Stop further rollouts and invoke the recovery plan"
+    ],
+    "answer": 1,
+    "details": "A green progress bar cannot tell me whether a customer can load a page. I’d alert the incident lead, keep other clusters out of the rollout and follow the supported recovery procedure. I wouldn’t promise an in-place downgrade.",
+    "link": [
+      "Red Hat’s OpenShift update guide",
+      "https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html-single/updating_clusters/updating_clusters"
+    ]
+  },
+  {
+    "id": "patch-result",
+    "section": "Measure",
+    "mode": "OpenShift simulation",
+    "title": "Report what actually changed.",
+    "body": "Yesterday there were two findings. Today neither is on the observed list. The router is on the fixed build and a fresh report covers it. The catalogue team has an approved delay.",
+    "screen": "review",
+    "question": "How many issues would you tell the client you fixed?",
+    "options": [
+      "Two",
+      "One"
+    ],
+    "answer": 1,
+    "details": "Only the router. I’d report one fixed, one still outstanding, the catalogue owner and the Friday review. If the new report were stale or missed the router, I’d leave the router ticket open too.",
+    "link": [
+      "Red Hat’s vulnerability management guide",
+      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
+    ]
   },
   {
     "id": "disk-history",
