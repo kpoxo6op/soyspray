@@ -14,7 +14,8 @@ with tarfile.open(archive) as t:
     matches = [
         d
         for d in descriptors
-        if d.get("annotations", {}).get("org.opencontainers.image.ref.name") == image
+        if d.get("annotations", {}).get("io.containerd.image.name") == image
+        or d.get("annotations", {}).get("org.opencontainers.image.ref.name") == image
     ]
     if len(matches) != 1:
         raise ValueError("tagged descriptor missing or ambiguous: " + image)
