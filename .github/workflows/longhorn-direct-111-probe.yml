@@ -1,0 +1,79 @@
+name: Isolated Longhorn 1.10 to 1.11 probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/longhorn-direct-111-probe.yml
+permissions:
+  contents: read
+jobs:
+  transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Create isolated Kubernetes 1.35 storage host
+        run: |
+          set -euxo pipefail
+          sudo modprobe iscsi_tcp
+          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
+          cd "$RUNNER_TEMP"
+          sha256sum -c kind.sha256
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name longhorn-direct --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+          docker exec longhorn-direct-control-plane apt-get update
+          docker exec longhorn-direct-control-plane apt-get install -y open-iscsi nfs-common
+          docker exec longhorn-direct-control-plane systemctl enable --now iscsid
+      - name: Install current manager and create data
+        run: |
+          set -euxo pipefail
+          helm repo add longhorn https://charts.longhorn.io
+          helm repo update
+          helm install longhorn longhorn/longhorn --namespace longhorn-system --create-namespace --version 1.10.0 --set defaultSettings.defaultReplicaCount=1 --set persistence.defaultClassReplicaCount=1 --wait --timeout 10m
+          kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          kubectl create namespace longhorn-proof
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: proof, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: longhorn
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: writer, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: writer
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/writer --for=condition=Ready --timeout=600s
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-before"
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-before"
+          kubectl -n longhorn-proof exec writer -- sh -c 'printf "longhorn-direct-upgrade-fixture\\n" > /data/marker; sync; sha256sum /data/marker' > "$RUNNER_TEMP/data-before"
+      - name: Upgrade manager and verify preserved data
+        run: |
+          set -euxo pipefail
+          helm upgrade longhorn longhorn/longhorn --namespace longhorn-system --version 1.11.3 --set defaultSettings.defaultReplicaCount=1 --set persistence.defaultClassReplicaCount=1 --wait --timeout 10m
+          kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-after"
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-after"
+          cmp "$RUNNER_TEMP/pvc-before" "$RUNNER_TEMP/pvc-after"
+          cmp "$RUNNER_TEMP/volume-before" "$RUNNER_TEMP/volume-after"
+          kubectl -n longhorn-proof exec writer -- sha256sum /data/marker > "$RUNNER_TEMP/data-after"
+          cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-after"
+          volume=$(cat "$RUNNER_TEMP/volume-before")
+          kubectl -n longhorn-system get volume "$volume" -o json | jq -e '.status.robustness == "healthy" and .status.state == "attached"'
+      - name: Capture failure diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n longhorn-system get volumes,engines,replicas -o wide || true
+          kubectl -n longhorn-system get events --sort-by=.lastTimestamp | tail -100 || true
+          kubectl -n longhorn-system logs daemonset/longhorn-manager --tail=100 || true
