@@ -478,5 +478,6 @@ jobs:
           done
           unset token ca_hash
           timeout 270 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do deadline=$(($(date +%s) + 120)); until sudo timeout 10 kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; do if [ "$(date +%s)" -ge "$deadline" ]; then echo "isolated_registration_timeout=$node"; exit 1; fi; sleep 3; done; done; echo isolated_workers_registered=verified'
+          timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get nodes -o json' | python3 "$GITHUB_WORKSPACE/scripts/fixture/check-node-addresses.py"
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
