@@ -79,7 +79,7 @@
   },
   {
     "key": "policy",
-    "question": "Would Kubernetes accept a domain monitor without its permission limit?",
+    "question": "Could an update leave out the permission rule?",
     "states": [
       {
         "phase": "Before",
@@ -89,7 +89,7 @@
         "label": "Accepted",
         "image": "policy-before.png",
         "url": "https://grafana.soyspray.vip/d/security-review?kiosk&theme=light",
-        "caption": "Kubernetes accepted a proposed pod even though the rule against gaining extra permissions was missing."
+        "caption": "The proposed version was missing the rule. Kubernetes still accepted it."
       },
       {
         "phase": "After",
@@ -99,13 +99,13 @@
         "label": "Blocked",
         "image": "policy-after.png",
         "url": "https://grafana.soyspray.vip/d/fw-policy-after?kiosk&theme=light",
-        "caption": "Kubernetes rejected the same proposal. The monitor’s usual settings still passed."
+        "caption": "Kubernetes blocked that same version. The normal version passed both times."
       }
     ]
   },
   {
     "key": "owner",
-    "question": "Exercise workloads with a named owner",
+    "question": "How many projects had a named contact?",
     "states": [
       {
         "phase": "Before",
@@ -115,7 +115,7 @@
         "label": "0 of 3",
         "image": "owner-before.png",
         "url": "https://grafana.soyspray.vip/d/fw-owner-before?kiosk&theme=light",
-        "caption": "The owner field was empty for all three practice projects."
+        "caption": "None of the three projects listed anyone to call."
       },
       {
         "phase": "After",
@@ -125,7 +125,7 @@
         "label": "3 of 3",
         "image": "owner-after.png",
         "url": "https://grafana.soyspray.vip/d/fw-owner-after?kiosk&theme=light",
-        "caption": "All three practice projects now list Boris. The media project kept its contact after I removed the app."
+        "caption": "All three now list Boris. The media project kept its contact after I retired the app."
       }
     ]
   }

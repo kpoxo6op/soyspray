@@ -1,11 +1,20 @@
 {
- "enabledManagers": ["kubernetes"],
- "kubernetes": {"managerFilePatterns": ["/^reflector\\.yaml$/"]},
- "packageRules": [{
-   "matchPackageNames": ["ghcr.io/emberstack/kubernetes-reflector"],
-   "allowedVersions": "<=10.0.81",
-   "versioning": "semver",
-   "pinDigests": true,
-   "automerge": false
- }]
+  "enabledManagers": [
+    "kubernetes"
+  ],
+  "kubernetes": {
+    "managerFilePatterns": [
+      "/^(reflector|current)\\.yaml$/"
+    ]
+  },
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "ghcr.io/emberstack/kubernetes-reflector"
+      ],
+      "versioning": "semver",
+      "pinDigests": true,
+      "automerge": false
+    }
+  ]
 }

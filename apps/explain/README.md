@@ -206,8 +206,8 @@ and exits 1. `./match-release` compares the captured image and rollout with PR
 857. `./match-release --live` reads the current deployment and can fail after
 another release. The check covers rollout, not certificate delivery or CVE status.
 
-The kit's `renovate-replay/` holds a minimal input, a version ceiling for the
-historical replay and selected fields from the Renovate 42.99.0 lookup. Run
+The kit's `renovate-replay/` holds a minimal input, the current image reference
+and selected fields from the Renovate 42.99.0 lookup. Run
 `renovate --platform=local --dry-run=lookup` there to repeat the version lookup.
 It needs registry access. The original change predates the replay. No update bot
 or scanner is installed in the cluster by this guide.

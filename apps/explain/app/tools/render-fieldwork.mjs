@@ -8,7 +8,7 @@ const anchor = ([text, url]) => `<a href="${esc(url)}">${esc(text)} ↗</a>`;
 const defs = items => `<dl>${items.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 const img = (src,alt) => `<img src="${src}" alt="${esc(alt)}">`;
 const figures = {
-    photos: `<figure class="photos"><div>${img('rack-front-november.jpg','Three Lenovo mini PCs in my printed rack')}${img('rack-rear-november.jpg','Network and power cables behind the rack')}</div><figcaption>My rack, front and back. Each black ThinkCentre is one Kubernetes node.</figcaption></figure>`,
+    photos: `<figure class="photos"><div>${img('rack-front-november.jpg','Three Lenovo mini PCs in my printed rack')}${img('rack-rear-november.jpg','Network and power cables behind the rack')}</div><figcaption>Each black ThinkCentre is one Kubernetes node. The second photo shows the cables behind the rack.</figcaption></figure>`,
     memes: `<figure class="photos feed"><div>${img('wells.webp','Three wishing wells captioned Well, well, well')}${img('stovetop.webp','A phone camera turned into a tiny stovetop')}</div><figcaption>Two pictures from the Memes catalogue, replayed in the app.</figcaption></figure>`,
     closing: img('maintenance.png','Boris inspecting one computer while the other two stay in the rack')
 };
@@ -26,8 +26,8 @@ const diagrams = {
         <path class="pulse last" d="M300 41V72 Q300 81 309 81H490 Q500 81 500 91V137"/>
         <rect x="221" y="1" width="158" height="46"/><text x="300" y="32">Memes</text>
         ${[100,300,500].map(x => `<g transform="translate(${x} 128)"><circle r="12"/><path d="M-5 -5L5 5 M5 -5L-5 5"/></g>`).join('')}
-      </svg><div class="machines">${['Offline','Excluded by rule','Excluded by rule'].map((reason,i) => `<div><i></i>node-${i}<b>${reason}</b></div>`).join('')}</div>
-      <p class="route-status">No eligible machine. Memes stays offline.</p></figure>`
+      </svg><div class="machines">${['Offline','Not allowed','Not allowed'].map((reason,i) => `<div><i></i>node-${i}<b>${reason}</b></div>`).join('')}</div>
+      <p class="route-status">Memes can only run on node-0, which is offline.</p></figure>`
 };
 // These are illustrative records from a fictional report, independent of Grafana.
 const records = {
@@ -111,29 +111,32 @@ function page(title,css,script,body) {
 }
 function report([brief,...story],pairs) {
     const chapters = [brief,...story.filter(s=>s.phaseTitle)];
-    const map = `<nav class="reading-map" aria-label="Contents">${chapters.map(({id,phase},i) =>
-        `<a href="#${id}" ${i?'':'aria-current="location"'}><span>${i ? '0'+i : '●'}</span>${phase || 'TL;DR'}</a>`
+    const map = `<nav class="reading-map" aria-label="Contents"><a href="#intro" aria-current="location"><span>●</span>Intro</a>${chapters.map(({id,phase},i) =>
+        `<a href="#${id}"><span>${i ? '0'+i : '–'}</span>${phase || 'TL;DR'}</a>`
     ).join('')}<button id="play" type="button">Ⅱ Pause</button></nav>`;
-    const intro = `<section id="brief">
+    const intro = `<section id="intro">
         <header class="mast"><span><i></i>Soyspray</span><span>Kubernetes field notes</span></header>
-        <div class="cover"><div><div class="kicker">TL;DR</div><h1>I freed up CPU.<br><em>Why did the site still go down?</em></h1><p>${esc(brief.body)}</p></div>${img('rack.png','One of three mini PCs pulled out for maintenance')}</div>
+        <div class="cover"><div><h1>${esc(brief.title)}</h1><p>${esc(brief.body)}</p><p>${esc(brief.purpose)}</p></div>${img('rack.png','One of three mini PCs pulled out for maintenance')}</div>
+        </section>
+        <section id="brief"><div class="kicker">TL;DR</div><h2>What changed on Soyspray?</h2>
         ${defs(brief.summary)}</section>`;
     return page('Inside Soyspray · A cluster review','report.css','player.js',map+'<main>'+intro+story.map(s=>{
         const {id,phaseTitle,title,body,after,steps,image,diagram,link,pair}=s;
         const heading=phaseTitle?'h2':'h3';
         return `<section id="${id}" ${phaseTitle?'class="chapter"':''}>
           ${phaseTitle?`<div class="kicker">0${chapters.indexOf(s)} <span></span> ${esc(phaseTitle)}</div>`:''}
+          ${id==='owner'?'<div class="kicker">Soyspray · Weekly review</div>':''}
           ${id==='patching'?'<div class="kicker">Soyspray · Patch review</div>':''}
           ${id==="triage"?'<div class="kicker">OpenShift · Simulated case</div>':''}
           <${heading}>${esc(title)}</${heading}><p>${esc(body)}</p>
           ${s.screen?consoleView(s.screen,s.caption):''}${figures[image] || ''}${s.rows?terminal(s):''}${after?`<p>${esc(after)}</p>`:''}
           ${diagrams[diagram] || ''}${steps?defs(steps):''}${link?`<footer>${anchor(link)}</footer>`:''}
           ${pair?dashboards(pairs.find(p=>p.key===pair)):''}</section>`;
-    }).join('')+'<footer class="end">Soyspray <a href="#brief">Back to the beginning ↑</a></footer></main>');
+    }).join('')+'<footer class="end">Soyspray <a href="#intro">Back to the beginning ↑</a></footer></main>');
 }
 
-const intro = 'I run three little PCs at home. I wanted to take one down for maintenance. I found a site reserving 250 millicores that barely used one. I dropped the request to 100 and that covered the gap. Then the machine went down and so did the site. It turned out I’d told Kubernetes it could only run there. So now I ask two questions. Is there enough room, and can the app actually move?';
-const setup = 'cd ~/Downloads\ntar -xzf fieldwork.tar.gz\ncd soyspray-fieldwork\n./review scope';
+const intro = 'I run a Kubernetes cluster on three mini PCs at home. I needed to shut one down. I freed enough CPU on the other two, but one website still went offline. I’d configured it to run only on the computer I’d just switched off. Now, before maintenance, I check where the app can start and whether it can take its data with it.';
+const setup = 'cd ~/Downloads\ntar -xzf fieldwork.tar.gz\ncd soyspray-fieldwork';
 function workbook(scenes) {
     const contents = scenes.map(s=>`<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join('');
     const steps = scenes.map((s,i)=>`<section id="${s.id}">
@@ -150,7 +153,7 @@ function workbook(scenes) {
       <p><a href="#patching">Practise patching and the OpenShift handover</a></p>
       <p>Try the short version out loud first.</p><blockquote>${esc(intro)}</blockquote>
       <p>Read the output and pick a next step. To type the commands yourself, <a href="fieldwork.tar.gz" download>download the practice folder</a> and unpack it in a terminal.</p>
-      <pre>${setup}</pre><p>Replay uses saved data and Python 3.11 or later. Some steps use jq. Live commands read your current kubectl context. Git examples use the checkout in ~/code/soyspray. The OpenShift examples are simulations.</p>
+      <pre>${setup}</pre><p>Commands beginning with ./ are local scripts in the download. They replay saved data using Python 3.11 or later. Some steps use jq. Live commands read your current kubectl context. Git examples use the checkout in ~/code/soyspray. The OpenShift examples are simulations.</p>
       <details><summary>Jump to an exercise</summary><ol>${contents}</ol></details>${steps}<a href="#start">Start again ↑</a></main>`);
 }
 function archive(source,destination,scenes,pairs) {
@@ -170,7 +173,7 @@ function archive(source,destination,scenes,pairs) {
         const images = pairs.flatMap(p=>p.states.map(s=>
             `### ${p.question} · ${s.phase}\n\n![${s.label}](snapshots/${s.image})\n\n${s.caption}\n\n[Open in Grafana](${s.url})`));
         writeFileSync(join(kit,'Guide.md'),['# Walk through Soyspray',intro,
-            'Run the commands from this folder with Python 3.11+, Bash and jq. Live steps read the current kubectl context. Git examples assume ~/code/soyspray. OpenShift commands are simulations.',
+            'Run commands here with Python 3.11+, Bash and jq. The ./ scripts are part of this download. The optional registry lookup needs Renovate. Live steps read the current kubectl context. Git examples assume ~/code/soyspray. OpenShift commands are simulations.',
             ...steps,'## Dashboards',...images].join('\n\n')+'\n');
         execFileSync('tar',['-czf',join(destination,'fieldwork.tar.gz'),'-C',tmp,'soyspray-fieldwork']);
     } finally {
