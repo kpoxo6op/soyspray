@@ -305,6 +305,26 @@ jobs:
           sha256sum kube-images.tar > kube-images.tar.sha256
           du -B1 kube-images.tar
           df -B1 .
+      - name: Stage pinned fixture network images
+        timeout-minutes: 8
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          python3 "$GITHUB_WORKSPACE/scripts/fixture/cni-image-footprint.py" > cni-manifests.txt
+          cat cni-manifests.txt
+          awk '/^flannel-io\// {sub(/^manifest=/, "", $2); sub(/^config=/, "", $3); print "ghcr.io/" $1, $2, $3}' cni-manifests.txt > cni-pins.txt
+          test "$(wc -l < cni-pins.txt)" -eq 2
+          : > cni-configs.txt
+          while read -r image digest config; do
+            repository=${image%:*}
+            docker pull --platform linux/amd64 "$repository@$digest"
+            docker tag "$repository@$digest" "$image"
+            printf '%s %s\n' "$image" "$config" >> cni-configs.txt
+          done < cni-pins.txt
+          docker save -o cni-images.tar $(awk '{print $1}' cni-pins.txt)
+          sha256sum cni-images.tar > cni-images.tar.sha256
+          du -B1 cni-images.tar
+          df -B1 .
       - name: Boot three isolated Ubuntu guests
         timeout-minutes: 42
         run: |
@@ -396,6 +416,14 @@ jobs:
             timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-content.py" fixture@127.0.0.1:/tmp/
             timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do python3 verify-image-content.py "$image" "$expected"; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
             echo "guest${n}_all_kube_images_verified"
+          done
+          # Network image import is independent of cluster writes and verified per guest.
+          for n in 1 2 3; do
+            port=$((22230+n))
+            echo "guest${n}_before_cni_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
+            timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{cni-images.tar,cni-images.tar.sha256,cni-configs.txt} fixture@127.0.0.1:/tmp/
+            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c cni-images.tar.sha256; sudo ctr -n k8s.io images import cni-images.tar; rm cni-images.tar cni-images.tar.sha256; while read -r image expected; do python3 verify-image-content.py "$image" "$expected"; done < cni-configs.txt; rm cni-configs.txt; df -B1 /'
+            echo "guest${n}_cni_image_config_digests=verified"
           done
           # Keep the independent image proof visible even if a CRI check fails.
           for n in 1 2 3; do
