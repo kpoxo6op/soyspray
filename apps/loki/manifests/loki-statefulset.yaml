@@ -9,7 +9,7 @@ metadata:
     app.kubernetes.io/part-of: observability
 spec:
   serviceName: loki
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: loki
