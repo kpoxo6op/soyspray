@@ -1,0 +1,30 @@
+---
+- name: Clear the stale CNPG operator maintenance selector
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    cnpg_selector_action: inspect
+    cnpg_selector_uid: ''
+    cnpg_selector_revision: ''
+  tasks:
+    - name: Validate the action and expected identities
+      ansible.builtin.assert:
+        that:
+          - cnpg_selector_action in ['inspect', 'apply']
+          - cnpg_selector_uid | length > 0
+          - cnpg_selector_revision | length == 40
+    - name: Verify or clear the exact stale selector
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ playbook_dir }}/cnpg-clear-stale-selector.py"
+          - "{{ 'inspect' if ansible_check_mode else cnpg_selector_action }}"
+          - "{{ cnpg_selector_uid }}"
+          - "{{ cnpg_selector_revision }}"
+      check_mode: false
+      changed_when: cnpg_selector_action == 'apply' and not ansible_check_mode
+      register: selector_result
+    - name: Report selector reconciliation
+      ansible.builtin.debug:
+        var: selector_result.stdout_lines
