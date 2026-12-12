@@ -2,8 +2,8 @@
 """Reject a rehearsal unless live fixture identity differs from trusted production."""
 
 import argparse
-import json
 import hashlib
+import json
 import re
 import subprocess
 import sys
