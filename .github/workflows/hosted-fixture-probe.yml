@@ -384,6 +384,9 @@ jobs:
             timeout 60 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sudo install -m 0755 kubeadm kubelet kubectl /usr/bin/; sudo install -d -m 0755 /usr/lib/systemd/system/kubelet.service.d; sudo install -m 0644 kubelet.service /usr/lib/systemd/system/kubelet.service; sudo install -m 0644 10-kubeadm.conf /usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf; sudo systemctl daemon-reload; systemctl cat kubelet.service >/dev/null; sudo systemctl enable kubelet.service; test "$(systemctl is-enabled kubelet.service)" = enabled; echo guest_kubelet_unit=verified'
             echo "guest${n}_kubernetes_binaries=verified"
           done
+          # Validate the actual guest-only bootstrap configuration with the pinned binary.
+          timeout 30 scp $opts -P 22231 "$GITHUB_WORKSPACE/scripts/fixture/kubeadm-init.yaml" fixture@127.0.0.1:/tmp/kubeadm-init.yaml
+          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/kubeadm-init.yaml; echo isolated_kubeadm_config=verified'
           # Transfer the same digest-pinned set independently to each pristine guest.
           for n in 1 2 3; do
             port=$((22230+n))
@@ -419,9 +422,6 @@ jobs:
               'python3 -c "import socket; s=socket.create_connection((\"10.231.11.1\", 16443), timeout=10); assert s.recv(7)==b\"fixture\"; s.close()"'
           done
           echo private_all_peer_and_common_tcp_endpoint=verified
-          # Validate the actual guest-only bootstrap configuration with the pinned binary.
-          timeout 30 scp $opts -P 22231 "$GITHUB_WORKSPACE/scripts/fixture/kubeadm-init.yaml" fixture@127.0.0.1:/tmp/kubeadm-init.yaml
-          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/kubeadm-init.yaml; echo isolated_kubeadm_config=verified'
           # Bootstrap only after isolation, binary, image, CRI and config checks pass.
           # Bound the operation and retain guest diagnostics on failure.
           timeout 480 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; if ! sudo timeout 420 kubeadm init --config /tmp/kubeadm-init.yaml > /tmp/fixture-init.log 2>&1; then sudo tail -100 /tmp/fixture-init.log; sudo journalctl -u kubelet --no-pager -n 80; exit 1; fi; sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw=/readyz; echo isolated_control_plane_ready=verified'
