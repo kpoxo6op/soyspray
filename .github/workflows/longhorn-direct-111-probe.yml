@@ -14,6 +14,10 @@ jobs:
         run: |
           set -euxo pipefail
           sudo modprobe iscsi_tcp
+          sudo apt-get update
+          sudo apt-get install -y open-iscsi
+          sudo systemctl enable --now iscsid.socket iscsid.service
+          sudo systemctl is-active iscsid.socket
           curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
           curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
           cd "$RUNNER_TEMP"
@@ -41,7 +45,8 @@ jobs:
           ./kind-linux-amd64 create cluster --name longhorn-direct --config "$RUNNER_TEMP/kind-longhorn.yaml" --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
           docker exec longhorn-direct-control-plane apt-get update
           docker exec longhorn-direct-control-plane apt-get install -y open-iscsi nfs-common
-          docker exec longhorn-direct-control-plane systemctl enable --now iscsid
+          docker exec longhorn-direct-control-plane systemctl enable --now iscsid.socket iscsid.service
+          docker exec longhorn-direct-control-plane systemctl is-active iscsid.socket
       - name: Install current manager and create data
         run: |
           set -euxo pipefail
@@ -101,6 +106,8 @@ jobs:
           kubectl -n longhorn-system get volumes,engines,replicas -o wide || true
           kubectl -n longhorn-system get events --sort-by=.lastTimestamp | tail -100 || true
           kubectl -n longhorn-system logs daemonset/longhorn-manager --tail=100 || true
+          sudo systemctl status iscsid.socket iscsid.service --no-pager || true
+          docker exec longhorn-direct-control-plane systemctl status iscsid.socket iscsid.service --no-pager || true
           kubectl -n longhorn-proof describe pod writer || true
           kubectl -n longhorn-proof get events --sort-by=.lastTimestamp | tail -100 || true
           for pod in $(kubectl -n longhorn-system get pods -l longhorn.io/component=instance-manager -o name); do kubectl -n longhorn-system logs "$pod" --all-containers --tail=150 || true; done
