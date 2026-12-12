@@ -1,120 +1,125 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
-const escape = (value) =>
-    String(value)
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&quot;");
-export function renderFieldwork(source, destination) {
-    const scenes = JSON.parse(readFileSync(join(source, "scenes.json")));
-    mkdirSync(destination, { recursive: true });
-    for (const name of [
-        "literata.woff2",
-        "OFL.txt",
-        "style.css",
-        "report.css",
-        "jd-discover.webp",
-        "jd-prioritise.webp",
-        "monitor-gauge.webp",
-        "player.js",
-        "rack-front-november.jpg",
-        "rack-rear-november.jpg",
-    ]) {
-        cpSync(join(source, name), join(destination, name));
-    }
-    const pairs = JSON.parse(readFileSync(join(source, "snapshots.json")));
-    cpSync(join(source, "snapshots"), join(destination, "snapshots"), {recursive:true});
-    const figures = Object.fromEntries(pairs.map(({key, question, states}) => {
-        const views = states.map(({phase, image, label, url, caption}) =>
-            `<div class="snapshot"><p class="phase">${phase}</p><img src="snapshots/${escape(image)}" alt="${escape(label)}"><p>${escape(caption)}</p><a href="${escape(url)}" aria-label="Open ${escape(question)} ${phase.toLowerCase()} in Grafana">Open in Grafana</a></div>`
-        ).join("");
-        return [key, `<figure class="pair ${key}"><figcaption>${escape(question)}</figcaption><div class="views">${views}</div></figure>`];
-    }));
-    const inlineDashboards = Object.fromEntries(pairs.map(({key, question, states}) => {
-        const views = states.map(({phase, uid, image, label, caption}) => {
-            const panel = "/fieldwork/grafana/d/" + encodeURIComponent(uid) + "/report?theme=dark";
-            return `<div class="dashboard-period"><h4>${escape(phase)}<span class="phone-reading"> · ${escape(label)}</span></h4><figure class="dashboard-capture"><div class="dashboard-panel" data-panel="${escape(panel)}" data-value="${escape(label)}" data-title="${escape(phase + " · " + question)}"><img src="snapshots/${escape(image)}" alt="${escape(phase + " · " + question + " · " + label)}"></div><figcaption>${escape(caption)}</figcaption></figure><a href="${escape(panel)}">Open in Grafana</a></div>`;
-        }).join("");
-        return [key, `<figure class="dashboard-pair"><figcaption>${escape(question)}</figcaption>${views}</figure>`];
-    }));
-    // Package the same measurements, figures and commands used in the reader.
-    const tmp = mkdtempSync(join(tmpdir(), "fieldwork-"));
+const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const anchor = ([text, url]) => `<a href="${esc(url)}">${esc(text)} ↗</a>`;
+const defs = items => `<dl>${items.map(([k,v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+const img = (src,alt) => `<img src="${src}" alt="${esc(alt)}">`;
+const figures = {
+    photos: `<figure class="photos"><div>${img('rack-front-november.jpg','Three Lenovo mini PCs in my printed rack')}${img('rack-rear-november.jpg','Network and power cables behind the rack')}</div><figcaption>My rack, front and back. Each black ThinkCentre is one Kubernetes node.</figcaption></figure>`,
+    memes: `<figure class="photos feed"><div>${img('wells.webp','Three wishing wells captioned Well, well, well')}${img('stovetop.webp','A phone camera turned into a tiny stovetop')}</div><figcaption>Two pictures from the Memes catalogue, replayed in the app.</figcaption></figure>`,
+    closing: img('maintenance.png','Boris inspecting one computer while the other two stay in the rack')
+};
+const diagrams = {
+    budget: `<figure class="budget diagram"><figcaption>How much CPU could I free?</figcaption>
+      <div>Old request <b>250m</b></div><div class="meter"><i></i></div>
+      <div>Proposed request <b>100m</b></div><div class="meter split"><i></i><em>150m freed</em></div>
+      <div class="equation"><span>150m freed</span> − <span>79m short</span> = <strong>71m spare</strong></div>
+      <p>That left 71 millicores to spare on the original figures, assuming the other apps stayed the same.</p></figure>`,
+    placement: `<figure class="routing diagram"><figcaption>Where can Memes start? <button type="button">↻ Replay</button></figcaption>
+      <svg viewBox="0 0 600 142" aria-hidden="true">
+        <path d="M300 41V72 Q300 81 291 81H110 Q100 81 100 91V137 M300 41V137 M300 41V72 Q300 81 309 81H490 Q500 81 500 91V137"/>
+        <path class="pulse first" d="M300 41V72 Q300 81 291 81H110 Q100 81 100 91V137"/>
+        <path class="pulse other" d="M300 41V137"/>
+        <path class="pulse last" d="M300 41V72 Q300 81 309 81H490 Q500 81 500 91V137"/>
+        <rect x="221" y="1" width="158" height="46"/><text x="300" y="32">Memes</text>
+        ${[100,300,500].map(x => `<g transform="translate(${x} 128)"><circle r="12"/><path d="M-5 -5L5 5 M5 -5L-5 5"/></g>`).join('')}
+      </svg><div class="machines">${['Offline','Excluded by rule','Excluded by rule'].map((reason,i) => `<div><i></i>node-${i}<b>${reason}</b></div>`).join('')}</div>
+      <p class="route-status">No eligible machine. Memes stays offline.</p></figure>`
+};
+function terminal({source,rows,caption}) {
+    const transcript = rows.map(({command,output,highlight}) => {
+        const marked = esc(output).replaceAll(esc(highlight), `<mark>${esc(highlight)}</mark>`);
+        return `<div class="line"><code>${esc(command)}</code><samp>${marked}</samp></div>`;
+    }).join('');
+    return `<figure class="record"><div class="shell"><div class="bar"><span>${esc(source)}</span><button type="button" aria-label="Replay ${esc(source)}">↻ Replay</button></div>${transcript}</div><figcaption>${esc(caption)}</figcaption></figure>`;
+}
+function dashboards({question,states}) {
+    return `<div class="comparison"><h4>${esc(question)}</h4>${states.map(({phase,uid,image,label,caption})=>{
+        const url = '/fieldwork/grafana/d/' + encodeURIComponent(uid) + '/report?theme=dark';
+        const title = `${phase} · ${question} · ${label}`;
+        return `<figure class="reading"><header><span>${phase}</span><strong>${esc(label)}</strong></header>
+          <div class="dashboard-panel" data-panel="${url}" data-value="${esc(label)}" data-title="${esc(title)}">${img('snapshots/'+image,title)}</div>
+          <figcaption>${esc(caption)} ${anchor(['Open in Grafana',url])}</figcaption></figure>`;
+    }).join('')}</div>`;
+}
+function page(title,css,script,body) {
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="preload" href="literata.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="${css}"><script defer src="${script}"></script></head><body>${body}</body></html>`;
+}
+function report([brief,...story],pairs) {
+    const chapters = [brief,...story.filter(s=>s.phaseTitle)];
+    const map = `<nav class="reading-map" aria-label="Contents">${chapters.map(({id,phase},i) =>
+        `<a href="#${id}" ${i?'':'aria-current="location"'}><span>${i ? '0'+i : '●'}</span>${phase || 'TL;DR'}</a>`
+    ).join('')}<button id="play" type="button">Ⅱ Pause</button></nav>`;
+    const intro = `<section id="brief">
+        <header class="mast"><span><i></i>Soyspray</span><span>Kubernetes field notes</span></header>
+        <div class="cover"><div><div class="kicker">TL;DR</div><h1>I freed up CPU.<br><em>Why did the site still go down?</em></h1><p>${esc(brief.body)}</p></div>${img('rack.png','One of three mini PCs pulled out for maintenance')}</div>
+        ${defs(brief.summary)}</section>`;
+    return page('Inside Soyspray · A cluster review','report.css','player.js',map+'<main>'+intro+story.map(s=>{
+        const {id,phaseTitle,title,body,after,steps,image,diagram,link,pair}=s;
+        const heading=phaseTitle?'h2':'h3';
+        return `<section id="${id}" ${phaseTitle?'class="chapter"':''}>
+          ${phaseTitle?`<div class="kicker">0${chapters.indexOf(s)} <span></span> ${esc(phaseTitle)}</div>`:''}
+          <${heading}>${esc(title)}</${heading}><p>${esc(body)}</p>
+          ${figures[image] || ''}${s.rows?terminal(s):''}${after?`<p>${esc(after)}</p>`:''}
+          ${diagrams[diagram] || ''}${steps?defs(steps):''}${link?`<footer>${anchor(link)}</footer>`:''}
+          ${pair?dashboards(pairs.find(p=>p.key===pair)):''}</section>`;
+    }).join('')+'<footer class="end">Soyspray <a href="#brief">Back to the beginning ↑</a></footer></main>');
+}
+
+const intro = 'I run three little PCs at home. I wanted to take one down for maintenance. I found a site reserving 250 millicores that barely used one. I dropped the request to 100 and that covered the gap. Then the machine went down and so did the site. It turned out I’d told Kubernetes it could only run there. So now I ask two questions. Is there enough room, and can the app actually move?';
+const setup = 'cd ~/Downloads\ntar -xzf fieldwork.tar.gz\ncd soyspray-fieldwork\n./review scope';
+function workbook(scenes) {
+    const contents = scenes.map(s=>`<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join('');
+    const steps = scenes.map((s,i)=>`<section id="${s.id}">
+        <small>${i+1} / ${scenes.length} · ${esc(s.section)} · ${esc(s.mode)}</small>
+        <h2>${esc(s.title)}</h2><p>${esc(s.body)}</p>
+        <pre><code>${esc(s.command)}</code></pre>
+        <pre class="result">${esc(s.output)}</pre>
+        <h3>${esc(s.question)}</h3>
+        <div class="choice" data-answer="${s.answer}">${s.options.map(option=>`<button>${esc(option)}</button>`).join('')}</div>
+        <div class="why" aria-live="polite"><p>${esc(s.details)}</p></div>
+        ${s.link?`<p>${anchor(s.link)}</p>`:''}</section>`).join('');
+    return page('Practise the Soyspray review','style.css','guide.js',`<main>
+      <a href="./?tour=0">← Soyspray</a><h1>Walk through the cluster</h1>
+      <p>Try the short version out loud first.</p><blockquote>${esc(intro)}</blockquote>
+      <p>Read the output and pick a next step. To type the commands yourself, <a href="fieldwork.tar.gz" download>download the practice folder</a> and unpack it in a terminal.</p>
+      <pre>${setup}</pre><p>Replay uses saved data and Python 3.11 or later. Some steps use jq. Live commands read your current kubectl context. Git examples use the checkout in ~/code/soyspray. The OpenShift examples are simulations.</p>
+      <details><summary>Jump to an exercise</summary><ol>${contents}</ol></details>${steps}<a href="#start">Start again ↑</a></main>`);
+}
+function archive(source,destination,scenes,pairs) {
+    const tmp = mkdtempSync(join(tmpdir(),'fieldwork-'));
     try {
-        const kit = join(tmp, "soyspray-fieldwork");
-        cpSync(join(source, "kit"), kit, { recursive: true });
-        cpSync(join(source, "snapshots"), join(kit, "snapshots"), {recursive:true});
-        for (const image of ["rack-front-november.jpg", "rack-rear-november.jpg"])
-            cpSync(join(source, image), join(kit, image));
-        const intro =
-            "# Soyspray in the terminal\n\nRun the Bash commands in this folder. Start with `./practice reset`. The replay uses Python 3 and the saved measurements. The live steps use kubectl, jq and your checkout at ~/code/soyspray. The dashboard exports read the saved December checks and your Grafana Prometheus datasource (UID prometheus).\n";
-        const sections = scenes.map((s) =>
-            [
-                "## " + s.section + " · " + s.title,
-                s.body,
-                s.id === "start" && "![The three mini PCs](rack-front-november.jpg)\n\n![Rear cabling](rack-rear-november.jpg)\n\nSoyspray, November 2026.",
-                s.command && "```bash\n" + s.command + "\n```",
-                s.output && "```text\n" + s.output + "\n```",
-                s.pair && pairs.find(group => group.key === s.pair)?.states.map(state => `**${state.phase}**\n\n![${state.label}](snapshots/${state.image})\n\n${state.caption}\n\n[Open in Grafana](${state.url})`).join("\n\n"),
-                s.details,
-                s.link && "[" + s.link[0] + "](" + s.link[1] + ")",
-            ]
-                .filter(Boolean)
-                .join("\n\n"),
-        );
-        writeFileSync(
-            join(kit, "Guide.md"),
-            [intro, ...sections].join("\n\n") + "\n",
-        );
-        execFileSync("tar", [
-            "-czf",
-            join(destination, "fieldwork.tar.gz"),
-            "-C",
-            tmp,
-            "soyspray-fieldwork",
-        ]);
+        const kit = join(tmp,'soyspray-fieldwork');
+        cpSync(join(source,'kit'),kit,{recursive:true});
+        cpSync(join(source,'snapshots'),join(kit,'snapshots'),{recursive:true});
+        const steps = scenes.map(s=>[
+            '## '+s.section+' · '+s.title,s.mode+' — '+s.body,
+            '```bash\n'+s.command+'\n```','```text\n'+s.output+'\n```',
+            s.question,...s.options.map(option=>'- '+option),
+            '**'+s.options[s.answer]+'**. '+s.details,
+            s.link && '['+s.link[0]+']('+s.link[1]+')'
+        ].filter(Boolean).join('\n\n'));
+        const images = pairs.flatMap(p=>p.states.map(s=>
+            `### ${p.question} · ${s.phase}\n\n![${s.label}](snapshots/${s.image})\n\n${s.caption}\n\n[Open in Grafana](${s.url})`));
+        writeFileSync(join(kit,'Guide.md'),['# Walk through Soyspray',intro,
+            'Run the commands from this folder with Python 3.11+, Bash and jq. Live steps read the current kubectl context. Git examples assume ~/code/soyspray. OpenShift commands are simulations.',
+            ...steps,'## Dashboards',...images].join('\n\n')+'\n');
+        execFileSync('tar',['-czf',join(destination,'fieldwork.tar.gz'),'-C',tmp,'soyspray-fieldwork']);
     } finally {
-        rmSync(tmp, { recursive: true, force: true });
+        rmSync(tmp,{recursive:true,force:true});
     }
-    const guideSections = scenes.map((s) => {
-        const photo = s.id === "start" ? '<img class="rack-photo" src="rack-front-november.jpg" alt="Front of the printed rack"><img class="rack-photo" src="rack-rear-november.jpg" alt="Cabling behind the rack">' : "";
-        return `<section id="${s.id}"><p class="caption">${escape(s.section)}</p><h2>${escape(s.title)}</h2><p>${escape(s.body)}</p>${photo}
-        ${s.command ? `<p class="caption">Run</p><pre><code>${escape(s.command)}</code></pre><p class="caption">${s.id === "trial" || s.command.includes("./practice oc") ? "Simulated output" : "Sample output"}</p><pre>${escape(s.output)}</pre>` : ""}
-        ${figures[s.pair] || ""}
-        ${s.details ? `<p>${escape(s.details)}</p>` : ""}${s.link ? `<p><a href="${escape(s.link[1])}">${escape(s.link[0])}</a></p>` : ""}</section>`;
-    }).join("\n");
-    writeFileSync(join(destination, "guide.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Soyspray in the terminal · Explain</title><link rel="stylesheet" href="style.css"></head><body class="terminal-guide"><header><a href="./">Soyspray field notes</a></header><main><h1>Soyspray in the terminal</h1><p>Download the practice files and open a terminal. Start with the saved December readings. The steps marked live use your cluster connection.</p><p><a href="fieldwork.tar.gz" download>Download the practice files</a></p><pre>cd ~/Downloads
-tar -xzf fieldwork.tar.gz
-cd soyspray-fieldwork
-./practice reset</pre><details><summary>Contents</summary><nav><ol>${[...new Set(scenes.map(s => s.section))].map(phase => `<li>${escape(phase)}<ol>${scenes.filter(s => s.section === phase).map(s => `<li><a href="#${s.id}">${escape(s.title)}</a></li>`).join("")}</ol></li>`).join("")}</ol></nav></details>${guideSections}</main></body></html>`);
-    const story = JSON.parse(readFileSync(join(source, "story.json")));
-    const findings = JSON.parse(readFileSync(join(source, "terminal-findings.json")));
-    const illustrations = {
-        discovery: ["jd-discover.webp","Three service records have an empty owner field."],
-        decisions: ["jd-prioritise.webp","Boris puts storage for logins ahead of CPU tuning for Memes."],
-        security: ["monitor-gauge.webp","A pressure gauge sits outside a locked valve enclosure. Anyone can read the pressure while the valve stays locked."]
-    };
-    const chapters = [{id: "brief", title: "TL;DR"}, ...story.filter(s => s.phaseTitle).map(s => ({id: s.id, title: s.phaseTitle}))];
-    const readingMap = '<nav class="reading-map" aria-label="Report sections">' + chapters.map(({id,title}) =>
-        `<a href="#${id}" aria-label="${escape(title)}"${id === "brief" ? ' aria-current="location"' : ""}><span>${escape(title.split(" ")[0])}</span></a>`
-    ).join("") + '</nav>';
-    const contents = '<nav aria-label="Contents"><h2>Contents</h2><ol>' + story.filter(s => s.phaseTitle).map(s => `<li><a href="#${s.id}">${escape(s.phaseTitle)}</a></li>`).join("") + '</ol></nav>';
-    const metric = {capacity:"cpu",usage:"usage",disk:"disk",security:"policy",owner:"owner"};
-    const definitions = entries => entries.map(([label, text]) => `<div><dt>${escape(label)}</dt><dd>${escape(text)}</dd></div>`).join("");
-    const report = story.map(({id,title,body,after,summary,steps,role,phaseTitle}, i) => {
-        const tag = i === 0 ? "h1" : "h3";
-        const picture = illustrations[id];
-        const illustration = picture ? `<img class="engraving" src="${picture[0]}" alt="${escape(picture[1])}">` : "";
-        const terminal = (findings[id] || []).map(({title, rows, caption}) =>
-            `<figure class="terminal-finding"><h4>${escape(title)}</h4><pre>${rows.map(({command,output}) =>
-                `<code>$ ${escape(command)}</code>\n<samp>${escape(output)}</samp>`).join("\n\n")}</pre><figcaption>${escape(caption)}</figcaption></figure>`
-        ).join("");
-        const photos = id === "brief" ? '<figure class="photos"><img src="rack-front-november.jpg" alt="Front of the three mini PCs in the printed rack"><img src="rack-rear-november.jpg" alt="Power and network cables at the rear"></figure>' : "";
-        return `<section id="${id}">${role ? `<p class="role">${escape(role)}</p>` : ""}${phaseTitle ? `<h2>${escape(phaseTitle)}</h2>` : ""}<${tag}>${escape(title)}</${tag}>${summary ? `<p class="summary-label">TL;DR</p><dl class="brief">${definitions(summary)}</dl>` : ""}${body ? `<p>${escape(body)}</p>` : ""}${photos}${id === "capacity" ? '<figure class="feed-preview"><div><img src="feed/wells.webp" alt="Three wishing wells captioned Well, well, well"><img src="feed/stovetop.webp" alt="A phone camera turned into a tiny stovetop"></div><figcaption>Memes serves one picture at a time. Two entries from the catalog, replayed in the app.</figcaption></figure>' : ""}${illustration}${terminal}${inlineDashboards[metric[id]] || ""}${steps ? `<dl class="steps">${definitions(steps)}</dl>` : ""}${after ? `<p>${escape(after)}</p>` : ""}${summary ? contents : ""}</section>`;
-    }).join("\n");
-    writeFileSync(join(destination, "index.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Inside Soyspray</title><link rel="stylesheet" href="report.css"><script defer src="player.js"></script></head><body>${readingMap}<main>${report}</main></body></html>`);
+}
+export function renderFieldwork(source,destination) {
+    const read = name=>JSON.parse(readFileSync(join(source,name+'.json'),'utf8'));
+    const scenes=read('scenes'), pairs=read('snapshots');
+    mkdirSync(destination,{recursive:true});
+    for(const file of ['literata.woff2','OFL.txt','style.css','guide.js','report.css','player.js','rack.png','maintenance.png','rack-front-november.jpg','rack-rear-november.jpg','wells.webp','stovetop.webp','snapshots']) {
+        cpSync(join(source,file),join(destination,file),{recursive:true});
+    }
+    archive(source,destination,scenes,pairs);
+    writeFileSync(join(destination,'guide.html'),workbook(scenes));
+    writeFileSync(join(destination,'index.html'),report(read('story'),pairs));
 }

@@ -44,6 +44,17 @@ elif key == ('oc','get','clusteroperator','monitoring'):
     grid([('NAME','AVAILABLE','PROGRESSING','DEGRADED'),('monitoring','True','False','False')])
 elif key == ('oc','get','pod','disk-monitor-demo','-o','jsonpath={.metadata.annotations.openshift\\.io/scc}'):
     print('SIMULATED OPENSHIFT\nprivileged')
+elif key == ('oc', 'get', 'projects', '-L', 'soyspray.vip/owner,soyspray.vip/team'):
+    print('SIMULATED OPENSHIFT')
+    grid([('NAME', 'OWNER', 'TEAM')] + [
+        (row['namespace'], row['owner'], 'platform')
+        for row in json.loads((root / 'evidence/ownership-history.json').read_text())[1]['workloads']
+    ])
+elif key == ('oc', 'get', 'routes', '-n', 'fieldwork-media'):
+    print('SIMULATED OPENSHIFT\nNo resources found in fieldwork-media namespace.')
+elif key == ('finding',):
+    print('SIMULATED REVIEW')
+    grid([('SERVICE', 'COMPONENT', 'STATUS'), ('catalogue', 'app library', 'affected build')])
 elif key == ('exposure',):
     print('Simulation after trial' if changed else 'Observed on 11 Dec · Soyspray')
     grid([('NODE','API TOKEN MOUNTED','PRIVILEGED')] + [(p['node'], 'no' if stage == 'both' or (stage in ('first','checked') and p['node'] == 'node-1') else ('yes' if p['token_mounted'] else 'no'), 'yes' if p['privileged'] else 'no') for p in sorted(inventory['disk_monitors'],key=lambda p:p['node'])])
