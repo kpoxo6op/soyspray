@@ -25,4 +25,4 @@ jobs:
           sudo apt-get install -y -qq qemu-system-x86
           qemu-system-x86_64 -accel help
           sudo qemu-system-x86_64 -machine accel=kvm -display none -nodefaults -S -daemonize -pidfile "$RUNNER_TEMP/kvm-probe.pid"
-          sudo kill "$(cat "$RUNNER_TEMP/kvm-probe.pid")"
+          sudo kill "$(sudo cat "$RUNNER_TEMP/kvm-probe.pid")"
