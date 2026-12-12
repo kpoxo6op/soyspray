@@ -17,8 +17,16 @@ GIB = 1 << 30
 PRIMARY, SYNC, OLD, NEW = (f"{CL}-{i}" for i in (4, 3, 6, 7))
 TARGET_POD = "3d41d8b9-f5f0-4413-a070-b1a05eb6965f"
 PINS = {
-    PRIMARY: ("8bd49212-80bc-432f-85c0-d2e6de3699ee", "9493345c-3980-452e-a9bb-eb61ac8e0832", "node-1"),
-    SYNC: ("4aed8233-1e52-431d-a2cd-67353ef6e8b0", "09f6233f-6899-4f1f-80c6-2839a70e3e92", "node-2"),
+    PRIMARY: (
+        "8bd49212-80bc-432f-85c0-d2e6de3699ee",
+        "9493345c-3980-452e-a9bb-eb61ac8e0832",
+        "node-1",
+    ),
+    SYNC: (
+        "4aed8233-1e52-431d-a2cd-67353ef6e8b0",
+        "09f6233f-6899-4f1f-80c6-2839a70e3e92",
+        "node-2",
+    ),
     OLD: ("48a758e1-f1c5-470c-be21-db75403f07c3", "41c5e670-c3c2-4db8-b83c-17c2b5ac90ef", "node-0"),
 }
 DISKS = {
