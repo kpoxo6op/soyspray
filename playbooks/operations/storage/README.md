@@ -191,3 +191,17 @@ replicas to fit the previous reservation. Run `rejoin_action=plan` after capacit
 then `verify`. Stop on any changed state. The retained instance 6 must not be
 deleted as part of this operation. A successful database check does not prove
 an application login; test that separately.
+
+## Longhorn 1.11.3 stale webhook CA
+
+`longhorn-webhook-recovery.yml` is a narrow recovery for the upstream
+[CA regeneration deadlock](https://longhorn.io/kb/troubleshooting-webhook-ca-upgrade-deadlock/).
+Run its read-only preflight first. It refuses unless the manager targets 1.11.3,
+the CA was regenerated and both exact Longhorn webhook configurations have
+stale trust. Apply from a pushed revision with
+`-e longhorn_webhook_recovery_apply=true` only for that failure. Deletion uses
+UID and resource-version preconditions; manager pods must belong to the expected
+DaemonSet. Longhorn admission is unenforced until recreation: avoid concurrent
+Longhorn changes. The operation waits for matching trust, an endpoint and a
+server-side admission request. On partial failure stop and investigate; do not
+roll back the manager. Verify workloads and protected data separately.
