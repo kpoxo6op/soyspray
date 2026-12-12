@@ -33,6 +33,14 @@ patches:
       name: barman-cloud
     patch: |-
       - op: add
-        path: /spec/template/spec/nodeSelector
+        path: /spec/template/spec/affinity
         value:
-          kubernetes.io/hostname: node-2
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/instance: cnpg-operator
+                      app.kubernetes.io/name: cloudnative-pg
+                  topologyKey: kubernetes.io/hostname
