@@ -138,3 +138,20 @@ jobs:
           done
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
+      - name: Verify pinned Ubuntu cloud image provenance
+        timeout-minutes: 3
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/qemu-probe"
+          base=https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261211
+          curl -fsSL --retry 2 --max-time 30 -o ubuntu-SHA256SUMS "$base/SHA256SUMS"
+          curl -fsSL --retry 2 --max-time 30 -o ubuntu-SHA256SUMS.gpg "$base/SHA256SUMS.gpg"
+          keyring=/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg
+          test -r "$keyring" || { echo 'Ubuntu cloud image keyring unavailable' >&2; exit 1; }
+          gpgv --keyring "$keyring" ubuntu-SHA256SUMS.gpg ubuntu-SHA256SUMS
+          image=ubuntu-24.04-minimal-cloudimg-amd64.img
+          expected=998917f30f02a11770923b651ee0b8526b54096b375981b4b3d1fbf232e59b60
+          grep -Fx "$expected *$image" ubuntu-SHA256SUMS
+          curl -fsSL --retry 2 --max-time 120 -o "$image" "$base/$image"
+          printf '%s  %s\n' "$expected" "$image" | sha256sum --check
+          echo 'ubuntu_image_provenance=signature_and_pinned_digest_verified'
