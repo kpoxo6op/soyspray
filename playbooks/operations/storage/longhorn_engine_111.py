@@ -77,7 +77,13 @@ def main():
         if (st.get("currentImage") == NEW and st.get("state") == "attached"
                 and st.get("robustness") == "healthy" and len(engines) == 1):
             modes = engines[0]["status"].get("replicaModeMap") or {}
-            if len(modes) == 3 and all(m == "RW" for m in modes.values()):
+            replicas = {r["metadata"]["name"]: r for r in items("replicas")}
+            nodes = {replicas[n]["spec"].get("nodeID") for n in modes if n in replicas}
+            if (engines[0]["status"].get("currentImage") == NEW and len(modes) == 3
+                    and all(m == "RW" for m in modes.values())
+                    and all(n in replicas and replicas[n]["status"].get("currentState") == "running"
+                            for n in modes)
+                    and len(nodes) == 3 and None not in nodes and "" not in nodes):
                 print("Engine upgrade complete; volume remains attached with three RW replicas.")
                 return
         time.sleep(5)
