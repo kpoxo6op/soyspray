@@ -258,6 +258,7 @@ jobs:
               kubectl) digest=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd ;;
             esac
             printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
+            chmod 0755 "$binary"
           done
           curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
           echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
