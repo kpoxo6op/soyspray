@@ -235,8 +235,12 @@ jobs:
           cd "$RUNNER_TEMP/fixture-artifacts"
           for binary in kubeadm kubelet kubectl; do
             curl --fail --location --retry 2 --max-time 90 -o "$binary" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary"
-            curl --fail --location --retry 2 --max-time 30 -o "$binary.sha256" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary.sha256"
-            printf '%s  %s\n' "$(cat "$binary.sha256")" "$binary" | sha256sum --check
+            case "$binary" in
+              kubeadm) digest=0c0497da793f8897c14e45340da919534b615294a1aab69dc1998896c0f11145 ;;
+              kubelet) digest=983a6ba5a49823dcdd745c674e5e2416377dd27d6ad1b42d2befa0fb961a19f6 ;;
+              kubectl) digest=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd ;;
+            esac
+            printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
           done
           curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
           echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
