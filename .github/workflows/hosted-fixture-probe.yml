@@ -51,6 +51,37 @@ jobs:
           "$binary" --version
           "$binary" -accel help
           df -B1 "$RUNNER_TEMP"
+      - name: Verify pinned fixture artifact footprint
+        timeout-minutes: 5
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/fixture-artifacts/unpacked"
+          cd "$RUNNER_TEMP/fixture-artifacts"
+          for binary in kubeadm kubelet kubectl; do
+            curl --fail --location --retry 2 --max-time 90 -o "$binary" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary"
+            case "$binary" in
+              kubeadm) digest=0c0497da793f8897c14e45340da919534b615294a1aab69dc1998896c0f11145 ;;
+              kubelet) digest=983a6ba5a49823dcdd745c674e5e2416377dd27d6ad1b42d2befa0fb961a19f6 ;;
+              kubectl) digest=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd ;;
+            esac
+            printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
+            chmod 0755 "$binary"
+          done
+          curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
+          echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
+          tar -xzf longhorn.tgz -C unpacked
+          echo 'fixture_artifact_bytes:'
+          du -B1 kubeadm kubelet kubectl longhorn.tgz
+          du -sB1 unpacked
+          df -B1 "$RUNNER_TEMP"
+          echo 'Footprint excludes Kubernetes and Longhorn container images and guest runtime data.'
+      - name: Inspect pinned kubeadm image manifests
+        timeout-minutes: 5
+        run: |
+          set -eu
+          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm" > "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          cat "$RUNNER_TEMP/fixture-artifacts/images.txt"
+          df -B1 "$RUNNER_TEMP"
       - name: Boot verified isolated guest and probe SSH
         timeout-minutes: 5
         run: |
@@ -243,37 +274,6 @@ jobs:
           timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
           timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images export --platform linux/amd64 resolved.tar registry.k8s.io/pause:3.10.1; sudo chmod a+r resolved.tar; python3 verify-image-export.py resolved.tar registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest resolved.tar; echo guest_after_import; df -B1 /'
           echo pinned_image_offline_import=verified
-          df -B1 "$RUNNER_TEMP"
-      - name: Verify pinned fixture artifact footprint
-        timeout-minutes: 5
-        run: |
-          set -eu
-          mkdir -p "$RUNNER_TEMP/fixture-artifacts/unpacked"
-          cd "$RUNNER_TEMP/fixture-artifacts"
-          for binary in kubeadm kubelet kubectl; do
-            curl --fail --location --retry 2 --max-time 90 -o "$binary" "https://dl.k8s.io/release/v1.35.4/bin/linux/amd64/$binary"
-            case "$binary" in
-              kubeadm) digest=0c0497da793f8897c14e45340da919534b615294a1aab69dc1998896c0f11145 ;;
-              kubelet) digest=983a6ba5a49823dcdd745c674e5e2416377dd27d6ad1b42d2befa0fb961a19f6 ;;
-              kubectl) digest=b529430df69a688fd61b64ad2299edb5fd71cb58be2a4779dba624c7d3510efd ;;
-            esac
-            printf '%s  %s\n' "$digest" "$binary" | sha256sum --check
-            chmod 0755 "$binary"
-          done
-          curl --fail --location --retry 2 --max-time 90 -o longhorn.tgz https://github.com/longhorn/charts/releases/download/longhorn-1.10.0/longhorn-1.10.0.tgz
-          echo '2be9daa3a40db97e91fd6a32aed0a5cbd917bd41f0b00de1e68f0a98e6a3a80b  longhorn.tgz' | sha256sum --check
-          tar -xzf longhorn.tgz -C unpacked
-          echo 'fixture_artifact_bytes:'
-          du -B1 kubeadm kubelet kubectl longhorn.tgz
-          du -sB1 unpacked
-          df -B1 "$RUNNER_TEMP"
-          echo 'Footprint excludes Kubernetes and Longhorn container images and guest runtime data.'
-      - name: Inspect pinned kubeadm image manifests
-        timeout-minutes: 5
-        run: |
-          set -eu
-          python3 scripts/fixture/kubeadm-image-footprint.py "$RUNNER_TEMP/fixture-artifacts/kubeadm" > "$RUNNER_TEMP/fixture-artifacts/images.txt"
-          cat "$RUNNER_TEMP/fixture-artifacts/images.txt"
           df -B1 "$RUNNER_TEMP"
       - name: Stage verified Kubernetes images for isolated guests
         timeout-minutes: 8
