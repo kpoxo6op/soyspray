@@ -211,3 +211,45 @@ previously healthy survivor replicas with no recorded failure. This does not
 prove current writes; verify recovery after release. It uses a resource-version test and
 removes only the specified ticket. Verify Longhorn detachment and workload
 recovery; it does not delete a volume, claim or snapshot.
+
+## CNPG preparation for the remaining December node hops
+
+The planned `cnpg-maintenance.yml` operation prepares node-1 or node-0 only
+after the preceding node's private acceptance evidence exists. The CNPG
+operator and Barman plugin must both be Ready on accepted node-2, with the
+operator pod able to connect to the Barman Service. Merge and verify the
+separate placement change first. The operation requires all three nodes and
+both production clusters healthy, one instance per node, two synchronous
+zero-lag streaming standbys, fresh completed scheduled backups, actual primary
+identity and a matching Ready RW endpoint. It also requires the Authentik and
+Immich applications and their Argo Applications healthy.
+
+The operator's `kubectl-cnpg` 1.27.0 archive must be present at
+`/dev/shm/cnpg-plugin-127/plugin.tar.gz`, with its binary at
+`/dev/shm/cnpg-plugin-127/kubectl-cnpg`. The operation verifies the pinned
+archive SHA-256 and compares the executable with the archive member before use.
+With the repository inventory and `node-2` accepted, inspect first:
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml \
+  playbooks/operations/nodes/cnpg-maintenance.yml \
+  -e cnpg_target=node-1 --check
+```
+
+Omit `--check` and add `-e cnpg_action=apply` only during the authorized
+maintenance sequence. The operation holds the shared live-maintenance lock,
+uses the native planned `promote` once for each cluster whose primary is on
+the target, and waits for a settled primary, matching RW endpoint, and two
+streaming replicas before continuing. A persistent issue marker precedes each
+native call. If the call's outcome is uncertain, inspect the native cluster
+and the issue marker; never remove it or repeat the request blindly. No
+switchover is requested when the primary already resides on a survivor.
+
+On success, the operation writes a private `node1-cnpg-ready` or
+`node0-cnpg-ready` JSON receipt. The node runner must call the same script with
+`check node-1` or `check node-0` **after acquiring the maintenance lock** and
+before drain. That read-only check expires the receipt after 180 seconds and
+revalidates pod and controller UIDs, primary placement, endpoints, application
+health, quorum and backups. A stale receipt or any changed state stops the hop;
+inspect before deliberately producing a fresh receipt. This evidence does not
+replace the existing etcd, Longhorn, application and node acceptance gates.
