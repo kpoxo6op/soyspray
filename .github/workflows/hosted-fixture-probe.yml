@@ -235,12 +235,13 @@ jobs:
           digest=sha256:e5b941ef8f71de54dc3a13398226c269ba217d06650a21bd3afcf9d890cf1f41
           docker pull --platform linux/amd64 "$image@$digest"
           docker tag "$image@$digest" "$image:3.10.1"
-          docker image inspect --format 'image_config={{.Id}}' "$image:3.10.1"
+          config_digest=$(docker image inspect --format '{{.Id}}' "$image:3.10.1")
+          printf '%s\n' "$config_digest" > pause-config-digest
           docker save -o pause-image.tar "$image:3.10.1"
           sha256sum pause-image.tar > pause-image.tar.sha256
           timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'echo guest_before_transfer; df -B1 /'
-          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 fixture@127.0.0.1:/tmp/
-          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images list -q | grep -Fx registry.k8s.io/pause:3.10.1; rm pause-image.tar pause-image.tar.sha256; echo guest_after_import; df -B1 /'
+          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images export --platform linux/amd64 resolved.tar registry.k8s.io/pause:3.10.1; sudo chmod a+r resolved.tar; python3 -c '"'"'import hashlib,json,tarfile; t=tarfile.open("resolved.tar"); idx=json.load(t.extractfile("index.json")); manifests=idx["manifests"]; assert len(manifests)==1; m=json.load(t.extractfile("blobs/sha256/"+manifests[0]["digest"].split(":")[1])); d=m["config"]["digest"]; blob=t.extractfile("blobs/sha256/"+d.split(":")[1]).read(); assert d=="sha256:"+hashlib.sha256(blob).hexdigest()==open("pause-config-digest").read().strip(); print("guest_config_digest_match=verified")'"'"'; rm pause-image.tar pause-image.tar.sha256 pause-config-digest resolved.tar; echo guest_after_import; df -B1 /'
           echo pinned_image_offline_import=verified
           df -B1 "$RUNNER_TEMP"
       - name: Verify pinned fixture artifact footprint
