@@ -346,8 +346,26 @@ jobs:
             exit "$result"
           }
           trap cleanup EXIT
+          umask 077
+          : > fixture-known-hosts
           for n in 1 2 3; do
             cp ubuntu-pristine.img "ubuntu$n.img"
+            ssh-keygen -q -t ed25519 -N '' -f "fixture-host-$n"
+            printf '[127.0.0.1]:%s ' "$((22230+n))" >> fixture-known-hosts
+            cat "fixture-host-$n.pub" >> fixture-known-hosts
+            # Cloud-init receives each independently generated host identity via its private seed.
+            python3 - "$n" <<'PYKEY'
+          import json, pathlib, sys
+          n = sys.argv[1]
+          data = {
+              'users': [{'name': 'fixture', 'sudo': 'ALL=(ALL) NOPASSWD:ALL',
+                         'shell': '/bin/bash', 'ssh_authorized_keys': [pathlib.Path('guest-key.pub').read_text().strip()]}],
+              'ssh_pwauth': False,
+              'ssh_keys': {'ed25519_private': pathlib.Path('fixture-host-' + n).read_text(),
+                           'ed25519_public': pathlib.Path('fixture-host-' + n + '.pub').read_text().strip()},
+          }
+          pathlib.Path('user-data').write_text('#cloud-config\n' + json.dumps(data) + '\n')
+          PYKEY
             printf 'instance-id: isolated-ubuntu-%s\nlocal-hostname: fixture-%s\n' "$n" "$n" > meta-data
             PYTHONPATH="$PWD/python" python3 - "$n" <<'PYISO'
           import pycdlib, sys
@@ -374,7 +392,7 @@ jobs:
             pids="$pids $!"
             sleep 1
           done
-          opts="-i $RUNNER_TEMP/qemu-probe/guest-key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR"
+          opts="-i $RUNNER_TEMP/qemu-probe/guest-key -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/qemu-probe/fixture-known-hosts -o GlobalKnownHostsFile=/dev/null -o ConnectTimeout=2 -o LogLevel=ERROR"
           for n in 1 2 3; do
             port=$((22230+n)); ready=false
             while [ "$(date +%s)" -lt "$deadline" ]; do
