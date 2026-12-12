@@ -441,6 +441,6 @@ jobs:
             timeout 360 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; if ! kubeadm config validate --config /tmp/fixture-join.yaml >/dev/null 2>&1; then echo isolated_join_config_invalid; exit 1; fi; if ! sudo timeout 300 kubeadm join --config /tmp/fixture-join.yaml > /tmp/fixture-join.log 2>&1; then echo isolated_join_failed; sudo systemctl is-active kubelet || true; exit 1; fi; rm /tmp/fixture-join.yaml; echo isolated_worker_join=verified'
           done
           unset token ca_hash
-          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; done; echo isolated_workers_registered=verified'
+          timeout 270 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do deadline=$(($(date +%s) + 120)); until sudo timeout 10 kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; do if [ "$(date +%s)" -ge "$deadline" ]; then echo "isolated_registration_timeout=$node"; exit 1; fi; sleep 3; done; done; echo isolated_workers_registered=verified'
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
