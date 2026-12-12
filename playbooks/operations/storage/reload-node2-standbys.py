@@ -107,6 +107,7 @@ def check(t):
     script = """import os,pathlib,subprocess,sys
 p=pathlib.Path(os.environ["PGDATA"])
 start=(p/"postmaster.pid").stat().st_mtime_ns
+os.kill(int((p/"postmaster.pid").read_text().splitlines()[0]), 0)
 assert all(f.stat().st_mtime_ns <= start for f in p.glob("*.conf"))
 info=subprocess.check_output(["postgres","-D",str(p),"-C","primary_conninfo"],text=True).strip()
 r=subprocess.run(["psql","-d",info,"-XAtq","-c","select pg_is_in_recovery()"],capture_output=True,text=True,timeout=10)
@@ -121,6 +122,19 @@ def main():
     need(mode in ("inspect", "apply"), "Unsupported action")
     with LOCK.open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        policy = run(
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=5",
+            "ubuntu@node-2",
+            "sudo sh -c 'sha256sum /sys/kernel/security/apparmor/policy/profiles/cri-containerd.apparmor.d.*/raw_data'",
+        )
+        need(
+            policy.split()[0] == "0cb03fff035fe9172b3aaed7e61b785138a94aa68c6c3f5ef5452f13afeee7b9",
+            "Patched enforced AppArmor policy was not established",
+        )
         versions = [check(t) for t in TARGETS]
         if mode == "inspect":
             print(
@@ -135,7 +149,7 @@ def main():
                 and latest["metadata"]["resourceVersion"] == version,
                 f"{ns}: pod changed after inspection",
             )
-            marker = STATE / ("node2-" + ns + "-standby-reload-issued")
+            marker = STATE / ("node2-" + ns + "-standby-reload-after-policy-issued")
             fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "w") as f:
                 f.write(poduid + "\n")

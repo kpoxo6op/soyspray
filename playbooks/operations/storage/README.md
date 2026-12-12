@@ -197,7 +197,9 @@ an application login; test that separately.
 `reload-node2-standbys.yml` is a one-shot incident operation for the identified
 Authentik and Immich standby pods stalled during recovery after node-2 readd.
 It checks the exact cluster, pod and claim UIDs, primary and TLS connection,
-healthy attached volumes, and unchanged PostgreSQL configuration. Under the
+healthy attached volumes, unchanged PostgreSQL configuration, the verified
+patched AppArmor policy and permission to signal each postmaster. A separate
+issue marker preserves the earlier reload attempt denied by the old policy. Under the
 shared maintenance lock it writes a separate issue marker before each native
 `pg_ctl reload`. It never restarts a pod or changes a PVC. Run `--check` first;
 apply with `-e standby_reload_action=apply` only for these same stalled pods.
