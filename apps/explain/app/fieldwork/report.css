@@ -142,3 +142,50 @@ mark{color:#95f1c4;font-weight:bold;background:#204738}
  .photos>div{gap:.32rem}
 }
 @media print{.reading-map,.bar button,iframe{display:none}main{width:100%;margin:0}figure{break-inside:avoid}.line .waiting{visibility:visible}}
+
+/* Simplified console views for the recorded release and the patch exercise. */
+.console-case{margin:1.6em 0 1em;padding:0;background:transparent;font-family:var(--sans)}
+.console-head,.patch-line>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:.7em}
+.console-head{background:#151515;color:#fff;font-size:.84em;padding:.84em 1.2em}
+.console-head strong{border-left:.26em solid #e00;padding-left:.65em}
+.console-head span{color:#ffdec6;font-size:.92em}
+.console-body{background:#fff;color:#151515;border:1px solid #c7c7c7;border-top:0;padding:1.15em;line-height:1.4}
+.console-body h4{font:600 1.08em/1.3 var(--sans);letter-spacing:-.02em}
+.console-body h4 span{color:#72767b}
+.scope-line,.patch-detail,.patch-ticket{font-size:.83em;margin-top:.65em;color:#414752}
+.console-body table{width:100%;margin-top:1.25em;border-collapse:collapse;text-align:left;font-size:.8em}
+.console-body th,.console-body td{padding:.85em .6em;border-bottom:1px solid #d7d7d7}
+.console-body th{background:#f1f3f5;border-top:1px solid #d2d2d2}
+.console-body td:first-child{font-weight:600}
+.console-body td:last-child{color:#00579e;font-weight:600}
+.console-case.review tbody tr:first-child td:last-child{color:#216135}
+.console-case.review tbody tr:last-child td:last-child,.console-case.results td:nth-child(3){color:#a1390a}
+.verdict,.patch-ticket{padding:.65em .9em;border-left:4px solid #06c;background:#edf6ff;color:#144573;font-size:.85em;margin-top:1.2em}
+.window .verdict{background:#ecf6ed;color:#20542b;border-color:#3e8635}
+.patch-line{margin-top:1.05em;font-size:.85em}
+.track{height:.48em;background:#dfe5eb;margin-top:.45em}
+.track i{display:block;background:#06c;height:100%;transform-origin:left}
+.console-case figcaption{font:.84em/1.5 var(--sans);letter-spacing:0;margin:.8em 0 0;color:#454d48}
+@media(prefers-reduced-motion:no-preference){
+ .console-case.show tbody tr{animation:record-in .5s .15s both}
+ .console-case.show tbody tr:nth-child(2){animation-delay:1.2s}
+ .console-case.show tbody tr:nth-child(3){animation-delay:2.25s}
+ .console-case.show .verdict{animation:record-in .6s 2.5s both}
+ .window.show .track i{animation:grow 2.4s .3s both}
+ .window.show .patch-line span{animation:record-in .35s 2.6s both}
+ .window.show .patch-line+.patch-line .track i{animation:grow 2.4s 2.7s both}
+ .window.show .patch-line+.patch-line span{animation-delay:5s}
+ .window.show .verdict{animation-delay:5.7s}
+ @keyframes record-in{from{opacity:0;transform:translateY(.4em)}to{opacity:1;transform:none}}
+}
+@media(max-width:760px){
+ .console-case{font-size:.96em}
+ .console-head,.console-body{padding:.9em}
+ .console-head span{flex-shrink:0;max-width:35%;text-align:right}
+ .console-case table,.console-case tbody,.console-case tr{display:block}
+ .console-case thead{display:none}
+ .console-case tr{padding:.55em 0;border-top:1px solid #bfc7ce}
+ .console-case td{display:flex;gap:.6em;justify-content:space-between;padding:.2em 0;text-align:right;border:none}
+ .console-case td:before{content:attr(data-key);color:#575d66;font-weight:400;text-align:left}
+ .patch-line>div:first-child{flex-wrap:wrap}
+}

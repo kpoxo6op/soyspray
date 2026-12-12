@@ -29,6 +29,67 @@ const diagrams = {
       </svg><div class="machines">${['Offline','Excluded by rule','Excluded by rule'].map((reason,i) => `<div><i></i>node-${i}<b>${reason}</b></div>`).join('')}</div>
       <p class="route-status">No eligible machine. Memes stays offline.</p></figure>`
 };
+// These are illustrative records from a fictional report, independent of Grafana.
+const records = {
+    receipt: [
+        ['PR #857','3 checks passed','Merged'],
+        ['Deployment','10.0.81','1 of 1 ready'],
+        ['Advisory','None supplied','Unverified']
+    ],
+    handoff: [
+        ['Checkmarx SCA','Catalogue library','APP-17'],
+        ['RHACS','Same build and advisory','APP-17'],
+        ['Dependabot','Update PR · tests pending','APP-17']
+    ],
+    quality: [
+        ['Code smell','Duplicated logic','Maintenance'],
+        ['Security hotspot','Context needed','Human review'],
+        ['Checkmarx SAST','Source finding','App team']
+    ],
+    results: [
+        ['Platform', 'OpenShift router', 'Important', 'Patch available'],
+        ['User Workloads', 'Catalogue app', 'Important', 'Rebuild needed']
+    ],
+    review: [
+        ['Platform', 'Router · fixed build', 'Observed', '0 remaining'],
+        ['User Workloads', 'Catalogue app', 'Deferred', '1 until Friday']
+    ],
+    window: [
+        ['Staging', 'Page loaded', 'Passed'],
+        ['Production', 'Client change 042', 'Approved'],
+        ['Cluster Operators', 'Ready', '34 of 34'],
+        ['Nodes', 'Updated', '3 of 3']
+    ]
+};
+function consoleView(key,caption) {
+    const sheets = {
+        receipt: ['Release record','Soyspray · Captured',['Record','Detail','Result'],'PR #857 · Certificate service'],
+        handoff: ['Catalogue · APP-17','Simulation',['Source','Report','Ticket'],'Two reports · One update PR'],
+        quality: ['Code review','Simulation',['Type','Example','Next step'],'Three different decisions']
+    };
+    const update = key==='window';
+    const after = key==='review';
+    const rows = records[key];
+    const sheet = sheets[key];
+    const title = sheet ? sheet[0] : update ? 'OpenShift' : 'Advanced Cluster Security';
+    const columns = sheet ? sheet[2] : after ? ['Area','Workload','View','This issue'] : ['Area','Workload','Severity','Action'];
+    const table = `<table><thead><tr>${columns.map(label=>`<th>${label}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(row=>`<tr>${row.map((v,j)=>`<td data-key="${columns[j]}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    const progress = rows.slice(2).map(([name,state,count])=>`<div class="patch-line">
+        <div><strong>${name}</strong><span>${count} · ${state}</span></div>
+        <div class="track"><i></i></div></div>`).join('');
+    const display = sheet ? `<h4>${sheet[3]}</h4>${table}` : update ? `<h4>Cluster Settings</h4>
+        <div class="patch-ticket">Staging passed · Production change 042 approved</div>
+        <div class="patch-detail">OpenShift 4.20 &nbsp; / &nbsp; Patch update</div>${progress}
+        <div class="verdict">✓ Update complete · Router serving pages</div>` :
+        `<h4>Vulnerability Management <span>›</span> Results</h4>
+        <div class="scope-line">${after?'After the change':'Before the change'} · Two reported issues</div>
+        ${table}<div class="verdict">${after?'1 fixed · 1 still outstanding':'2 issues · 2 teams'}</div>`;
+    return `<figure class="console-case diagram ${key}">
+        <div class="console-head"><strong>${title}</strong><span>${sheet ? sheet[1] : 'Simulation'}</span></div>
+        <div class="console-body">${display}</div>
+        ${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`;
+}
 function terminal({source,rows,caption}) {
     const transcript = rows.map(({command,output,highlight}) => {
         const marked = esc(output).replaceAll(esc(highlight), `<mark>${esc(highlight)}</mark>`);
@@ -62,8 +123,10 @@ function report([brief,...story],pairs) {
         const heading=phaseTitle?'h2':'h3';
         return `<section id="${id}" ${phaseTitle?'class="chapter"':''}>
           ${phaseTitle?`<div class="kicker">0${chapters.indexOf(s)} <span></span> ${esc(phaseTitle)}</div>`:''}
+          ${id==='patching'?'<div class="kicker">Soyspray · Patch review</div>':''}
+          ${id==="triage"?'<div class="kicker">OpenShift · Simulated case</div>':''}
           <${heading}>${esc(title)}</${heading}><p>${esc(body)}</p>
-          ${figures[image] || ''}${s.rows?terminal(s):''}${after?`<p>${esc(after)}</p>`:''}
+          ${s.screen?consoleView(s.screen,s.caption):''}${figures[image] || ''}${s.rows?terminal(s):''}${after?`<p>${esc(after)}</p>`:''}
           ${diagrams[diagram] || ''}${steps?defs(steps):''}${link?`<footer>${anchor(link)}</footer>`:''}
           ${pair?dashboards(pairs.find(p=>p.key===pair)):''}</section>`;
     }).join('')+'<footer class="end">Soyspray <a href="#brief">Back to the beginning ↑</a></footer></main>');
@@ -76,14 +139,15 @@ function workbook(scenes) {
     const steps = scenes.map((s,i)=>`<section id="${s.id}">
         <small>${i+1} / ${scenes.length} · ${esc(s.section)} · ${esc(s.mode)}</small>
         <h2>${esc(s.title)}</h2><p>${esc(s.body)}</p>
-        <pre><code>${esc(s.command)}</code></pre>
-        <pre class="result">${esc(s.output)}</pre>
+        ${s.screen ? consoleView(s.screen) : `<pre><code>${esc(s.command)}</code></pre>
+        <pre class="result">${esc(s.output)}</pre>`}
         <h3>${esc(s.question)}</h3>
         <div class="choice" data-answer="${s.answer}">${s.options.map(option=>`<button>${esc(option)}</button>`).join('')}</div>
         <div class="why" aria-live="polite"><p>${esc(s.details)}</p></div>
         ${s.link?`<p>${anchor(s.link)}</p>`:''}</section>`).join('');
     return page('Practise the Soyspray review','style.css','guide.js',`<main>
       <a href="./?tour=0">← Soyspray</a><h1>Walk through the cluster</h1>
+      <p><a href="#patching">Practise patching and the OpenShift handover</a></p>
       <p>Try the short version out loud first.</p><blockquote>${esc(intro)}</blockquote>
       <p>Read the output and pick a next step. To type the commands yourself, <a href="fieldwork.tar.gz" download>download the practice folder</a> and unpack it in a terminal.</p>
       <pre>${setup}</pre><p>Replay uses saved data and Python 3.11 or later. Some steps use jq. Live commands read your current kubectl context. Git examples use the checkout in ~/code/soyspray. The OpenShift examples are simulations.</p>
@@ -97,7 +161,8 @@ function archive(source,destination,scenes,pairs) {
         cpSync(join(source,'snapshots'),join(kit,'snapshots'),{recursive:true});
         const steps = scenes.map(s=>[
             '## '+s.section+' · '+s.title,s.mode+' — '+s.body,
-            '```bash\n'+s.command+'\n```','```text\n'+s.output+'\n```',
+            s.screen ? records[s.screen].map(row=>'- '+row.join(' · ')).join('\n') :
+                '```bash\n'+s.command+'\n```\n\n```text\n'+s.output+'\n```',
             s.question,...s.options.map(option=>'- '+option),
             '**'+s.options[s.answer]+'**. '+s.details,
             s.link && '['+s.link[0]+']('+s.link[1]+')'

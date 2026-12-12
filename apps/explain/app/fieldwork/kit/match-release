@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Compare a saved Renovate proposal, merged image and deployment. No cluster writes."""
+import argparse
+import json
+from pathlib import Path
+from subprocess import check_output
+
+root = Path(__file__).resolve().parent / "renovate-replay"
+def read(name):
+    return json.loads((root / name).read_text())
+
+parser = argparse.ArgumentParser()
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument('--before', action='store_true', help='simulate the old image still running after merge')
+mode.add_argument('--live', action='store_true', help='compare the deployment in the current kubectl context')
+args = parser.parse_args()
+source = read('proposal.json')
+proposal, = [u for u in source['updates'] if u['updateType'] == 'patch']
+candidate = source['depName'] + ':' + proposal['newValue'] + '@' + proposal['newDigest']
+merged = (root / 'merged.txt').read_text().strip()
+pr = read('pull.json')
+state = read('deployed.json')
+if args.before:
+    state['image'] = source['depName'] + ':' + source['currentValue']
+elif args.live:
+    deployment = json.loads(check_output(['kubectl','-n','cert-manager','get','deploy','secret-reflector','-o','json']))
+    status = deployment['status']
+    state = dict(image=deployment['spec']['template']['spec']['containers'][0]['image'],
+                 desired=deployment['spec']['replicas'], updated=status.get('updatedReplicas'),
+                 ready=status.get('readyReplicas'), available=status.get('availableReplicas'),
+                 total=status.get('replicas'), observed=status.get('observedGeneration'),
+                 generation=deployment['metadata']['generation'])
+checks = pr['checks']
+passed = sum(c['conclusion'] == 'SUCCESS' for c in checks)
+ready = (state['desired'] > 0 and state['generation'] == state['observed']
+         and all(state[k] == state['desired'] for k in ('ready','total','updated','available')))
+print('Renovate     ', source['currentValue'], '→', proposal['newValue'])
+print(f"PR #{pr['number']}       {passed}/{len(checks)} checks passed")
+print('Deployment   ', state['image'].split('@')[0].split(':')[-1])
+print('Full digest  ', 'matches' if candidate == merged == state['image'] else 'differs')
+if not (candidate == merged == state['image'] and ready and pr['mergedAt'] and checks and passed == len(checks)):
+    print('HOLD · release not verified')
+    raise SystemExit(1)
+print(f"READY · {state['ready']}/{state['desired']} updated and available")
