@@ -281,8 +281,8 @@ jobs:
           docker save -o pause-image.tar "$image:3.10.1"
           sha256sum pause-image.tar > pause-image.tar.sha256
           timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'echo guest_before_transfer; df -B1 /'
-          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
-          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images export --platform linux/amd64 resolved.tar registry.k8s.io/pause:3.10.1; sudo chmod a+r resolved.tar; python3 verify-image-export.py resolved.tar registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest; sudo rm resolved.tar; echo guest_after_import; df -B1 /'
+          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 pause-config-digest "$GITHUB_WORKSPACE/scripts/fixture/verify-image-content.py" fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; python3 verify-image-content.py registry.k8s.io/pause:3.10.1 "$(cat pause-config-digest)"; rm pause-image.tar pause-image.tar.sha256 pause-config-digest; echo guest_after_import; df -B1 /'
           echo pinned_image_offline_import=verified
           df -B1 "$RUNNER_TEMP"
       - name: Stage verified Kubernetes images for isolated guests
