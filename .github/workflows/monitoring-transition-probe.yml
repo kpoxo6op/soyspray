@@ -42,7 +42,7 @@ jobs:
           grafana:
             adminPassword: fixture-only
           YAML
-          helm install monitor prometheus-community/kube-prometheus-stack -n monitoring --create-namespace --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --wait --timeout 8m
+          helm install monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --create-namespace --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --wait --timeout 8m
           kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
           kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-uid"
           test -s "$RUNNER_TEMP/pvc-uid"
@@ -58,7 +58,7 @@ jobs:
           defaultRules:
             create: true
           YAML
-          helm upgrade monitor prometheus-community/kube-prometheus-stack -n monitoring --version 95.0.0 -f "$RUNNER_TEMP/values.yaml" --set prometheus.serviceAccount.createTokenSecret=false --set prometheus.controlPlaneScrapeClass.enabled=true --wait --timeout 10m
+          helm upgrade monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --version 95.0.0 -f "$RUNNER_TEMP/values.yaml" --set prometheus.serviceAccount.createTokenSecret=false --set prometheus.controlPlaneScrapeClass.enabled=true --wait --timeout 10m
           kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
           kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-after"
           cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-after"
@@ -92,7 +92,7 @@ jobs:
       - name: Exercise stack rollback with upgraded CRDs retained
         run: |
           set -euxo pipefail
-          helm upgrade monitor prometheus-community/kube-prometheus-stack -n monitoring --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --reset-values --wait --timeout 10m
+          helm upgrade monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --reset-values --wait --timeout 10m
           kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
           kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-rollback"
           cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-rollback"
