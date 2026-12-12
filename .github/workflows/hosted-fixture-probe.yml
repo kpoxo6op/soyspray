@@ -221,11 +221,23 @@ jobs:
           timeout 30 ssh $sshopts -p 22229 fixture@127.0.0.1 'cat /var/lib/dpkg/status' > noble/status
           aptopts="-o Dir::Etc::sourcelist=$PWD/noble/sources.list -o Dir::Etc::sourceparts=- -o Dir::State::lists=$PWD/noble/lists -o Dir::State::status=$PWD/noble/status -o Dir::Cache::archives=$PWD/noble/archives -o APT::Get::List-Cleanup=0"
           apt-get $aptopts update
-          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common iputils-ping
+          apt-get $aptopts --download-only --assume-yes --no-install-recommends install open-iscsi nfs-common iputils-ping containerd
           ls noble/archives/*.deb >/dev/null
           timeout 60 scp $sshopts -P 22229 noble/archives/*.deb fixture@127.0.0.1:/tmp/
           timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; sudo dpkg -i /tmp/*.deb; command -v iscsiadm; command -v mount.nfs; iscsiadm --version; mount.nfs -V; test -z "$(dpkg --audit)"'
           echo guest_storage_dependencies=verified
+          # Pull only the pinned amd64 manifest on the hosted runner. The guest
+          # has a restricted management interface and receives the archive via SSH.
+          image=registry.k8s.io/pause
+          digest=sha256:e5b941ef8f71de54dc3a13398226c269ba217d06650a21bd3afcf9d890cf1f41
+          docker pull --platform linux/amd64 "$image@$digest"
+          docker tag "$image@$digest" "$image:3.10.1"
+          docker image inspect --format 'image_config={{.Id}}' "$image:3.10.1"
+          docker save -o pause-image.tar "$image:3.10.1"
+          sha256sum pause-image.tar > pause-image.tar.sha256
+          timeout 60 scp $sshopts -P 22229 pause-image.tar pause-image.tar.sha256 fixture@127.0.0.1:/tmp/
+          timeout 120 ssh $sshopts -p 22229 fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c pause-image.tar.sha256; echo guest_before_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import pause-image.tar; sudo ctr -n k8s.io images list -q | grep -Fx registry.k8s.io/pause:3.10.1; rm pause-image.tar pause-image.tar.sha256; echo guest_after_import; df -B1 /'
+          echo pinned_image_offline_import=verified
           df -B1 "$RUNNER_TEMP"
       - name: Verify pinned fixture artifact footprint
         timeout-minutes: 5
