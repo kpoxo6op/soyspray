@@ -21,6 +21,13 @@ for n in 1 2 3; do
   port=$((22230+n)); case $n in 1) ip=10.231.11.1;; 2) ip=10.231.11.2;; 3) ip=10.231.12.3;; esac
   timeout 20 ssh "${opts[@]}" -p "$port" fixture@127.0.0.1 "test \"\$(hostname)\" = fixture-$n && ip -o -4 address show | awk '{print \$4}' | cut -d/ -f1 | grep -Fxq '$ip'"
 done
+# Configure network prerequisites only after all fixture identity and SSH guards pass.
+for n in 1 2 3; do
+  port=$((22230+n))
+  guard
+  timeout 30 ssh "${opts[@]}" -p "$port" fixture@127.0.0.1 'set -eu; sudo modprobe br_netfilter; sudo modprobe vxlan; sudo sysctl -w net.ipv4.ip_forward=1 net.bridge.bridge-nf-call-iptables=1 >/dev/null; sh /tmp/guest-cni-diagnostics.sh'
+  echo "guest${n}_cni_runtime=verified"
+done
 for n in 1 2 3; do
   guard
   port=$((22230+n))

@@ -451,11 +451,11 @@ jobs:
           # Keep the independent image proof visible even if a CRI check fails.
           for n in 1 2 3; do
             port=$((22230+n))
-            timeout 90 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/crictl" "$GITHUB_WORKSPACE/scripts/fixture/guest-cri-preflight.sh" "$GITHUB_WORKSPACE/scripts/fixture/guest-cni-diagnostics.sh" fixture@127.0.0.1:/tmp/
+            timeout 90 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/crictl" "$GITHUB_WORKSPACE/scripts/fixture/guest-cri-preflight.sh" "$GITHUB_WORKSPACE/scripts/fixture/guest-cni-diagnostics.sh" "$GITHUB_WORKSPACE/scripts/fixture/check-cni-runtime.py" fixture@127.0.0.1:/tmp/
             timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; sudo install -m 0755 /tmp/crictl /usr/local/bin/crictl; sh /tmp/guest-cri-preflight.sh'
             echo "guest${n}_cri_preflight=verified"
             echo "guest${n}_cni_diagnostics_begin"
-            timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'sh /tmp/guest-cni-diagnostics.sh'
+            echo "guest${n}_cni_preflight=deferred_until_identity_guard"
             echo "guest${n}_cni_diagnostics_end"
           done
           # Two isolated point-to-point socket networks, no external guest route.
