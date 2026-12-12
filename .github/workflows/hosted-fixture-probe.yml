@@ -388,8 +388,8 @@ jobs:
           for n in 1 2 3; do
             port=$((22230+n))
             echo "guest${n}_before_images"; timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'df -B1 /'
-            timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-export.py" fixture@127.0.0.1:/tmp/
-            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do sudo ctr -n k8s.io images export --platform linux/amd64 image-check.tar "$image"; sudo chmod a+r image-check.tar; python3 verify-image-export.py image-check.tar "$image" "$expected"; sudo rm image-check.tar; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
+            timeout 180 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/"{kube-images.tar,kube-images.tar.sha256,image-configs.txt} "$GITHUB_WORKSPACE/scripts/fixture/verify-image-content.py" fixture@127.0.0.1:/tmp/
+            timeout 240 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; cd /tmp; sha256sum -c kube-images.tar.sha256; echo guest_before_image_import; df -B1 /; sudo systemctl start containerd; sudo ctr -n k8s.io images import kube-images.tar; rm kube-images.tar kube-images.tar.sha256; while read -r image expected; do python3 verify-image-content.py "$image" "$expected"; done < image-configs.txt; rm image-configs.txt; echo guest_image_config_digests=verified; df -B1 /'
             timeout 90 scp $opts -P "$port" "$RUNNER_TEMP/fixture-artifacts/crictl" "$GITHUB_WORKSPACE/scripts/fixture/guest-cri-preflight.sh" fixture@127.0.0.1:/tmp/
             timeout 120 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; sudo install -m 0755 /tmp/crictl /usr/local/bin/crictl; sh /tmp/guest-cri-preflight.sh'
             echo "guest${n}_all_kube_images_verified"
