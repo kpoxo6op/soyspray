@@ -38,6 +38,11 @@ def test_cnpg_operator_can_read_authentik_instance_status() -> None:
                         },
                     },
                 },
+            ],
+            "ports": [{"protocol": "TCP", "port": 9187}],
+        },
+        {
+            "from": [
                 {
                     "namespaceSelector": {
                         "matchLabels": {

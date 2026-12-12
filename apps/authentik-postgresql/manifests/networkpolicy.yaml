@@ -30,6 +30,10 @@ spec:
             matchLabels:
               app.kubernetes.io/name: prometheus
               prometheus: kube-prometheus-stack-prometheus
+      ports:
+        - protocol: TCP
+          port: 9187
+    - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
