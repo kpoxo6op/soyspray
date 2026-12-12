@@ -1,5 +1,8 @@
 # ExternalDNS
 
+The chart's optional DNS CRDs are skipped: this installation uses only the
+Ingress source and its Argo project does not permit CRD ownership.
+
 ExternalDNS keeps declared ingress hostnames in the existing Cloudflare zone.
 It uses the upstream chart and the existing `cloudflare-api-token` Secret.
 There is no human web interface or persistent volume.
