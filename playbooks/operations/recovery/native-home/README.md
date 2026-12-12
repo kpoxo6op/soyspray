@@ -1,5 +1,9 @@
 # Bounded native Seagate pilots
 
+The address-specific listener uses systemd FreeBind so it can start before the node address appears. The existing storage verification remains a prerequisite; network access still requires the configured address. Updating the unit file alone does not change an already active socket.
+
+For existing node-0 listeners, run `ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b playbooks/operations/recovery/native-home/install-listener-freebind.yml --check`, then without `--check`. It refuses unexpected installed definitions and reloads systemd without interrupting active sockets. Validate actual boot separately.
+
 The existing 16 GiB Immich Restic receiver on port 9443 is a prerequisite. Each native service uses another preallocated LUKS2 file on the same verified One Touch filesystem, a separate device mapper, service account, backend process, bucket and TLS listener. Only the selected service is provisioned. Caps include filesystem and SeaweedFS overhead.
 
 | Profile | LAN HTTPS port | File cap | Exclusive bucket |
