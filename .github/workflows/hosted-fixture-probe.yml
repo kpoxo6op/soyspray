@@ -425,5 +425,17 @@ jobs:
           # Bootstrap only after isolation, binary, image, CRI and config checks pass.
           # Bound the operation and retain guest diagnostics on failure.
           timeout 480 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; if ! sudo timeout 420 kubeadm init --config /tmp/kubeadm-init.yaml > /tmp/fixture-init.log 2>&1; then sudo tail -100 /tmp/fixture-init.log; sudo journalctl -u kubelet --no-pager -n 80; exit 1; fi; sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get --raw=/readyz; echo isolated_control_plane_ready=verified'
+          # Join only these disposable guests over the private endpoint. Keep the
+          # short-lived token out of command output and use explicit node IPs.
+          token=$(timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo kubeadm token create --ttl 15m')
+          ca_hash=$(timeout 30 ssh $opts -p 22231 fixture@127.0.0.1 'sudo openssl x509 -pubkey -in /etc/kubernetes/pki/ca.crt | openssl pkey -pubin -outform DER | openssl dgst -sha256 -hex' | awk '{print $NF}')
+          test -n "$token"; test "${#ca_hash}" -eq 64
+          for n in 2 3; do
+            port=$((22230+n)); if [ "$n" = 2 ]; then node_ip=10.231.11.2; else node_ip=10.231.12.3; fi
+            printf '%s\n' 'apiVersion: kubeadm.k8s.io/v1beta4' 'kind: JoinConfiguration' 'discovery:' '  bootstrapToken:' "    apiServerEndpoint: 10.231.11.1:6443" "    token: $token" '    caCertHashes:' "      - sha256:$ca_hash" 'nodeRegistration:' "  name: fixture-$n" '  criSocket: unix:///run/containerd/containerd.sock' '  imagePullPolicy: IfNotPresent' '  kubeletExtraArgs:' '    - name: node-ip' "      value: $node_ip" | timeout 30 ssh $opts -p "$port" fixture@127.0.0.1 'umask 077; cat > /tmp/fixture-join.yaml'
+            timeout 360 ssh $opts -p "$port" fixture@127.0.0.1 'set -eu; kubeadm config validate --config /tmp/fixture-join.yaml; if ! sudo timeout 300 kubeadm join --config /tmp/fixture-join.yaml > /tmp/fixture-join.log 2>&1; then sudo tail -80 /tmp/fixture-join.log; sudo journalctl -u kubelet --no-pager -n 60; exit 1; fi; rm /tmp/fixture-join.yaml; echo isolated_worker_join=verified'
+          done
+          unset token ca_hash
+          timeout 60 ssh $opts -p 22231 fixture@127.0.0.1 'set -eu; for node in fixture-2 fixture-3; do sudo kubectl --kubeconfig /etc/kubernetes/admin.conf get node "$node" -o name; done; echo isolated_workers_registered=verified'
           awk '/MemAvailable/ {print}' /proc/meminfo
           df -B1 "$RUNNER_TEMP"
