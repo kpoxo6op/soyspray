@@ -47,7 +47,7 @@ NET
   sudo ip tuntap add dev "lhtap$n" mode tap user "$(id -un)"
   sudo ip link set "lhtap$n" master lhfixture
   sudo ip link set "lhtap$n" up
-  qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3584 -display none -daemonize \
+  sudo qemu-system-x86_64 -enable-kvm -cpu host -smp 2 -m 3584 -display none -daemonize \
     -pidfile "$work/node$n.pid" -drive "file=$work/node$n.img,if=virtio" \
     -drive "file=$work/seed$n.img,format=raw,if=virtio" \
     -netdev "tap,id=net0,ifname=lhtap$n,script=no,downscript=no" \
