@@ -13,12 +13,3 @@ resources:
   - authentik-forward-auth.yaml
   - smartctl-exporter-daemonset.yaml
 
-patches:
-  - target:
-      version: v1
-      kind: Service
-      name: kube-prometheus-stack-prometheus
-    patch: |-
-      - op: replace
-        path: /spec/selector/operator.prometheus.io~1name
-        value: soyspray-maintenance
