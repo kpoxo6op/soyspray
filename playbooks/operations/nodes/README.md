@@ -260,34 +260,42 @@ replace the existing etcd, Longhorn, application and node acceptance gates.
 ## Ubuntu 26.04 containerd AppArmor compatibility
 
 Containerd 2.3.5's generated enforced AppArmor profile does not allow its own
-stacked `//&unconfined` peers to exchange signals on the Ubuntu 26.04 kernel.
-That can stall PostgreSQL recovery. `containerd-apparmor-compat.yml` checks
-this exact runtime, Ubuntu release, active AppArmor restriction, generator and
-policy before applying the upstream stacked-peer signal and ptrace rules. It
-compiles the generated baseline and requires a byte-for-byte match with the
-loaded kernel policy; all other rules remain unchanged. It replaces only that
-profile in enforce mode, without restarting containerd or relaxing a sysctl.
-The original and patched source are kept root-only under
-`/var/lib/soyspray-apparmor-compat` for inspection and guarded rollback.
+stacked `//&unconfined` peers to exchange signals on Ubuntu 26.04. This can
+stall PostgreSQL recovery. The pinned baseline in this directory compiled
+byte-for-byte to the original node-2 kernel policy. The temporary preload adds
+only the upstream stacked-peer signal and ptrace rules; it preserves the
+remaining profile in enforce mode and leaves the kernel restriction enabled.
 
-Run check mode with the normal inventory and flags, setting
-`-e target_node=node-2`. Apply the same command with
-`-e apparmor_action=apply` only after its checks pass and while holding the
-shared maintenance lock. The policy update is idempotent for the exact pinned
-runtime and verified patched profile. For node-1 and node-0, after native removal but before the Ubuntu upgrade, run
-with `-e apparmor_action=install`. This installs a pinned, root-owned
-containerd `ExecStartPost` hook without restarting the runtime. The hook is
-inactive on Ubuntu 24.04; on Ubuntu 26.04 it checks the pinned runtime and
-installs or verifies the exact enforced policy. Unexpected versions or policy
-state are logged and left unchanged; the hook does not prevent containerd from
-starting. After reboot and physical identity checks, run the same play with
-`-e apparmor_action=verify_boot` before the stock Kubespray rejoin. This
-requires a receipt tied to the current boot ID and exact enforced policy. An
-absent profile can be installed at runtime start, but the manual operation
-rejects an absent profile on a joined Node. Verify actual workloads exchange
-signals, reconnect and become healthy. A future independently verified
-containerd upgrade containing the upstream fix can retire the hook and this
-compatibility operation.
+After normal node removal, while the host is still reachable, install the
+preload with the normal inventory and privilege flags:
 
-Upstream references: [containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
-and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487).
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b \
+  playbooks/operations/nodes/containerd-apparmor-preload.yml \
+  -e target_node=node-1 -e apparmor_preload_action=install
+```
+
+The root-owned early-boot oneshot uses the pinned baseline even when Kubespray
+reset removed containerd. It is ordered after AppArmor and local filesystems
+and before containerd and kubelet. Installation enables it without starting it
+or restarting any runtime. It also removes the exact older ExecStartPost hook
+if present, avoiding competing preload mechanisms. On the real Ubuntu 26.04
+boot it installs or verifies the exact enforced policy and records the boot ID.
+Unexpected state fails without changing a different loaded policy.
+
+After reboot and host identity checks, but before stock rejoin, run the same
+play with `-e apparmor_preload_action=verify_boot`; it requires the current
+boot's proof, the enabled active unit, and the exact enforced patched policy.
+After stock rejoin, run `-e apparmor_preload_action=verify_runtime` to check
+the actual containerd and nerdctl binary digests and running runtime. Use
+`target_node=node-0` for the other host. The previously used
+`containerd-apparmor-compat.yml` can inspect or apply the in-place policy on a
+joined 26.04 host; its older `install` hook is superseded by the preload unit.
+Verify actual workloads exchange signals and recover after each node returns.
+
+Retain the root-only original baseline under
+`/var/lib/soyspray-apparmor-compat` for guarded rollback. Retire the temporary
+unit only after an independently verified runtime upgrade includes the upstream
+fix. [Containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
+and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487)
+document the underlying regression and intended rules.
