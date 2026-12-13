@@ -592,3 +592,40 @@ def test_restore_creation_refuses_interrupted_attempt_before_any_storage(monkeyp
     with pytest.raises(PilotError, match="Interrupted restore creation"):
         guard.create_retry_restore(op, {})
     op.storage.assert_not_called()
+
+
+def test_retry_filesystem_requires_restored_volume_before_digest(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+    import pilot
+
+    monkeypatch.setitem(sys.modules, "operation", SimpleNamespace(LH="longhorn"))
+    op = Mock()
+    op.ticket.side_effect = lambda name: {
+        "mqtt-retry-archive": {"uid": "backup"},
+        "mqtt-retry-restore-binding": {"handle": "scratch"},
+    }.get(name)
+    monkeypatch.setattr(guard, "check_locked", Mock())
+    release = Mock()
+    monkeypatch.setattr(guard, "release_clone_reader", release)
+    record = Mock(return_value="receipt")
+    monkeypatch.setattr(guard, "record_retry_restore", record)
+
+    def incomplete(api, kind, name, namespace, ready):
+        assert not ready({"status": {"restoreInitiated": True, "restoreRequired": True}})
+        raise PilotError("restore incomplete")
+
+    monkeypatch.setattr(pilot, "wait", incomplete)
+    with pytest.raises(PilotError, match="restore incomplete"):
+        guard.verify_retry_filesystem(op, {})
+    op.digest.assert_not_called()
+    release.assert_not_called()
+
+    def complete(api, kind, name, namespace, ready):
+        assert ready({"status": {"restoreInitiated": True, "restoreRequired": False}})
+
+    monkeypatch.setattr(pilot, "wait", complete)
+    assert guard.verify_retry_filesystem(op, {}) == "receipt"
+    op.digest.assert_called_once_with("retry-restore", "scratch")
+    record.assert_called_once()

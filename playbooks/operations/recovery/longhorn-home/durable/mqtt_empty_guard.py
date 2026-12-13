@@ -587,3 +587,32 @@ def create_retry_restore(op, selected):
     require(op.ticket("mqtt-retry-restore-binding", binding) == binding, "Restore binding changed")
     check_locked(op, selected, submitted=True)
     return handle
+
+
+def verify_retry_filesystem(op, selected):
+    """Verify the pinned archive on a distinct scratch volume under the lock."""
+    from operation import LH
+    from pilot import wait
+
+    check_locked(op, selected, submitted=True)
+    archive = op.ticket("mqtt-retry-archive")
+    binding = op.ticket("mqtt-retry-restore-binding")
+    require(archive and binding, "Pinned retry restore missing")
+    handle = binding["handle"]
+    wait(
+        op.api,
+        "Volume",
+        handle,
+        LH,
+        lambda v: (
+            v.get("status", {}).get("restoreInitiated")
+            and v["status"].get("restoreRequired") is False
+        ),
+    )
+    # digest permits only one hash reader in the namespace; keep the clone and
+    # remove its reader only after rechecking its identity and pinned lineage.
+    release_clone_reader(op, selected, submitted=True)
+    check_locked(op, selected, submitted=True)
+    observed = op.digest("retry-restore", handle)
+    check_locked(op, selected, submitted=True)
+    return record_retry_restore(op, handle, observed, archive)
