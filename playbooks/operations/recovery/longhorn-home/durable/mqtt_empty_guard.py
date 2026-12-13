@@ -105,6 +105,16 @@ def check_locked(op, selected):
     require(tree and intent and ticket and topology, "Original evidence incomplete")
     clone = tree["clone"]
     require(clone == intent["clone"] == topology["clone"], "Clone identity changed")
+    snapshot = op.api.get("Snapshot", op.point, LH)
+    require(
+        snapshot
+        and intent.get("snapshot-uid")
+        and snapshot.get("metadata", {}).get("uid") == intent.get("snapshot-uid")
+        and not snapshot.get("metadata", {}).get("deletionTimestamp")
+        and snapshot.get("spec", {}).get("volume") == clone
+        and snapshot.get("status", {}).get("readyToUse") is True,
+        "Original scratch snapshot changed or is not ready",
+    )
     origin = "snap://" + rec["source"] + "/" + rec["point"]
     pvc = op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns)
     require(

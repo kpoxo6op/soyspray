@@ -31,7 +31,11 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     tickets = {
         "source-point": rec,
         "source-tree": {"clone": clone},
-        "backup-intent": {"clone": clone, "topology": fingerprint},
+        "backup-intent": {
+            "clone": clone,
+            "topology": fingerprint,
+            "snapshot-uid": "snap-uid",
+        },
         "backup-object": {"uid": "failed"},
         "clone-engine": {"clone": clone, "topology": fingerprint},
     }
@@ -51,13 +55,23 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     op = Mock(ns="proof", point="backup-proof", labels={"owner": "proof"})
     op.ticket.side_effect = tickets.get
     op.volume.return_value = clone
-    op.api.get.side_effect = lambda kind, *args: {"Volume": volume}.get(
-        kind, {"present": True}
-    )
+    snapshot = {
+        "metadata": {"uid": "snap-uid"},
+        "spec": {"volume": clone},
+        "status": {"readyToUse": True},
+    }
+    op.api.get.side_effect = lambda kind, *args: {
+        "Volume": volume,
+        "Snapshot": snapshot,
+    }.get(kind, {"present": True})
     monkeypatch.setattr(operation, "stable_identity", lambda *_: ("engine", "replica"))
     monkeypatch.setattr(guard, "list_receiver", lambda _: {})
     monkeypatch.setattr(guard, "admit", lambda *args: {"failed_uid": "failed"})
     assert guard.check_locked(op, rec)["failed_uid"] == "failed"
+    snapshot["metadata"]["uid"] = "replaced"
+    with pytest.raises(PilotError, match="snapshot"):
+        guard.check_locked(op, rec)
+    snapshot["metadata"]["uid"] = "snap-uid"
     op.volume.return_value = "pvc-replaced"
     with pytest.raises(PilotError, match="binding"):
         guard.check_locked(op, rec)
