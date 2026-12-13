@@ -1,7 +1,7 @@
 """Exercise fail-closed restore creation against disposable native objects.
 
-Admission and storage adapters here are fixture substitutes; this does not prove
-production lineage or the full reconciliation path.
+Admission remains a fixture substitute; real Pilot.storage creates the native
+StorageClass. This does not prove production lineage or full reconciliation.
 """
 
 import json
@@ -12,18 +12,23 @@ import types
 from pathlib import Path
 
 root = Path(os.environ["GITHUB_WORKSPACE"])
+sys.path.insert(0, str(root / "playbooks/operations/recovery/longhorn-home"))
 sys.path.insert(0, str(root / "playbooks/operations/recovery/longhorn-home/durable"))
-pilot = types.ModuleType("pilot")
+# The fixture uses kubectl rather than the production Python client transport.
+kubernetes = types.ModuleType("kubernetes")
+kubernetes.client = types.ModuleType("kubernetes.client")
+kubernetes.config = types.ModuleType("kubernetes.config")
+exceptions = types.ModuleType("kubernetes.client.exceptions")
+exceptions.ApiException = type("ApiException", (Exception,), {})
+sys.modules.update(
+    {
+        "kubernetes": kubernetes,
+        "kubernetes.client": kubernetes.client,
+        "kubernetes.client.exceptions": exceptions,
+    }
+)
+from pilot import Pilot, PilotError  # noqa: E402
 
-
-def require(value, message):
-    if not value:
-        raise RuntimeError(message)
-
-
-pilot.require = require
-pilot.matches = lambda expected, actual: all(actual.get(k) == v for k, v in expected.items())
-sys.modules["pilot"] = pilot
 operation = types.ModuleType("operation")
 operation.HANDLES = set()
 operation.LH = "longhorn-system"
@@ -60,15 +65,16 @@ class Op:
             self.records.setdefault(name, value)
         return self.records.get(name)
 
-    def storage(self, role, backup_url, size):
+    storage = Pilot.storage
+
+    def object(self, kind, name, ns, **fields):
         self.calls += 1
-        name = self.ns + "-" + role
+        assert kind == "StorageClass" and not ns
         obj = {
             "apiVersion": "storage.k8s.io/v1",
-            "kind": "StorageClass",
+            "kind": kind,
             "metadata": {"name": name},
-            "provisioner": "driver.longhorn.io",
-            "parameters": {"numberOfReplicas": "1", "fromBackup": backup_url},
+            **fields,
         }
         subprocess.run(
             ["kubectl", "create", "-f", "-"],
@@ -87,12 +93,15 @@ try:
 except ConnectionError:
     pass
 name = op.ns + "-retry-restore"
-uid = op.api.get("StorageClass", name)["metadata"]["uid"]
+sc = op.api.get("StorageClass", name)
+uid = sc["metadata"]["uid"]
+assert sc["parameters"]["fromBackup"] == url
+assert sc["parameters"]["numberOfReplicas"] == "1"
 for _ in range(2):
     try:
         guard.create_retry_restore(op, {})
         raise AssertionError("interrupted restore must fail closed")
-    except RuntimeError as exc:
+    except PilotError as exc:
         assert "Interrupted restore creation" in str(exc)
 assert op.calls == 1 and op.api.get("StorageClass", name)["metadata"]["uid"] == uid
 assert op.api.get("PersistentVolumeClaim", name, op.ns) is None
