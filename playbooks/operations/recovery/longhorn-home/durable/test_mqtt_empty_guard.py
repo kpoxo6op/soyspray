@@ -486,3 +486,36 @@ def test_archive_rejects_changed_completed_digest_and_pins_exact_retry(monkeypat
     obj["status"]["labels"] = {**labels, "soyspray-sha256": "d" * 64}
     with pytest.raises(PilotError, match="strict digest"):
         guard.await_retry_archive(op, {})
+
+
+def test_retry_restore_requires_exact_tree_and_distinct_pinned_archive(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    monkeypatch.setitem(sys.modules, "operation", SimpleNamespace(HANDLES=set()))
+    clone = "pvc-11111111-1111-1111-1111-111111111111"
+    restored = "pvc-22222222-2222-2222-2222-222222222222"
+    tree = {
+        "clone": clone,
+        "sha256": "a" * 64,
+        "csi-sha256": "b" * 64,
+        "entries": "3",
+        "files": "2",
+        "bytes": "12",
+    }
+    archive = {"uid": "backup-uid", "url": "s3://archive", "attempt": "attempt"}
+    records = {"source-tree": tree, "mqtt-retry-archive": archive}
+
+    def ticket(name, value=None):
+        return records.setdefault(name, value) if value is not None else records.get(name)
+
+    op = SimpleNamespace(ticket=ticket)
+    observed = {k: v for k, v in tree.items() if k != "clone"}
+    assert guard.record_retry_restore(op, restored, observed, archive)["backup-uid"] == "backup-uid"
+    with pytest.raises(PilotError, match="strict filesystem"):
+        guard.record_retry_restore(op, restored, {**observed, "csi-sha256": "c" * 64}, archive)
+    with pytest.raises(PilotError, match="distinct scratch"):
+        guard.record_retry_restore(op, clone, observed, archive)
+    with pytest.raises(PilotError, match="archive changed"):
+        guard.record_retry_restore(op, restored, observed, {**archive, "uid": "other"})

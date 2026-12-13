@@ -435,3 +435,34 @@ def await_retry_archive(op, selected):
     }
     require(op.ticket("mqtt-retry-archive", record) == record, "Retry archive receipt changed")
     return record
+
+
+def record_retry_restore(op, handle, observed, archive):
+    """Record only an exact filesystem restore from the pinned retry archive.
+
+    The caller must independently establish the restored volume's archive binding
+    and hold the durable lock. Broker verification remains a separate step.
+    """
+    from operation import HANDLES
+
+    tree = op.ticket("source-tree")
+    pinned = op.ticket("mqtt-retry-archive")
+    require(archive == pinned and pinned and pinned.get("uid"), "Retry archive changed")
+    require(
+        re.fullmatch(r"pvc-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", handle or "")
+        and handle not in HANDLES
+        and handle != tree["clone"],
+        "Restore is not a distinct scratch volume",
+    )
+    require(
+        all(
+            observed.get(k) == tree.get(k)
+            for k in ("sha256", "csi-sha256", "entries", "files", "bytes")
+        )
+        and re.fullmatch(r"[0-9a-f]{64}", observed.get("sha256", ""))
+        and re.fullmatch(r"[0-9a-f]{64}", observed.get("csi-sha256", "")),
+        "Retry restore strict filesystem evidence differs",
+    )
+    receipt = {**observed, "handle": handle, "backup-uid": pinned["uid"]}
+    require(op.ticket("mqtt-retry-restored", receipt) == receipt, "Retry restore receipt changed")
+    return receipt
