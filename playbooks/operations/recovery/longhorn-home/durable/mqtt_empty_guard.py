@@ -233,3 +233,31 @@ def reserve_retry(op, selected):
     saved = op.ticket("mqtt-retry-intent", record)
     require(saved == record, "Retry reservation was replaced")
     return saved
+
+
+def submitted_retry(backup, reservation, ticket, labels, store_labels):
+    """Identify a previously submitted retry without assuming an empty receiver.
+
+    An absent or replaced object remains ambiguous and must never cause another
+    submission. The caller must separately check source and scratch identities.
+    """
+    require(reservation and ticket and backup, "Retry submission outcome unresolved")
+    meta = backup.get("metadata", {})
+    spec = backup.get("spec", {})
+    require(
+        ticket.get("uid")
+        and ticket.get("attempt") == reservation.get("attempt")
+        and meta.get("uid") == ticket["uid"]
+        and meta.get("name") == reservation.get("point")
+        and not meta.get("deletionTimestamp")
+        and matches(labels, meta.get("labels", {}))
+        and spec.get("snapshotName") == reservation.get("original-point")
+        and spec.get("backupMode") == "incremental"
+        and matches(store_labels, spec.get("labels", {}))
+        and store_labels.get("soyspray-attempt") == reservation.get("attempt")
+        and store_labels.get("soyspray-clone") == reservation.get("clone")
+        and store_labels.get("soyspray-csi-publisher")
+        and re.fullmatch(r"[0-9a-f]{64}", store_labels.get("soyspray-csi-sha256", "")),
+        "Submitted retry identity or strict digest changed",
+    )
+    return backup

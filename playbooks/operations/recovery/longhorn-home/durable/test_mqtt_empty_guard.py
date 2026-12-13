@@ -194,3 +194,41 @@ def test_retry_reservation_is_restartable_and_rejects_changed_scratch(monkeypatc
     result["scratch-class-uid"] = "replacement"
     with pytest.raises(PilotError, match="reservation"):
         guard.reserve_retry(op, {})
+
+
+def test_submitted_retry_requires_pinned_identity_even_when_receiver_is_nonempty():
+    from mqtt_empty_guard import submitted_retry
+
+    reservation = {
+        "point": "retry",
+        "original-point": "original",
+        "attempt": "a",
+        "clone": "clone",
+    }
+    ticket = {"uid": "retry-uid", "attempt": "a"}
+    labels = {"backup-volume": "clone"}
+    stored = {
+        "soyspray-attempt": "a",
+        "soyspray-clone": "clone",
+        "soyspray-csi-publisher": "unknown",
+        "soyspray-csi-sha256": "a" * 64,
+    }
+    backup = {
+        "metadata": {"name": "retry", "uid": "retry-uid", "labels": labels},
+        "spec": {
+            "snapshotName": "original",
+            "backupMode": "incremental",
+            "labels": stored,
+        },
+    }
+    assert submitted_retry(backup, reservation, ticket, labels, stored) == backup
+    replaced = copy.deepcopy(backup)
+    replaced["metadata"]["uid"] = "other"
+    with pytest.raises(PilotError):
+        submitted_retry(replaced, reservation, ticket, labels, stored)
+    with pytest.raises(PilotError):
+        submitted_retry(None, reservation, ticket, labels, stored)
+    bad = {**stored, "soyspray-csi-sha256": ""}
+    backup["spec"]["labels"] = bad
+    with pytest.raises(PilotError):
+        submitted_retry(backup, reservation, ticket, labels, bad)
