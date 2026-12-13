@@ -1,8 +1,11 @@
 """Admission rejects a changed attempt or any unaccounted receiver object."""
 
 import copy
+import hashlib
+import json
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -11,6 +14,57 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 from mqtt_empty_guard import admit, receiver_prefix  # noqa: E402
 from pilot import PilotError  # noqa: E402
+
+
+def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
+    import mqtt_empty_guard as guard
+    from types import SimpleNamespace
+
+    operation = SimpleNamespace(
+        LH="longhorn", TARGET="home", stable_identity=lambda *_: ("engine", "replica")
+    )
+    monkeypatch.setitem(sys.modules, "operation", operation)
+
+    clone = "pvc-449f399f-2e46-4882-aa15-7424d7a49bcd"
+    rec = {"source": "pvc-source", "point": "snap-source"}
+    fingerprint = hashlib.sha256(json.dumps(("engine", "replica")).encode()).hexdigest()
+    tickets = {
+        "source-point": rec,
+        "source-tree": {"clone": clone},
+        "backup-intent": {"clone": clone, "topology": fingerprint},
+        "backup-object": {"uid": "failed"},
+        "clone-engine": {"clone": clone, "topology": fingerprint},
+    }
+    volume = {
+        "spec": {
+            "dataSource": "snap://pvc-source/snap-source",
+            "cloneMode": "full-copy",
+        },
+        "status": {
+            "cloneStatus": {
+                "state": "completed",
+                "sourceVolume": "pvc-source",
+                "snapshot": "snap-source",
+            }
+        },
+    }
+    op = Mock(ns="proof", point="backup-proof", labels={"owner": "proof"})
+    op.ticket.side_effect = tickets.get
+    op.volume.return_value = clone
+    op.api.get.side_effect = lambda kind, *args: {"Volume": volume}.get(
+        kind, {"present": True}
+    )
+    monkeypatch.setattr(operation, "stable_identity", lambda *_: ("engine", "replica"))
+    monkeypatch.setattr(guard, "list_receiver", lambda _: {})
+    monkeypatch.setattr(guard, "admit", lambda *args: {"failed_uid": "failed"})
+    assert guard.check_locked(op, rec)["failed_uid"] == "failed"
+    op.volume.return_value = "pvc-replaced"
+    with pytest.raises(PilotError, match="binding"):
+        guard.check_locked(op, rec)
+    op.volume.return_value = clone
+    monkeypatch.setattr(operation, "stable_identity", lambda *_: ("other", "replica"))
+    with pytest.raises(PilotError, match="topology"):
+        guard.check_locked(op, rec)
 
 
 def test_empty_receiver_and_attempt_are_both_required():

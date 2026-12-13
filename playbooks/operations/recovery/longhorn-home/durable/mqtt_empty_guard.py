@@ -6,6 +6,7 @@ identities under the maintenance lock before any subsequent action.
 """
 
 import hashlib
+import json
 import re
 import sys
 
@@ -81,3 +82,66 @@ def admit(backup, intent, backup_ticket, expected_labels, listing):
         "Receiver prefix not proven empty",
     )
     return {"failed_uid": meta["uid"], "clone": clone, "point": point, "prefix": prefix}
+
+
+def check_locked(op, selected):
+    """Recheck the failed attempt and its source; caller holds the native lock.
+
+    This is an admission check only. It intentionally neither removes the
+    original scratch nor creates a replacement backup.
+    """
+    from operation import LH, TARGET, stable_identity
+
+    ns = op.api.get("Namespace", op.ns)
+    require(ns, "Original proof namespace absent")
+    op.pin(ns)
+    rec = op.ticket("source-point")
+    require(rec == selected, "Active source record changed")
+    op.lineage(rec, True)
+    tree = op.ticket("source-tree")
+    intent = op.ticket("backup-intent")
+    ticket = op.ticket("backup-object")
+    topology = op.ticket("clone-engine")
+    require(tree and intent and ticket and topology, "Original evidence incomplete")
+    clone = tree["clone"]
+    require(clone == intent["clone"] == topology["clone"], "Clone identity changed")
+    origin = "snap://" + rec["source"] + "/" + rec["point"]
+    pvc = op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns)
+    require(
+        pvc and op.volume(pvc, op.ns + "-clone", "") == clone, "Clone binding changed"
+    )
+    volume = op.api.get("Volume", clone, LH)
+    require(
+        volume
+        and matches({"spec": {"dataSource": origin, "cloneMode": "full-copy"}}, volume)
+        and matches(
+            {
+                "state": "completed",
+                "sourceVolume": rec["source"],
+                "snapshot": rec["point"],
+            },
+            volume.get("status", {}).get("cloneStatus", {}),
+        ),
+        "Clone origin changed",
+    )
+    identity = stable_identity(op.api, clone)
+    fingerprint = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    require(
+        fingerprint == topology["topology"] == intent["topology"],
+        "Clone topology changed",
+    )
+    backup = op.api.get("Backup", op.point, LH)
+    require(backup, "Failed backup absent")
+    result = admit(
+        backup,
+        intent,
+        ticket,
+        {**op.labels, "backup-target": TARGET, "backup-volume": clone},
+        list_receiver(clone),
+    )
+    op.lineage(rec, True)
+    require(
+        stable_identity(op.api, clone) == identity,
+        "Clone topology changed during receiver check",
+    )
+    return result
