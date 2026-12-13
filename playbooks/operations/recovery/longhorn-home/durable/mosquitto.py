@@ -83,7 +83,12 @@ def broker_check(op, handle, archive, rec, tree, role="restore"):
     proc = {
         "name": "broker",
         "image": identity["image"],
-        "command": ["sh", "-ec", (HERE / "mosquitto-check.sh").read_text()],
+        "command": ["sh", "-ec", (HERE / "mosquitto-server.sh").read_text()],
+        "livenessProbe": {
+            "exec": {"command": ["sh", "-c", "test ! -e /work/restart && test ! -e /work/done"]},
+            "periodSeconds": 2,
+            "failureThreshold": 1,
+        },
         "securityContext": {
             "readOnlyRootFilesystem": True,
             "allowPrivilegeEscalation": False,
@@ -107,7 +112,7 @@ def broker_check(op, handle, archive, rec, tree, role="restore"):
     )
     name = "broker-recovery"
     spec = {
-        "restartPolicy": "Never",
+        "restartPolicy": "OnFailure",
         "automountServiceAccountToken": False,
         "enableServiceLinks": False,
         "activeDeadlineSeconds": 160,
@@ -121,7 +126,16 @@ def broker_check(op, handle, archive, rec, tree, role="restore"):
             {"name": "source", "persistentVolumeClaim": {"claimName": claim, "readOnly": True}},
             {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "256Mi"}},
         ],
-        "containers": [proc],
+        "containers": [
+            proc,
+            {
+                **proc,
+                "name": "client",
+                "command": ["sh", "-ec", (HERE / "mosquitto-check.sh").read_text()],
+                "livenessProbe": None,
+                "volumeMounts": [{"name": "tmp", "mountPath": "/work"}],
+            },
+        ],
     }
     # Co-locate with the RWO volume's already running hash reader; no fsGroup or production mount.
     digest = op.api.get("Pod", claim + "-hash", op.ns)
@@ -166,7 +180,12 @@ def broker_check(op, handle, archive, rec, tree, role="restore"):
         return p.get("status", {}).get("phase") == "Succeeded"
 
     p = wait(op.api, "Pod", name, op.ns, done, seconds=220)
-    term = p["status"]["containerStatuses"][0]["state"]["terminated"]
+    statuses = {x["name"]: x for x in p["status"]["containerStatuses"]}
+    require(
+        statuses["broker"]["restartCount"] >= 2 and statuses["client"]["restartCount"] == 0,
+        "Broker lifecycle or client execution was not clean",
+    )
+    term = statuses["client"]["state"]["terminated"]
     require(
         term["exitCode"] == 0 and len(term.get("message", "")) < 320,
         "Missing bounded broker verification",

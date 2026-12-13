@@ -68,6 +68,7 @@
         - {src: durable/mqtt_empty_guard.py, dest: mqtt_empty_guard.py}
         - {src: durable/mqtt_fields.py, dest: mqtt_fields.py}
         - {src: durable/mosquitto-check.sh, dest: mosquitto-check.sh}
+        - {src: durable/mosquitto-server.sh, dest: mosquitto-server.sh}
         - {src: source-snapshots/source_schedule.py, dest: source_schedule.py}
     - name: Run only the selected source and operation
       ansible.builtin.command:
