@@ -4,6 +4,7 @@ on:
     paths:
       - .github/workflows/mqtt-native-restore-fixture.yml
       - .github/workflows/mqtt-native-submit-proof.py
+      - .github/workflows/mqtt-native-restore-interruption.py
       - playbooks/operations/recovery/longhorn-home/durable/mqtt_empty_guard.py
   workflow_dispatch:
 permissions:
@@ -143,6 +144,8 @@ jobs:
             (( SECONDS < deadline )); sleep 5
           done
           kubectl -n longhorn-system get backup fixture-retry -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
+      - name: Check interrupted restore creation fails closed
+        run: python3 .github/workflows/mqtt-native-restore-interruption.py
       - name: Restore a distinct native volume and compare data
         run: |
           set -euxo pipefail
