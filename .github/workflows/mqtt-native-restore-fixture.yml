@@ -57,9 +57,6 @@ jobs:
           kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
           kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle > "$RUNNER_TEMP/old-ca"
           kubectl create namespace longhorn-proof
-          # LibreSSL in the broker image reads this fixed path even when
-          # OPENSSL_CONF is set. Give the unprivileged fixture a readable file.
-          kubectl -n longhorn-proof create configmap fixture-libressl --from-literal=libressl.cnf=''
           cat <<'YAML' | kubectl apply -f -
           apiVersion: v1
           kind: PersistentVolumeClaim
@@ -73,28 +70,12 @@ jobs:
           kind: Pod
           metadata: {name: writer, namespace: longhorn-proof}
           spec:
-            initContainers:
-              - name: prepare-data
-                image: alpine:3.22
-                command: [sh, -c, 'chown 1883:1883 /data']
-                volumeMounts: [{name: data, mountPath: /data}]
             containers:
               - name: writer
-                image: eclipse-mosquitto:2.0.18
-                securityContext: {runAsUser: 1883, runAsGroup: 1883}
-                command:
-                  - sh
-                  - -ec
-                  - |
-                    printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' \
-                      'persistence true' 'persistence_location /data/' 'autosave_interval 0' > /tmp/seed.conf
-                    exec mosquitto -v -c /tmp/seed.conf
-                volumeMounts:
-                  - {name: data, mountPath: /data}
-                  - {name: ssl-config, mountPath: /etc/ssl/libressl.cnf, subPath: libressl.cnf, readOnly: true}
-            volumes:
-              - {name: data, persistentVolumeClaim: {claimName: proof}}
-              - {name: ssl-config, configMap: {name: fixture-libressl, defaultMode: 420}}
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
           YAML
           kubectl -n longhorn-proof wait pod/writer --for=condition=Ready --timeout=600s
           kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-before"
@@ -103,17 +84,20 @@ jobs:
       - name: Seed synthetic persisted MQTT state
         run: |
           set -euxo pipefail
-          deadline=$((SECONDS + 60))
-          until kubectl -n longhorn-proof exec writer -- mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic; do
-            (( SECONDS < deadline )); sleep 1
-          done
-          # SIGUSR1 requests a persistence save while keeping the pod and volume attached.
-          kubectl -n longhorn-proof exec writer -- kill -USR1 1
-          deadline=$((SECONDS + 60))
-          until kubectl -n longhorn-proof exec writer -- test -s /data/mosquitto.db; do
-            (( SECONDS < deadline )); sleep 1
-          done
-          kubectl -n longhorn-proof exec writer -- sh -ec 'chmod 644 /data/mosquitto.db; sync; sha256sum /data/mosquitto.db' > "$RUNNER_TEMP/mqtt-before"
+          mkdir -p "$RUNNER_TEMP/mqtt-seed"
+          chmod 777 "$RUNNER_TEMP/mqtt-seed"
+          docker run --rm --network none --user 1883:1883 -v "$RUNNER_TEMP/mqtt-seed:/seed" --entrypoint sh eclipse-mosquitto:2.0.18 -ec '
+            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /seed/" "autosave_interval 0" > /tmp/seed.conf
+            mosquitto -c /tmp/seed.conf > /tmp/seed.log 2>&1 & pid=$!
+            for i in $(seq 1 25); do mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break; kill -0 "$pid"; sleep 1; done
+            kill -USR1 "$pid"
+            for i in $(seq 1 25); do test -s /seed/mosquitto.db && break; kill -0 "$pid"; sleep 1; done
+            test -s /seed/mosquitto.db
+            kill "$pid"; wait "$pid" || true
+          '
+          sudo chmod 644 "$RUNNER_TEMP/mqtt-seed/mosquitto.db"
+          kubectl -n longhorn-proof cp "$RUNNER_TEMP/mqtt-seed/mosquitto.db" writer:/data/mosquitto.db
+          kubectl -n longhorn-proof exec writer -- sh -ec 'sync; sha256sum /data/mosquitto.db' > "$RUNNER_TEMP/mqtt-before"
       - name: Create isolated NFS backup target
         run: |
           set -euxo pipefail
