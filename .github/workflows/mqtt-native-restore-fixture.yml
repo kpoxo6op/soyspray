@@ -206,7 +206,7 @@ jobs:
                       ls -ld /etc/ssl /etc/ssl/libressl.cnf /work /work/broker || true
                       cat /work/broker.log || true
                       cat /work/test.conf || true
-                      mosquitto -v -c /work/test.conf || true
+                      timeout 10 mosquitto -v -c /work/test.conf || true
                       exit 1
                     }
                 securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
