@@ -81,6 +81,22 @@ jobs:
           kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-before"
           kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-before"
           kubectl -n longhorn-proof exec writer -- sh -c 'printf "longhorn-direct-upgrade-fixture\\n" > /data/marker; sync; sha256sum /data/marker' > "$RUNNER_TEMP/data-before"
+      - name: Seed synthetic persisted MQTT state
+        run: |
+          set -euxo pipefail
+          kubectl -n longhorn-proof exec writer -- sh -ec '
+            apk add --no-cache mosquitto mosquitto-clients
+            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" > /tmp/seed.conf
+            mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
+            for i in $(seq 1 25); do
+              mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
+              kill -0 "$pid"; sleep 1
+            done
+            kill -TERM "$pid"; wait "$pid"
+            test -s /data/mosquitto.db
+            sync
+            sha256sum /data/mosquitto.db
+          ' | tail -1 > "$RUNNER_TEMP/mqtt-before"
       - name: Create isolated NFS backup target
         run: |
           set -euxo pipefail
@@ -157,6 +173,22 @@ jobs:
           test "$(kubectl -n longhorn-proof get pvc restored -o jsonpath='{.spec.volumeName}')" != "$(cat "$RUNNER_TEMP/volume-before")"
           kubectl -n longhorn-proof exec reader -- sha256sum /data/marker > "$RUNNER_TEMP/data-restored"
           cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-restored"
+      - name: Verify native restored MQTT state with broker
+        run: |
+          set -euxo pipefail
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-restored"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-restored"
+          kubectl -n longhorn-proof exec reader -- apk add --no-cache mosquitto mosquitto-clients
+          kubectl -n longhorn-proof cp playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh reader:/tmp/probe
+          kubectl -n longhorn-proof exec reader -- sh -ec '
+            ln -s /data /source
+            mkdir /work
+            sh /tmp/probe
+            cat /dev/termination-log
+          ' > "$RUNNER_TEMP/mqtt-result"
+          python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/mqtt-result"
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-after"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-after"
       - name: Collect failure diagnostics
         if: failure()
         run: |
