@@ -618,6 +618,17 @@ def verify_retry_filesystem(op, selected):
     return record_retry_restore(op, handle, observed, archive)
 
 
+def reconcile_empty(op):
+    """Run the pinned recovery stages while the caller holds the durable lock."""
+    selected = op.ticket("source-point")
+    require(selected, "Original source record absent")
+    reconcile_submission(op, selected)
+    await_retry_archive(op, selected)
+    create_retry_restore(op, selected)
+    verify_retry_filesystem(op, selected)
+    return verify_retry_broker(op, selected)
+
+
 def verify_retry_broker(op, selected):
     """Prove the pinned restore with the native broker while retaining scratch."""
     from mosquitto import broker_check

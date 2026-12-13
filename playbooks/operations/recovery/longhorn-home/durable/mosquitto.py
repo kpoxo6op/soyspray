@@ -542,7 +542,16 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "action",
-        choices=["qualify", "diagnose", "enable", "pause", "cycle", "status", "maintenance-point"],
+        choices=[
+            "qualify",
+            "diagnose",
+            "enable",
+            "pause",
+            "cycle",
+            "status",
+            "maintenance-point",
+            "reconcile-empty",
+        ],
     )
     parser.add_argument("--deployed-boys-sha256", default="")
     args = parser.parse_args()
@@ -568,6 +577,10 @@ def main():
                 from mqtt_diagnose import diagnose
 
                 print(json.dumps(diagnose(base)))
+            elif args.action == "reconcile-empty":
+                from mqtt_empty_guard import reconcile_empty
+
+                print(json.dumps(reconcile_empty(base)))
             elif args.action == "enable":
                 enrollment(api, base)
             else:
