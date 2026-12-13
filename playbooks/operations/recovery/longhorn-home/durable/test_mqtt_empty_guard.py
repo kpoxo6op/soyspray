@@ -166,3 +166,31 @@ def test_empty_receiver_and_attempt_are_both_required():
     altered["metadata"]["uid"] = "replacement"
     with pytest.raises(PilotError):
         admit(altered, intent, ticket, labels, listing)
+
+
+def test_retry_reservation_is_restartable_and_rejects_changed_scratch(monkeypatch):
+    import mqtt_empty_guard as guard
+
+    result = {
+        "failed_uid": "failed",
+        "clone": "clone",
+        "point": "backup-original",
+        "scratch-class-uid": "class",
+    }
+    monkeypatch.setattr(guard, "check_locked", lambda *_: result)
+    tickets = {}
+
+    def ticket(name, values=None):
+        if values is not None:
+            tickets.setdefault(name, values)
+        return tickets.get(name)
+
+    op = Mock(point="backup-original")
+    op.ticket.side_effect = ticket
+    first = guard.reserve_retry(op, {})
+    assert first == guard.reserve_retry(op, {})
+    assert first["original-point"] == "backup-original"
+    assert first["point"] == "backup-original-retry"
+    result["scratch-class-uid"] = "replacement"
+    with pytest.raises(PilotError, match="reservation"):
+        guard.reserve_retry(op, {})

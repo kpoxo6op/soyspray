@@ -203,3 +203,33 @@ def check_locked(op, selected):
     )
     result["scratch-class-uid"] = class_uid
     return result
+
+
+def reserve_retry(op, selected):
+    """Pin a new attempt before submission; never replace the failed attempt.
+
+    Call while holding the durable lock. This reservation does not submit a
+    Backup and cannot itself establish a successful recovery.
+    """
+    import uuid
+
+    current = check_locked(op, selected)
+    existing = op.ticket("mqtt-retry-intent")
+    if existing:
+        require(
+            all(existing.get(k) == v for k, v in current.items() if k != "point")
+            and existing.get("original-point") == current["point"]
+            and re.fullmatch(r"[0-9a-f]{32}", existing.get("attempt", ""))
+            and existing.get("point") == op.point + "-retry",
+            "Retry reservation differs from the original failure or scratch",
+        )
+        return existing
+    record = {
+        **current,
+        "original-point": current["point"],
+        "point": op.point + "-retry",
+        "attempt": uuid.uuid4().hex,
+    }
+    saved = op.ticket("mqtt-retry-intent", record)
+    require(saved == record, "Retry reservation was replaced")
+    return saved
