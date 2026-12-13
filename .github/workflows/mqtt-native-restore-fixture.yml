@@ -85,20 +85,25 @@ jobs:
         run: |
           set -euxo pipefail
           kubectl -n longhorn-proof exec writer -- sh -ec '
-            apk add --no-cache mosquitto mosquitto-clients
+            apk add --no-cache mosquitto mosquitto-clients >&2
             printf "%s\n" "log_dest stderr" "user root" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" > /tmp/seed.conf
             mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
-            trap '"'"'cat /tmp/seed.log >&2'"'"' EXIT
             for i in $(seq 1 25); do
               mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
-              kill -0 "$pid"; sleep 1
+              if ! kill -0 "$pid" 2>/dev/null; then
+                wait "$pid" || rc=$?
+                echo "seed broker exited: ${rc:-0}" >&2
+                cat /tmp/seed.log >&2
+                exit 1
+              fi
+              sleep 1
             done
             kill -TERM "$pid"; wait "$pid"
             test -s /data/mosquitto.db
             chmod 644 /data/mosquitto.db
             sync
             sha256sum /data/mosquitto.db
-          ' | tail -1 > "$RUNNER_TEMP/mqtt-before"
+          ' > "$RUNNER_TEMP/mqtt-before"
       - name: Create isolated NFS backup target
         run: |
           set -euxo pipefail
@@ -196,6 +201,7 @@ jobs:
       - name: Collect failure diagnostics
         if: failure()
         run: |
+          kubectl -n longhorn-proof exec writer -- sh -c 'cat /tmp/seed.conf /tmp/seed.log; ps' || true
           kubectl -n longhorn-system get backuptargets,backups,snapshots,volumes,engines,replicas -o wide || true
           kubectl -n longhorn-proof get pods,pvc -o wide || true
           kubectl -n longhorn-system logs -l app=longhorn-manager --tail=120 || true
