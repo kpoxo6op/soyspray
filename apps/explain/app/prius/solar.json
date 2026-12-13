@@ -1,0 +1,10 @@
+[
+  {"id":"range","title":"Test the key by hand","section":"Before you spend"},
+  {"id":"parts","title":"Gather the parts","section":"Before you spend"},
+  {"id":"print","title":"Print the dock","section":"At the bench"},
+  {"id":"flash","title":"Set up the controller","section":"At the bench"},
+  {"id":"wire","title":"Connect the three wires","section":"At the bench"},
+  {"id":"fit","title":"Line up the arm","section":"At the bench"},
+  {"id":"test","title":"Try it from your phone","section":"At the car"},
+  {"id":"monitor","title":"Add a private dashboard","section":"At the car"}
+]

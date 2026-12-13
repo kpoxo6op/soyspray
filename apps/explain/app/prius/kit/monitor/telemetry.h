@@ -1,5 +1,4 @@
 // For the Particle Muon 524. Qwiic peripherals must use 3.3 V logic.
-// Only service these peripherals outside the servo's time-critical sequence.
 #pragma once
 #include "Particle.h"
 #include "QuectelGnssRK.h"
@@ -56,9 +55,7 @@ void setup() {
     Particle.function("locate", locate);
 }
 
-void poll(bool idle) {
-    // Do not touch the bus or start a new fix during a press.
-    if (!idle) return;
+void poll() {
     if (received.exchange(false)) {
         position = valid ? String::format("%.5f, %.5f", lat, lon) : String("no fix");
         fixAt = millis();

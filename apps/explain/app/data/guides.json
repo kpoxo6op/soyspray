@@ -613,52 +613,37 @@
  },
  {
   "slug": "prius",
-  "title": "Cool the Prius",
-  "summary": "Test a cellular button pusher for a Prius key with remote air conditioning.",
+  "title": "Prius remote start",
+  "summary": "Check starter compatibility, simulate a parked start and build a separate 4G monitor.",
   "path": "/prius/",
-  "store": "explain.prius.done",
+  "store": "explain.prius.parked.done",
   "link": "id",
   "pacing": "manual",
   "chapters": [
    {
     "id": "range",
-    "title": "Test the key by hand",
+    "title": "Check what the car can do",
     "section": "Before you spend"
    },
    {
     "id": "parts",
-    "title": "Gather the parts",
+    "title": "Get a fit and price check",
     "section": "Before you spend"
    },
    {
-    "id": "print",
-    "title": "Print the dock",
-    "section": "At the bench"
-   },
-   {
-    "id": "flash",
-    "title": "Set up the controller",
-    "section": "At the bench"
-   },
-   {
-    "id": "wire",
-    "title": "Connect the three wires",
-    "section": "At the bench"
-   },
-   {
-    "id": "fit",
-    "title": "Line up the arm",
-    "section": "At the bench"
-   },
-   {
     "id": "test",
-    "title": "Try it from your phone",
+    "title": "Prove the starter works",
     "section": "At the car"
+   },
+   {
+    "id": "link",
+    "title": "Plan the 4G connection",
+    "section": "At the bench"
    },
    {
     "id": "monitor",
-    "title": "Add a private dashboard",
-    "section": "At the car"
+    "title": "Build the independent monitor",
+    "section": "At the bench"
    }
   ]
  },

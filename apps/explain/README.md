@@ -212,22 +212,20 @@ and selected fields from the Renovate 42.99.0 lookup. Run
 It needs registry access. The original change predates the replay. No update bot
 or scanner is installed in the cluster by this guide.
 
-## Prius remote cooling
+## Prius remote start
 
-Open `/prius/` for the supervised 4G experiment. The browser's dock, traces
-and phone exercise are simulations. No credentials, hardware access or control
-endpoint are part of the site. A normal spare key stays with the operator.
-The guide makes no claim of unattended operation or a tested vehicle install.
+Open `/prius/` for the ZVW30 fit enquiry and parked-session simulator.
+Try signal loss before confirmation and driver takeover after READY. Neither
+path should offer another vehicle command. The page has no control endpoint.
+Edit `app/prius/chapters.json` and regenerate the catalog as above.
 
-Edit `app/prius/chapters.json` and regenerate the catalog as above. The build
-copies only the three named files in `app/prius/kit/`. Regenerate the layout
-there with `openscad --export-format binstl -o dock.stl dock.scad`.
-Check the download, the wrong-code and expiry cases and a chapter link at
-phone width. A target build requires Particle tooling and a separate bench test.
+At `/prius/#monitor`, try sample readings and compare data and power budgets.
+The download contains standalone Muon telemetry, a modem GPS dependency
+and a Home Assistant example. Keep device credentials out of this tree.
+Check missing sensors, the demo, chapter links on mobile and the archive.
+Hardware and target builds require separate bench verification.
 
-At `/prius/#monitor`, try sample readings and compare monthly data with parked
-power. The optional archive combines the same servo source with a telemetry
-header, the modem GPS dependency and an example Home Assistant package. No
-server is configured by the page. Keep device credentials out of this tree.
-Check both firmware variants, missing sensors, the demo and the archive before
-promotion. The car-side and dashboard examples require a supervised trial.
+The solar package experiment is separate at `/prius/solar.html`. Keep the
+drive key with the operator. Check the supervised dock demo, wrong codes
+and expiry. Rebuild the layout in `app/prius/kit/` with
+`openscad --export-format binstl -o dock.stl dock.scad`.

@@ -1,6 +1,6 @@
 export const monitorGuide = `
-<p class="introline">Start with the modem, GPS receiver and thermometer already on the Muon. Add one sensor at a time. A microcontroller sitting in the sun can run much hotter than the air around it.</p>
-<div class="downloads"><a href="monitor.tar.gz" download>Firmware + Home Assistant package <small>tar.gz ↓</small></a></div>
+<p class="introline">This optional bench project works without a starter or spare key. The Muon already has a modem, GPS receiver and thermometer. Add one sensor at a time. A microcontroller sitting in the sun can run much hotter than the air around it.</p>
+<div class="downloads"><a href="monitor.tar.gz" download>Sensors + GPS + Home Assistant <small>tar.gz ↓</small></a></div>
 <p>Try the dashboard below before buying parts. These are sample readings. The actual card uses your own Home Assistant, never this web page.</p>
 <div id="preview">
   <small>Dashboard practice · sample data</small>
@@ -9,8 +9,13 @@ export const monitorGuide = `
   <p id="position" role="status">GPS idle · No coordinates requested.</p>
 </div>
 <h3>1. Read what’s already there</h3>
-<p>Unpack the download. The new project replaces the basic firmware. Keep the key out, connect the GNSS antenna with the board off, and copy any angle adjustments into <code>src/main.cpp</code>. Run these commands from the folder containing <code>project.properties</code>.</p>
-<pre>particle compile msom . --saveTo monitor.bin
+<p>Use a <a href="https://store.particle.io/products/muon-lte-cat1-3g-2g-wi-fi-lorawan-dev-board-for-europe">Muon 524</a> (sold as Europe). Check <a href="https://docs.particle.io/reference/datasheets/m-series/msom-datasheet/">New Zealand coverage</a> before ordering. The embedded SIM connects to Particle. You pay for the hardware. Cellular service can cost $0 per month while you qualify for the free plan and stay within its shared limits.</p>
+<ol><li>With power off, follow <a href="https://docs.particle.io/getting-started/device-setup/muon/">the setup pictures</a> to attach antennas including GPS. Use USB-C Power Delivery with a 9 V profile on the bench.</li>
+<li>Visit <a href="https://setup.particle.io/">Particle setup</a> to claim the board, activate the SIM and update Device OS. Verify it’s online in <a href="https://console.particle.io/">Console</a> with Wi-Fi unavailable.</li>
+<li>Install the <a href="https://docs.particle.io/cli/">Particle CLI</a>, unpack the download and open a terminal in the folder with <code>project.properties</code>. Substitute your device name below. This replaces any previous firmware.</li></ol>
+<pre>particle login
+particle list
+particle compile msom . --saveTo monitor.bin
 particle flash YOUR_DEVICE monitor.bin</pre>
 <p>Wait ten seconds, then read <code>sensors</code> in Particle Console. Expect a number for <code>board</code>. The other two fields should be <code>null</code> until their sensors are installed. If all three are missing, check that setup enabled peripheral power.</p>
 <p>For a location, go outside with the antenna facing the sky. Send <code>fix</code> to <code>locate</code>, wait up to 90 seconds and read <code>position</code>. A fix lasts about five minutes on the device. It locates the board, so it only locates the car if they’re together.</p>
@@ -31,9 +36,8 @@ particle flash YOUR_DEVICE monitor.bin</pre>
 <h3>3. Connect a private dashboard</h3>
 <p>Open Home Assistant through Tailscale. Home Assistant talks to Particle over HTTPS. The board connects out to Particle over its cellular link. This uses Particle as an intermediary and needs no public Home Assistant port.</p>
 <ol>
-<li>Read <code>README.md</code> in the download. Copy the four device URLs and authorization entry from <code>secrets.example.yaml</code> into the private server’s secrets store, replacing the placeholders there. Keep the token out of dashboards and Git.</li>
+<li>Read <code>README.md</code> in the download. Copy the three device URLs and authorization entry from <code>secrets.example.yaml</code> into the private server’s secrets store, replacing the placeholders there. Keep the token out of dashboards and Git.</li>
 <li>Install <code>prius.yaml</code> as a <a href="https://www.home-assistant.io/docs/configuration/packages/">Home Assistant package</a>. Check configuration, restart and verify the three sensors. Paste <code>card.yaml</code> into a Manual card on a private dashboard.</li>
-<li>With the key out, hold the test button and confirm. The server requests a fresh code, checks it and sends it back once. A reply confirms acceptance only. Keep the script out of voice control and automations.</li>
 <li>Tap <strong>Request a GPS fix</strong>. After acquisition, run <code>rest_command.prius_position</code> in Developer Tools → Actions to read the coordinates privately. They pass through Particle. This card does not save a route.</li>
 </ol>
 <h3>4. Budget data and parked power</h3>

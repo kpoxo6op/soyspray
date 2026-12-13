@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#faf8f1" />
-    <title>Cool the Prius · Soyspray</title>
+    <title>Prius remote start · Soyspray</title>
     <link rel="icon" href="data:," />
     <style>
       @font-face {
@@ -19,35 +19,67 @@
   <body id="top">
     <header>
       <a href="/" class="brand"><i></i>Soyspray</a><span>Workshop &nbsp; / &nbsp; Prius</span
-      ><a href="#parts">Build files ↓</a>
+      ><a href="#monitor">Monitor files ↓</a>
     </header>
     <nav aria-label="Chapters">
       <div id="map"></div>
       <span id="progress"></span>
     </nav>
     <main>
-      <div class="intro">
+      <div class="intro parked">
         <div class="lead">
-          <div class="kicker">ZVW30 &nbsp; · &nbsp; 4G prototype</div>
-          <h1>Cool the Prius<br />before you leave.</h1>
+          <div class="kicker">2012 Prius S &nbsp; · &nbsp; Japan &nbsp; · &nbsp; ZVW30</div>
+          <h1>Start the Prius<br />from your phone.</h1>
           <p>
-            Send a command over 4G. A small motor presses the key’s air conditioning button. On an equipped
-            Prius, that gives you up to three minutes of cooling.
+            No solar roof? Skip the spare key. For cooling while parked, the first part to find is a hybrid
+            remote starter that fits this Japanese import.
           </p>
-          <p class="limit">For supervised testing. The dock stays within key range of the car.</p>
-          <a class="go" href="#range">Try the key first &nbsp; ↓</a>
+          <p class="limit">
+            No compatible NZ kit confirmed yet. Spend NZ$0 until you have a part number and a demonstration.
+          </p>
+          <a class="go" href="#parts">Get the fit enquiry &nbsp; ↓</a>
         </div>
-        <figure id="stage">
-          <div id="model"></div>
-          <div class="model-buttons">
-            <button id="demo">▶ See the press</button
-            ><button id="apart" aria-pressed="false">Pull apart</button><button id="reset">Reset view</button>
+        <figure id="stage" class="sim">
+          <small>Parked start simulator</small>
+          <svg
+            viewBox="0 0 400 151"
+            role="img"
+            aria-label="Side profile of a parked hatchback with a status light in the cabin"
+          >
+            <path d="M17 133H384" stroke="#87958b" stroke-width="1.3" />
+            <ellipse cx="202" cy="127" rx="174" ry="6" fill="#172d2820" />
+            <path
+              fill="#ccded3"
+              stroke="#214e45"
+              stroke-width="2.3"
+              d="M27 104L33 80 29 55 109 31Q159 17 199 32Q236 44 292 75L350 90Q370 94 371 118L356 122H34Q21 117 27 104Z"
+            />
+            <path d="M66 56L117 38Q151 29 182 35L191 68 70 63ZM191 37Q220 43 274 73L201 69Z" fill="#22423e" />
+            <path d="M34 84L93 87 314 85M136 87L133 115H256L262 88M199 80V114" stroke="#548179" fill="none" />
+            <path d="M32 60L54 65 49 79 33 81Z" fill="#b33421" />
+            <path d="M313 86L351 92 360 99 335 97Z" fill="#fff9d8" />
+            <g fill="#20352f" stroke="#faf8f1" stroke-width="3">
+              <circle cx="90" cy="110" r="23" />
+              <circle cx="301" cy="110" r="23" />
+            </g>
+            <g fill="#e8eee5">
+              <circle cx="90" cy="110" r="10" />
+              <circle cx="301" cy="110" r="10" />
+            </g>
+            <circle id="lamp" cx="157" cy="51" r="7" fill="#b3c4bc" />
+          </svg>
+          <div aria-live="polite">
+            <strong id="state"></strong>
+            <p id="hint"></p>
           </div>
-          <figcaption id="demoStatus" role="status">Model only · Drag to turn the dock.</figcaption>
+          <div class="model-buttons">
+            <button id="nextState" class="go"></button><button id="fault"></button>
+          </div>
+          <figcaption>Practice only · No commands leave this page.</figcaption>
         </figure>
       </div>
       <div id="route">
-        <b>Phone</b><span>→</span><b>Particle</b><span>→</span><b>4G dock</b><span>→</span><b>Key</b
+        <b>Phone</b><span>→</span><b>Soyspray</b><span>→</span><b>4G</b><span>→</span><b>Starter</b
         ><span>→</span><b>Prius</b>
       </div>
       <div id="chapters"></div>
