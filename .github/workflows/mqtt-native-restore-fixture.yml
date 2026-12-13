@@ -86,7 +86,8 @@ jobs:
           set -euxo pipefail
           kubectl -n longhorn-proof exec writer -- sh -ec '
             apk add --no-cache mosquitto mosquitto-clients >&2
-            printf "%s\n" "log_dest stderr" "user root" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" > /tmp/seed.conf
+            chown mosquitto:mosquitto /data
+            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" > /tmp/seed.conf
             mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
             for i in $(seq 1 25); do
               mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
