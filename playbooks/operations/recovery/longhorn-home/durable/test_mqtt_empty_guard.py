@@ -428,7 +428,7 @@ def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypa
         ticket=lambda _: tree,
         digest=lambda *_: observed,
     )
-    monkeypatch.setattr(guard, "check_locked", lambda *_: None)
+    monkeypatch.setattr(guard, "check_locked", lambda *_, **kwargs: None)
     reserve = Mock(return_value={"attempt": "reserved"})
     monkeypatch.setattr(guard, "reserve_retry", reserve)
     monkeypatch.setitem(
@@ -493,6 +493,12 @@ def test_refresh_removes_only_pinned_reader_then_rechecks(monkeypatch):
     api.remove.assert_called_once_with("Pod", "proof-clone-hash", "proof", op.labels, checked=old)
     assert check.call_count == 2
     op.digest.assert_called_once_with("clone", "clone")
+
+    api.get.side_effect = [old, None]
+    check.reset_mock()
+    guard.release_clone_reader(op, {}, submitted=True)
+    assert check.call_count == 2
+    assert all(call.kwargs == {"submitted": True} for call in check.call_args_list)
 
 
 def test_archive_rejects_changed_completed_digest_and_pins_exact_retry(monkeypatch):

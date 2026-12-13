@@ -388,18 +388,11 @@ def submit_once(op, reservation, labels, store_labels):
     return submitted_retry(backup, reservation, pinned, labels, store_labels)
 
 
-def prepare_retry(op, selected):
-    """Recheck capacity and the retained filesystem before reserving a retry.
+def release_clone_reader(op, selected, *, submitted=False):
+    """Release only the owned reader while preserving the clone and its evidence."""
+    from operation import MIB, legacy_reader, reader_spec
 
-    The caller holds the native lock. This does not submit a backup. A changed
-    strict digest is rejected even when a normalized CSI digest would match.
-    """
-    from operation import MIB, legacy_reader, reader_spec, space_for_receiver
-
-    check_locked(op, selected)
-    tree = op.ticket("source-tree")
-    # A previous init result is not a fresh digest. Remove only the exact
-    # owned reader, using the API's UID and resourceVersion preconditions.
+    check_locked(op, selected, submitted=submitted)
     name = op.ns + "-clone-hash"
     old = op.api.get("Pod", name, op.ns)
     if old:
@@ -417,7 +410,15 @@ def prepare_retry(op, selected):
         while op.api.get("Pod", name, op.ns):
             require(time.monotonic() < deadline, "Clone hash reader still releasing")
             time.sleep(1)
-        check_locked(op, selected)
+        check_locked(op, selected, submitted=submitted)
+
+
+def prepare_retry(op, selected):
+    """Recheck receiver capacity and fresh retained digest before reservation."""
+    from operation import space_for_receiver
+
+    release_clone_reader(op, selected)
+    tree = op.ticket("source-tree")
     observed = op.digest("clone", tree["clone"])
     require(
         all(observed.get(k) == tree.get(k) for k in ("sha256", "bytes", "files", "entries"))
