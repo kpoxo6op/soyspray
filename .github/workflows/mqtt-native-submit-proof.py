@@ -90,6 +90,20 @@ class Op:
 
 
 op = Op()
+# A durable submission marker with no native object is ambiguous.  Exercise
+# the real API lookup and ensure the recovery code never creates a second one.
+missing = {**reservation, "point": "fixture-missing-retry"}
+ambiguous = Op()
+ambiguous.ticket(
+    "mqtt-retry-submission", {"point": missing["point"], "attempt": missing["attempt"]}
+)
+try:
+    submit_once(ambiguous, missing, labels, store)
+    raise AssertionError("missing submitted object must fail closed")
+except RuntimeError as exc:
+    assert "outcome unresolved" in str(exc)
+assert ambiguous.api.get("Backup", missing["point"], operation.LH) is None
+
 try:
     submit_once(op, reservation, labels, store)
     raise AssertionError("expected interrupted response")
@@ -97,6 +111,17 @@ except ConnectionError:
     pass
 assert op.api.lost and "mqtt-retry-object" not in op.records
 first = op.api.get("Backup", reservation["point"], operation.LH)
+# An existing object must not be accepted if its pinned UID was replaced.
+wrong_uid = Op()
+wrong_uid.ticket(
+    "mqtt-retry-submission", {"point": reservation["point"], "attempt": reservation["attempt"]}
+)
+wrong_uid.ticket("mqtt-retry-object", {"uid": "replaced", "attempt": reservation["attempt"]})
+try:
+    submit_once(wrong_uid, reservation, labels, store)
+    raise AssertionError("replaced retry must fail closed")
+except RuntimeError as exc:
+    assert "UID changed" in str(exc)
 resumed = submit_once(op, reservation, labels, store)
 assert (
     resumed["metadata"]["uid"] == first["metadata"]["uid"] == op.records["mqtt-retry-object"]["uid"]
