@@ -104,7 +104,9 @@ jobs:
           sudo apt-get install -y nfs-kernel-server
           sudo mkdir -p /srv/longhorn-fixture /etc/exports.d
           host_ip=$(hostname -I | awk '{print $1}')
-          echo "/srv/longhorn-fixture ${host_ip}(rw,sync,no_subtree_check,no_root_squash) 127.0.0.1(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports.d/fixture.exports
+          pod_cidr=$(kubectl get nodes -o jsonpath='{.items[0].spec.podCIDR}')
+          test -n "$pod_cidr"
+          echo "/srv/longhorn-fixture ${host_ip}(rw,sync,no_subtree_check,no_root_squash) 127.0.0.1(rw,sync,no_subtree_check,no_root_squash) ${pod_cidr}(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports.d/fixture.exports
           sudo exportfs -ra
           sudo systemctl restart nfs-kernel-server
           kubectl -n longhorn-system patch backuptarget default --type=merge -p "{\"spec\":{\"backupTargetURL\":\"nfs://${host_ip}:/srv/longhorn-fixture\"}}"
