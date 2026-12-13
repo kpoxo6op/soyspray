@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#faf8f1" />
+    <title>Cool the Prius · Soyspray</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face {
+        font-family: Literata;
+        src: url(/fieldwork/literata.woff2) format('woff2');
+        font-display: swap;
+      }
+    </style>
+    <link rel="stylesheet" href="app.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body id="top">
+    <header>
+      <a href="/" class="brand"><i></i>Soyspray</a><span>Workshop &nbsp; / &nbsp; Prius</span
+      ><a href="#parts">Build files ↓</a>
+    </header>
+    <nav aria-label="Chapters">
+      <div id="map"></div>
+      <span id="progress"></span>
+    </nav>
+    <main>
+      <div class="intro">
+        <div class="lead">
+          <div class="kicker">ZVW30 &nbsp; · &nbsp; 4G prototype</div>
+          <h1>Cool the Prius<br />before you leave.</h1>
+          <p>
+            Send a command over 4G. A small motor presses the key’s air conditioning button. On an equipped
+            Prius, that gives you up to three minutes of cooling.
+          </p>
+          <p class="limit">For supervised testing. The dock stays within key range of the car.</p>
+          <a class="go" href="#range">Try the key first &nbsp; ↓</a>
+        </div>
+        <figure id="stage">
+          <div id="model"></div>
+          <div class="model-buttons">
+            <button id="demo">▶ See the press</button
+            ><button id="apart" aria-pressed="false">Pull apart</button><button id="reset">Reset view</button>
+          </div>
+          <figcaption id="demoStatus" role="status">Model only · Drag to turn the dock.</figcaption>
+        </figure>
+      </div>
+      <div id="route">
+        <b>Phone</b><span>→</span><b>Particle</b><span>→</span><b>4G dock</b><span>→</span><b>Key</b
+        ><span>→</span><b>Prius</b>
+      </div>
+      <div id="chapters"></div>
+    </main>
+    <footer><a href="/">← All guides</a><a href="#top">Back to top ↑</a></footer>
+  </body>
+</html>

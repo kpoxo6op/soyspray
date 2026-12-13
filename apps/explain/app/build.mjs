@@ -45,7 +45,7 @@ for (const prefix of ['', 'en', 'ru']) {
   writeFileSync(resolve(folder, 'index.html'), html);
 }
 
-for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
+for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius']) {
   const destination = resolve(out, guide);
   mkdirSync(destination, { recursive: true });
   await build({
@@ -60,6 +60,11 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
     logLevel: 'warning',
   });
   const assets = ['app.js', 'app.css'];
+  if (guide === 'prius') {
+    for (const name of ['dock.scad', 'dock.stl', 'cool.cpp']) {
+      copyFileSync(resolve(here, 'prius/kit', name), resolve(destination, name));
+    }
+  }
   if (guide === 'rsa') copyFileSync(resolve(here, 'rsa/A'), resolve(destination, 'A'));
   if (guide === 'network') {
     copyFileSync(resolve(here, 'network/network.svg'), resolve(destination, 'network.svg'));
