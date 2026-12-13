@@ -100,3 +100,40 @@ except RuntimeError as exc:
     assert "Active source record changed" in str(exc)
 assert backups() == before
 print("Actual reconciliation refused a changed source without creating a backup")
+
+
+class ChangedSnapshot(ChangedSource):
+    """Reject a replaced scratch snapshot using the native snapshot API."""
+
+    point = "fixture-failed"
+
+    def __init__(self):
+        super().__init__()
+        self.labels = {}
+
+    def lineage(self, rec, require_point):
+        assert require_point
+
+    def ticket(self, name, value=None):
+        assert value is None, "changed snapshot must not write receipts"
+        clone = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
+        records = {
+            "source-point": {"source": "fixture"},
+            "source-tree": {"clone": clone},
+            "backup-intent": {"clone": clone, "snapshot-uid": "replaced-uid"},
+            "backup-object": {"uid": "fixture"},
+            "clone-engine": {"clone": clone},
+        }
+        return records.get(name)
+
+
+snapshot = get("Snapshot", "fixture-failed", "longhorn-system")
+assert snapshot and snapshot["metadata"]["uid"] != "replaced-uid"
+before = backups()
+try:
+    reconcile_empty(ChangedSnapshot())
+    raise AssertionError("replaced snapshot was accepted")
+except RuntimeError as exc:
+    assert "scratch snapshot changed" in str(exc)
+assert backups() == before
+print("Actual reconciliation rejected a replaced snapshot UID without creating a backup")
