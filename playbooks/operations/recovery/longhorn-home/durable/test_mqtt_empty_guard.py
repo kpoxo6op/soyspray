@@ -166,6 +166,15 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     monkeypatch.setattr(guard, "submitted_retry", lambda *args: True)
     monkeypatch.setattr(guard, "list_receiver", Mock(side_effect=AssertionError("must not list")))
     assert guard.check_locked(op, rec, submitted=True)["failed_uid"] == "failed"
+    del tickets["mqtt-retry-object"]
+    assert guard.check_locked(op, rec, submitted=True)["failed_uid"] == "failed"
+    previous_get = op.api.get.side_effect
+    op.api.get.side_effect = lambda kind, *args: (
+        None if kind == "Backup" and args[0] == "retry" else previous_get(kind, *args)
+    )
+    with pytest.raises(PilotError, match="outcome unresolved"):
+        guard.check_locked(op, rec, submitted=True)
+    op.api.get.side_effect = previous_get
     tickets["mqtt-retry-intent"]["scratch-class-uid"] = "replaced"
     with pytest.raises(PilotError, match="reservation"):
         guard.check_locked(op, rec, submitted=True)

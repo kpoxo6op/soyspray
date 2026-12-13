@@ -199,19 +199,19 @@ def check_locked(op, selected, *, submitted=False):
         reservation = op.ticket("mqtt-retry-intent")
         marker = op.ticket("mqtt-retry-submission")
         pinned = op.ticket("mqtt-retry-object")
-        require(reservation and marker and pinned, "Retry evidence incomplete")
+        require(reservation and marker, "Retry evidence incomplete")
         require(
             marker == {"point": reservation["point"], "attempt": reservation["attempt"]},
             "Retry submission marker changed",
         )
         store_labels = retry_store_labels(rec, tree, reservation["attempt"])
-        submitted_retry(
-            op.api.get("Backup", reservation["point"], LH),
-            reservation,
-            pinned,
-            labels,
-            store_labels,
-        )
+        retry = op.api.get("Backup", reservation["point"], LH)
+        require(retry, "Retry submission outcome unresolved; preserve evidence")
+        candidate = pinned or {
+            "uid": retry.get("metadata", {}).get("uid"),
+            "attempt": reservation["attempt"],
+        }
+        submitted_retry(retry, reservation, candidate, labels, store_labels)
         result = failed_attempt(backup, intent, ticket, labels)
         require(
             all(reservation.get(k) == v for k, v in result.items() if k != "point")
