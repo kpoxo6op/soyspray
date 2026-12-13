@@ -46,6 +46,12 @@ jobs:
             sleep 5
           done
           kubectl wait node --all --for=condition=Ready --timeout=300s
+          # Node readiness can precede the service-account controller's bootstrap.
+          for n in $(seq 1 60); do
+            if kubectl -n default get serviceaccount default >/dev/null 2>&1; then break; fi
+            test "$n" != 60
+            sleep 2
+          done
           kubectl version
           kubectl get nodes -o wide
       - name: Prove kubelet restart preserves broker persistence
