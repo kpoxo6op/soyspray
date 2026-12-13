@@ -570,3 +570,25 @@ def test_retry_restore_requires_exact_tree_and_distinct_pinned_archive(monkeypat
         guard.record_retry_restore(op, clone, observed, archive)
     with pytest.raises(PilotError, match="archive changed"):
         guard.record_retry_restore(op, restored, observed, {**archive, "uid": "other"})
+
+
+def test_restore_creation_refuses_interrupted_attempt_before_any_storage(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    monkeypatch.setitem(
+        sys.modules,
+        "operation",
+        SimpleNamespace(HANDLES=set(), LH="longhorn", MIB=1048576, TARGET="home", space=Mock()),
+    )
+    op = Mock()
+    op.ns = "proof"
+    op.ticket.side_effect = lambda name, *args: {
+        "mqtt-retry-archive": {"uid": "backup", "url": "s3://archive"},
+        "mqtt-retry-restore-creation": {"backup-uid": "backup", "url": "s3://archive"},
+    }.get(name)
+    monkeypatch.setattr(guard, "check_locked", Mock())
+    with pytest.raises(PilotError, match="Interrupted restore creation"):
+        guard.create_retry_restore(op, {})
+    op.storage.assert_not_called()

@@ -517,3 +517,73 @@ def record_retry_restore(op, handle, observed, archive):
     receipt = {**observed, "handle": handle, "backup-uid": pinned["uid"]}
     require(op.ticket("mqtt-retry-restored", receipt) == receipt, "Retry restore receipt changed")
     return receipt
+
+
+def create_retry_restore(op, selected):
+    """Create one archive-bound scratch restore, failing closed on interruption.
+
+    An interrupted creation is deliberately not adopted without a binding receipt.
+    The retained clone and any partial resources remain available for inspection.
+    """
+    from operation import HANDLES, LH, MIB, TARGET, space
+
+    check_locked(op, selected, submitted=True)
+    archive = op.ticket("mqtt-retry-archive")
+    require(archive and archive.get("uid") and archive.get("url"), "Retry archive missing")
+    existing = op.ticket("mqtt-retry-restore-binding")
+    if existing:
+        check_locked(op, selected, submitted=True)
+        return existing["handle"]
+    name = op.ns + "-retry-restore"
+    require(
+        not op.ticket("mqtt-retry-restore-creation"),
+        "Interrupted restore creation requires inspection",
+    )
+    require(
+        not op.api.get("StorageClass", name)
+        and not op.api.get("PersistentVolumeClaim", name, op.ns),
+        "Unexpected unpinned restore resources",
+    )
+    space(op.api, op.c, write=False)
+    marker = {"backup-uid": archive["uid"], "url": archive["url"]}
+    require(op.ticket("mqtt-retry-restore-creation", marker) == marker, "Restore marker changed")
+    n = op.c["mib"]
+    size = f"{n // 1024}Gi" if n % 1024 == 0 else f"{n}Mi"
+    handle = op.storage("retry-restore", archive["url"], size=size)
+    sc = op.api.get("StorageClass", name)
+    pvc = op.api.get("PersistentVolumeClaim", name, op.ns)
+    volume = op.api.get("Volume", handle, LH)
+    require(
+        sc
+        and pvc
+        and volume
+        and handle not in HANDLES
+        and handle != op.ticket("source-tree")["clone"]
+        and matches(
+            {"spec": {"numberOfReplicas": 1, "size": str(n * MIB), "backupTargetName": TARGET}},
+            volume,
+        ),
+        "Unexpected restored scratch volume",
+    )
+    binding = {
+        "backup-uid": archive["uid"],
+        "class-uid": sc["metadata"]["uid"],
+        "claim-uid": pvc["metadata"]["uid"],
+        "handle": handle,
+    }
+
+    # Verify the full binding before writing immutable evidence.
+    class Proxy:
+        def __init__(self, wrapped):
+            self.wrapped = wrapped
+
+        def __getattr__(self, key):
+            return getattr(self.wrapped, key)
+
+        def ticket(self, key):
+            return binding if key == "mqtt-retry-restore-binding" else op.ticket(key)
+
+    retained_restore_class(Proxy(op), [sc], archive)
+    require(op.ticket("mqtt-retry-restore-binding", binding) == binding, "Restore binding changed")
+    check_locked(op, selected, submitted=True)
+    return handle
