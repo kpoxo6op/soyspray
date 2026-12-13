@@ -385,8 +385,14 @@ def test_unknown_publisher_is_storable_but_does_not_relax_digest(modules, monkey
     monkeypatch.setattr(m, "list_resources", lambda *args: [])
     publisher = m.publisher(Mock(), "node-1")
     assert publisher == "unknown"
-    source = {"bytes": "1", "files": "1", "entries": "1", "sha256": "a" * 64,
-              "csi-sha256": "c" * 64, "csi-publisher": publisher}
+    source = {
+        "bytes": "1",
+        "files": "1",
+        "entries": "1",
+        "sha256": "a" * 64,
+        "csi-sha256": "c" * 64,
+        "csi-publisher": publisher,
+    }
     assert m.comparison(source, source)["strict-match"] == "true"
     with pytest.raises(m.PilotError, match="digest differs"):
         m.comparison(source, {**source, "sha256": "b" * 64})
