@@ -20,6 +20,46 @@ from mqtt_empty_guard import (  # noqa: E402
 from pilot import PilotError  # noqa: E402
 
 
+def test_reconcile_submission_checks_before_create_and_on_resume(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    monkeypatch.setitem(sys.modules, "operation", SimpleNamespace(TARGET="home"))
+    reservation = {"attempt": "a" * 32}
+    tree = {"clone": "clone", "sha256": "b" * 64, "csi-sha256": "c" * 64, "csi-publisher": ""}
+    tickets = {"source-tree": tree, "source-point": {"source": "source"}}
+    op = SimpleNamespace(labels={"owner": "proof"}, ticket=lambda name: tickets.get(name))
+    check = Mock()
+    prepare = Mock(return_value=reservation)
+    submit = Mock(return_value={"metadata": {"uid": "retry"}})
+    monkeypatch.setattr(guard, "check_locked", check)
+    monkeypatch.setattr(guard, "prepare_retry", prepare)
+    monkeypatch.setattr(guard, "submit_once", submit)
+
+    guard.reconcile_submission(op, tickets["source-point"])
+    assert check.call_args_list == [
+        ((op, tickets["source-point"]), {}),
+        ((op, tickets["source-point"]), {"submitted": True}),
+    ]
+    assert submit.call_count == 1
+
+    submit.reset_mock()
+    check.reset_mock(side_effect=True)
+    check.side_effect = PilotError("changed live evidence")
+    with pytest.raises(PilotError):
+        guard.reconcile_submission(op, tickets["source-point"])
+    submit.assert_not_called()
+
+    check.side_effect = None
+    check.reset_mock()
+    prepare.reset_mock()
+    tickets.update({"mqtt-retry-submission": {"point": "retry"}, "mqtt-retry-intent": reservation})
+    guard.reconcile_submission(op, tickets["source-point"])
+    prepare.assert_not_called()
+    assert all(call.kwargs == {"submitted": True} for call in check.call_args_list)
+
+
 def test_retained_class_rejects_other_proofs_and_replaced_bindings():
     labels = {"owner": "original"}
     sc = {

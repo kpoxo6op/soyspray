@@ -355,3 +355,28 @@ def prepare_retry(op, selected):
     )
     space_for_receiver(op.api, op.c)
     return reserve_retry(op, selected)
+
+
+def reconcile_submission(op, selected):
+    """Reconcile one submission under the durable lock; never release scratch.
+
+    This only identifies or creates the native Backup. Completion, strict
+    restore comparison and application verification are separate prerequisites.
+    """
+    from operation import TARGET
+
+    marker = op.ticket("mqtt-retry-submission")
+    if marker:
+        check_locked(op, selected, submitted=True)
+        reservation = op.ticket("mqtt-retry-intent")
+    else:
+        reservation = prepare_retry(op, selected)
+        # Reservation does not authorize a create if live evidence has changed.
+        check_locked(op, selected)
+    tree = op.ticket("source-tree")
+    rec = op.ticket("source-point")
+    labels = {**op.labels, "backup-target": TARGET, "backup-volume": tree["clone"]}
+    store_labels = retry_store_labels(rec, tree, reservation["attempt"])
+    result = submit_once(op, reservation, labels, store_labels)
+    check_locked(op, selected, submitted=True)
+    return result
