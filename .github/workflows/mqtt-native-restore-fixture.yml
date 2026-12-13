@@ -181,16 +181,43 @@ jobs:
           set -euxo pipefail
           kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-restored"
           cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-restored"
-          kubectl -n longhorn-proof exec reader -- apk add --no-cache mosquitto mosquitto-clients
-          kubectl -n longhorn-proof cp playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh reader:/tmp/probe
-          kubectl -n longhorn-proof exec reader -- sh -ec '
-            ln -s /data /source
-            mkdir /work
-            chown mosquitto:mosquitto /work
-            chmod 666 /dev/termination-log
-            su -s /bin/sh mosquitto -c "sh /tmp/probe"
-            cat /dev/termination-log
-          ' > "$RUNNER_TEMP/mqtt-result"
+          kubectl -n longhorn-proof create configmap broker-probe --from-file=playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh
+          node=$(kubectl -n longhorn-proof get pod reader -o jsonpath='{.spec.nodeName}')
+          kubectl apply -f - <<YAML
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: broker-probe, namespace: longhorn-proof}
+          spec:
+            nodeName: ${node}
+            restartPolicy: Never
+            automountServiceAccountToken: false
+            securityContext: {runAsUser: 1883, runAsGroup: 1883, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+            containers:
+              - name: broker
+                image: eclipse-mosquitto:2.0.18
+                command: [sh, /probe/mosquitto-check.sh]
+                securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                volumeMounts:
+                  - {name: source, mountPath: /source, readOnly: true}
+                  - {name: work, mountPath: /work}
+                  - {name: probe, mountPath: /probe, readOnly: true}
+            volumes:
+              - {name: source, persistentVolumeClaim: {claimName: restored, readOnly: true}}
+              - {name: work, emptyDir: {medium: Memory, sizeLimit: 256Mi}}
+              - {name: probe, configMap: {name: broker-probe}}
+          YAML
+          deadline=$((SECONDS + 220))
+          while :; do
+            phase=$(kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.phase}')
+            if [ "$phase" = Succeeded ]; then break; fi
+            if [ "$phase" = Failed ] || (( SECONDS >= deadline )); then
+              kubectl -n longhorn-proof describe pod broker-probe
+              kubectl -n longhorn-proof logs broker-probe || true
+              exit 1
+            fi
+            sleep 2
+          done
+          kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.containerStatuses[0].state.terminated.message}' > "$RUNNER_TEMP/mqtt-result"
           python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/mqtt-result"
           kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-after"
           cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-after"
