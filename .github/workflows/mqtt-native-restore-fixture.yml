@@ -79,6 +79,7 @@ jobs:
               - name: writer
                 image: eclipse-mosquitto:2.0.18
                 securityContext: {runAsUser: 1883, runAsGroup: 1883}
+                env: [{name: OPENSSL_CONF, value: /dev/null}]
                 command:
                   - sh
                   - -ec
@@ -205,6 +206,8 @@ jobs:
         if: failure()
         run: |
           kubectl -n longhorn-proof logs writer --all-containers=true || true
+          kubectl -n longhorn-proof logs writer --previous || true
+          kubectl -n longhorn-proof describe pod writer || true
           kubectl -n longhorn-system get backuptargets,backups,snapshots,volumes,engines,replicas -o wide || true
           kubectl -n longhorn-proof get pods,pvc -o wide || true
           kubectl -n longhorn-system logs -l app=longhorn-manager --tail=120 || true
