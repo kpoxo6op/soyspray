@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get install -y nfs-kernel-server
-          sudo mkdir -p /srv/longhorn-fixture
+          sudo mkdir -p /srv/longhorn-fixture /etc/exports.d
           host_ip=$(hostname -I | awk '{print $1}')
           echo "/srv/longhorn-fixture ${host_ip}(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports.d/fixture.exports
           sudo exportfs -ra
