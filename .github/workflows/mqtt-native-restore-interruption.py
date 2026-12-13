@@ -154,3 +154,27 @@ assert binding["handle"] == handle and binding["backup-uid"] == "fixture-backup"
 assert success.calls == 2
 assert guard.create_retry_restore(success, {}) == handle and success.calls == 2
 print("Native archive-bound restore created, pinned and resumed without new objects")
+
+# Validate the real admission helper against the native class and claim, then
+# corrupt only the disposable in-memory receipts. A replaced class or claim,
+# or a different archive, must never be accepted as the pinned restore.
+sc = success.api.get("StorageClass", success.ns + "-retry-restore")
+archive = success.ticket("mqtt-retry-archive")
+assert guard.retained_restore_class(success, [sc], archive) == handle
+for field in ("class-uid", "claim-uid", "backup-uid"):
+    original = binding[field]
+    binding[field] = "replaced-identity"
+    try:
+        guard.retained_restore_class(success, [sc], archive)
+        raise AssertionError(f"changed {field} was accepted")
+    except PilotError:
+        pass
+    finally:
+        binding[field] = original
+try:
+    guard.retained_restore_class(success, [sc], {**archive, "url": archive["url"] + "-other"})
+    raise AssertionError("changed archive URL was accepted")
+except PilotError:
+    pass
+assert guard.retained_restore_class(success, [sc], archive) == handle
+print("Native restore binding rejected replaced identities and archive URL")
