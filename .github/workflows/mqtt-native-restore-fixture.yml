@@ -206,6 +206,11 @@ jobs:
                       ls -ld /etc/ssl /etc/ssl/libressl.cnf /work /work/broker || true
                       cat /work/broker.log || true
                       cat /work/test.conf || true
+                      id
+                      cat /proc/self/attr/current || true
+                      cat /proc/self/status | grep -E '^(Uid|Gid|Groups|Cap|NoNewPrivs|Seccomp):' || true
+                      cat /etc/ssl/libressl.cnf >/dev/null && echo 'config readable by shell' || true
+                      ls -ld /etc /etc/ssl /etc/ssl/libressl.cnf
                       timeout 10 mosquitto -v -c /work/test.conf || true
                       exit 1
                     }
