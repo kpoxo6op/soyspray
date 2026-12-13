@@ -57,7 +57,10 @@ if len(sys.argv) > 1 and sys.argv[1] == "after-retry":
     prefix = receiver_prefix(volume)
     receiver = Path("/srv/longhorn-fixture") / prefix.removeprefix("longhorn/")
     files = [p for p in receiver.rglob("*") if p.is_file()] if receiver.exists() else []
-    assert files, "completed retry did not populate the exact receiver prefix"
+    if not files:
+        root_dir = Path("/srv/longhorn-fixture")
+        paths = [str(p.relative_to(root_dir)) for p in root_dir.rglob("*") if p.is_file()]
+        raise AssertionError(f"completed retry missing from {receiver}; receiver files: {paths}")
     listing = {"Prefix": prefix, "IsTruncated": False, "KeyCount": len(files)}
     try:
         admit(backup, intent, ticket, labels, listing)
