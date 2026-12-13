@@ -94,6 +94,7 @@ jobs:
             done
             kill -TERM "$pid"; wait "$pid"
             test -s /data/mosquitto.db
+            chmod 644 /data/mosquitto.db
             sync
             sha256sum /data/mosquitto.db
           ' | tail -1 > "$RUNNER_TEMP/mqtt-before"
@@ -183,7 +184,9 @@ jobs:
           kubectl -n longhorn-proof exec reader -- sh -ec '
             ln -s /data /source
             mkdir /work
-            sh /tmp/probe
+            chown mosquitto:mosquitto /work
+            chmod 666 /dev/termination-log
+            su -s /bin/sh mosquitto -c "sh /tmp/probe"
             cat /dev/termination-log
           ' > "$RUNNER_TEMP/mqtt-result"
           python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/mqtt-result"
