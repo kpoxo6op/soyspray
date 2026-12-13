@@ -211,3 +211,16 @@ and selected fields from the Renovate 42.99.0 lookup. Run
 `renovate --platform=local --dry-run=lookup` there to repeat the version lookup.
 It needs registry access. The original change predates the replay. No update bot
 or scanner is installed in the cluster by this guide.
+
+## Prius remote cooling
+
+Open `/prius/` for the supervised 4G experiment. The browser's dock, traces
+and phone exercise are simulations. No credentials, hardware access or control
+endpoint are part of the site. A normal spare key stays with the operator.
+The guide makes no claim of unattended operation or a tested vehicle install.
+
+Edit `app/prius/chapters.json` and regenerate the catalog as above. The build
+copies only the three named files in `app/prius/kit/`. Regenerate the layout
+there with `openscad --export-format binstl -o dock.stl dock.scad`.
+Check the download, the wrong-code and expiry cases and a chapter link at
+phone width. A target build requires Particle tooling and a separate bench test.

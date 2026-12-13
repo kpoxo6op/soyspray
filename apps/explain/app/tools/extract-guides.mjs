@@ -85,6 +85,11 @@ export async function extractGuides() {
       path: '/rsa/', store: 'explain.rsa.done', link: 'id', pacing: 'manual',
       chapters: frames.map(({ id, section, title }) => ({ id, section, title })),
     },
+    {
+      slug: 'prius', title: 'Cool the Prius', summary: 'Test a cellular button pusher for a Prius key with remote air conditioning.',
+      path: '/prius/', store: 'explain.prius.done', link: 'id', pacing: 'manual',
+      chapters: JSON.parse(readFileSync(resolve(here, '../prius/chapters.json'), 'utf8')),
+    },
     await networkGuide(),
     {
       slug: 'fieldwork', title: 'Waste, Hygiene and Vulnerability Reduction', summary: 'A Soyspray cluster review covering capacity, storage, security and service ownership.',
