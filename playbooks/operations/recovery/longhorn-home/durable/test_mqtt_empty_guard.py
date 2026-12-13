@@ -187,16 +187,16 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
         "status": {"readyToUse": True},
     }
     sc = {
-        "metadata": {"name": "class", "uid": "sc-uid", "labels": op.labels},
+        "metadata": {"name": "proof-clone", "uid": "sc-uid", "labels": op.labels},
         "provisioner": "driver.longhorn.io",
     }
     pvc = {
         "metadata": {"uid": "claim-uid", "labels": op.labels},
-        "spec": {"storageClassName": "class", "volumeName": clone},
+        "spec": {"storageClassName": "proof-clone", "volumeName": clone},
     }
     pv = {
         "metadata": {"name": clone},
-        "spec": {"storageClassName": "class", "claimRef": {"uid": "claim-uid"}},
+        "spec": {"storageClassName": "proof-clone", "claimRef": {"uid": "claim-uid"}},
     }
     op.api.request.return_value = {"items": [sc]}
     op.api.get.side_effect = lambda kind, *args: {
@@ -250,6 +250,18 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     op.api.get.side_effect = previous_get
     tickets["mqtt-retry-intent"]["scratch-class-uid"] = "replaced"
     with pytest.raises(PilotError, match="reservation"):
+        guard.check_locked(op, rec, submitted=True)
+    tickets["mqtt-retry-intent"]["scratch-class-uid"] = "sc-uid"
+    restore = {"metadata": {"name": "proof-retry-restore"}}
+    op.api.request.return_value = {"items": [sc, restore]}
+    verify_restore = Mock()
+    monkeypatch.setattr(guard, "retained_restore_class", verify_restore)
+    with pytest.raises(PilotError, match="before retry"):
+        guard.check_locked(op, rec)
+    guard.check_locked(op, rec, submitted=True)
+    assert verify_restore.call_count == 2
+    verify_restore.side_effect = PilotError("binding changed")
+    with pytest.raises(PilotError, match="binding changed"):
         guard.check_locked(op, rec, submitted=True)
 
 

@@ -122,6 +122,21 @@ def retained_restore_class(op, classes, archive):
     return receipt["handle"]
 
 
+def checked_scratch_classes(op, classes, submitted):
+    """Permit the second class only after its archive and binding are pinned."""
+    clone_name = op.ns + "-clone"
+    clone = [sc for sc in classes if sc.get("metadata", {}).get("name") == clone_name]
+    extra = [sc for sc in classes if sc.get("metadata", {}).get("name") != clone_name]
+    require(len(clone) == 1, "Retained clone class missing or duplicated")
+    if extra:
+        require(submitted, "Restore class exists before retry submission")
+        archive = op.ticket("mqtt-retry-archive")
+        retained_restore_class(op, extra, archive)
+    else:
+        require(not op.ticket("mqtt-retry-restore-binding"), "Pinned restore class missing")
+    return clone
+
+
 def failed_attempt(backup, intent, backup_ticket, expected_labels):
     """Identify the original failed attempt independently of receiver contents."""
     clone, point, attempt = intent["clone"], intent["point"], intent["attempt"]
@@ -202,7 +217,7 @@ def check_locked(op, selected, *, submitted=False):
     classes = op.api.request("GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG}))[
         "items"
     ]
-    require(len(classes) == 1, "Unexpected durable scratch classes")
+    classes = checked_scratch_classes(op, classes, submitted)
     class_uid = classes[0].get("metadata", {}).get("uid")
     pv = op.api.get("PersistentVolume", clone)
     require(pv, "Retained scratch PV absent")
@@ -264,6 +279,7 @@ def check_locked(op, selected, *, submitted=False):
     again = op.api.request("GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG}))[
         "items"
     ]
+    again = checked_scratch_classes(op, again, submitted)
     retained_scratch_class(
         again,
         op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns),
