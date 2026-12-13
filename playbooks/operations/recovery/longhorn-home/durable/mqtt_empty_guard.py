@@ -146,12 +146,10 @@ def check_locked(op, selected):
     )
     origin = "snap://" + rec["source"] + "/" + rec["point"]
     pvc = op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns)
-    require(
-        pvc and op.volume(pvc, op.ns + "-clone", "") == clone, "Clone binding changed"
-    )
-    classes = op.api.request(
-        "GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG})
-    )["items"]
+    require(pvc and op.volume(pvc, op.ns + "-clone", "") == clone, "Clone binding changed")
+    classes = op.api.request("GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG}))[
+        "items"
+    ]
     require(len(classes) == 1, "Unexpected durable scratch classes")
     class_uid = classes[0].get("metadata", {}).get("uid")
     pv = op.api.get("PersistentVolume", clone)
@@ -191,9 +189,9 @@ def check_locked(op, selected):
         stable_identity(op.api, clone) == identity,
         "Clone topology changed during receiver check",
     )
-    again = op.api.request(
-        "GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG})
-    )["items"]
+    again = op.api.request("GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG}))[
+        "items"
+    ]
     retained_scratch_class(
         again,
         op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns),
@@ -261,3 +259,42 @@ def submitted_retry(backup, reservation, ticket, labels, store_labels):
         "Submitted retry identity or strict digest changed",
     )
     return backup
+
+
+def submit_once(op, reservation, labels, store_labels):
+    """Submit once, or pin an exactly matching object after an interrupted create.
+
+    The caller must hold the native lock and recheck source, clone and topology.
+    Once the immutable submission marker exists, absence is ambiguous: never
+    repeat the create automatically, even if the API returned no response.
+    """
+    from operation import LH
+
+    name = reservation["point"]
+    attempt = reservation["attempt"]
+    marker = {"point": name, "attempt": attempt}
+    previous = op.ticket("mqtt-retry-submission")
+    if previous:
+        require(previous == marker, "Retry submission marker changed")
+        backup = op.api.get("Backup", name, LH)
+        require(backup, "Retry submission outcome unresolved; preserve evidence")
+    else:
+        require(not op.api.get("Backup", name, LH), "Unexpected retry Backup exists")
+        require(op.ticket("mqtt-retry-submission", marker) == marker, "Marker changed")
+        backup = op.api.ensure(
+            "Backup",
+            name,
+            LH,
+            labels,
+            spec={
+                "snapshotName": reservation["original-point"],
+                "backupMode": "incremental",
+                "labels": store_labels,
+            },
+        )
+    uid = backup.get("metadata", {}).get("uid")
+    candidate = {"uid": uid, "attempt": attempt}
+    submitted_retry(backup, reservation, candidate, labels, store_labels)
+    pinned = op.ticket("mqtt-retry-object", candidate)
+    require(pinned == candidate, "Retry Backup UID changed")
+    return submitted_retry(backup, reservation, pinned, labels, store_labels)

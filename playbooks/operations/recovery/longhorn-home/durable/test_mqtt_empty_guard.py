@@ -232,3 +232,46 @@ def test_submitted_retry_requires_pinned_identity_even_when_receiver_is_nonempty
     backup["spec"]["labels"] = bad
     with pytest.raises(PilotError):
         submitted_retry(backup, reservation, ticket, labels, bad)
+
+
+def test_interrupted_create_never_automatically_submits_twice(monkeypatch):
+    from types import SimpleNamespace
+
+    from mqtt_empty_guard import submit_once
+
+    monkeypatch.setitem(sys.modules, "operation", SimpleNamespace(LH="longhorn"))
+    reservation = {"point": "retry", "original-point": "original", "attempt": "a", "clone": "clone"}
+    labels = {"backup-volume": "clone"}
+    stored = {
+        "soyspray-attempt": "a",
+        "soyspray-clone": "clone",
+        "soyspray-csi-publisher": "unknown",
+        "soyspray-csi-sha256": "a" * 64,
+    }
+    tickets = {}
+
+    def ticket(name, value=None):
+        if value is not None:
+            tickets.setdefault(name, value)
+        return tickets.get(name)
+
+    api = Mock()
+    api.get.return_value = None
+    api.ensure.side_effect = TimeoutError("unknown create outcome")
+    op = SimpleNamespace(api=api, ticket=ticket)
+    with pytest.raises(TimeoutError):
+        submit_once(op, reservation, labels, stored)
+    with pytest.raises(PilotError, match="outcome unresolved"):
+        submit_once(op, reservation, labels, stored)
+    assert api.ensure.call_count == 1
+
+    api.get.return_value = {
+        "metadata": {"name": "retry", "uid": "uid", "labels": labels},
+        "spec": {"snapshotName": "original", "backupMode": "incremental", "labels": stored},
+    }
+    assert submit_once(op, reservation, labels, stored)["metadata"]["uid"] == "uid"
+    assert tickets["mqtt-retry-object"]["uid"] == "uid"
+    api.get.return_value["metadata"]["uid"] = "replacement"
+    with pytest.raises(PilotError, match="UID changed"):
+        submit_once(op, reservation, labels, stored)
+    assert api.ensure.call_count == 1
