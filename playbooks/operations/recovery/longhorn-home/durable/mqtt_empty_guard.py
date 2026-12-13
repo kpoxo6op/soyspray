@@ -401,3 +401,37 @@ def reconcile_submission(op, selected):
     result = submit_once(op, reservation, labels, store_labels)
     check_locked(op, selected, submitted=True)
     return result
+
+
+def await_retry_archive(op, selected):
+    """Pin a completed retry only while its original lineage remains intact.
+
+    This does not release the retained clone or assert that a restore succeeded.
+    """
+    from operation import LH, TARGET
+    from pilot import complete, wait
+
+    check_locked(op, selected, submitted=True)
+    reservation = op.ticket("mqtt-retry-intent")
+    pinned = op.ticket("mqtt-retry-object")
+    tree = op.ticket("source-tree")
+    labels = {**op.labels, "backup-target": TARGET, "backup-volume": tree["clone"]}
+    store_labels = retry_store_labels(selected, tree, reservation["attempt"])
+
+    def ready(obj):
+        submitted_retry(obj, reservation, pinned, labels, store_labels)
+        return complete(obj, reservation["point"], tree["clone"])
+
+    backup = wait(op.api, "Backup", reservation["point"], LH, ready, seconds=1800)
+    require(
+        matches(store_labels, backup.get("status", {}).get("labels", {})),
+        "Completed retry origin or strict digest differs",
+    )
+    check_locked(op, selected, submitted=True)
+    record = {
+        "uid": pinned["uid"],
+        "url": backup["status"]["url"],
+        "attempt": reservation["attempt"],
+    }
+    require(op.ticket("mqtt-retry-archive", record) == record, "Retry archive receipt changed")
+    return record

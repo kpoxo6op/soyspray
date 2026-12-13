@@ -448,3 +448,41 @@ def test_refresh_removes_only_pinned_reader_then_rechecks(monkeypatch):
     api.remove.assert_called_once_with("Pod", "proof-clone-hash", "proof", op.labels, checked=old)
     assert check.call_count == 2
     op.digest.assert_called_once_with("clone", "clone")
+
+
+def test_archive_rejects_changed_completed_digest_and_pins_exact_retry(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+    import pilot
+
+    monkeypatch.setitem(sys.modules, "operation", SimpleNamespace(LH="lh", TARGET="home"))
+    tree = {"clone": "clone", "sha256": "a" * 64, "csi-sha256": "b" * 64, "csi-publisher": ""}
+    reservation = {"point": "retry", "attempt": "c" * 32}
+    tickets = {
+        "source-tree": tree,
+        "mqtt-retry-intent": reservation,
+        "mqtt-retry-object": {"uid": "uid", "attempt": reservation["attempt"]},
+    }
+
+    def ticket(name, value=None):
+        if value is not None:
+            return tickets.setdefault(name, value)
+        return tickets.get(name)
+
+    op = SimpleNamespace(api=object(), labels={}, ticket=ticket)
+    monkeypatch.setattr(guard, "check_locked", lambda *args, **kwargs: None)
+    monkeypatch.setattr(guard, "submitted_retry", lambda *args: None)
+    monkeypatch.setattr(pilot, "complete", lambda *args: True)
+    labels = guard.retry_store_labels({}, tree, reservation["attempt"])
+    obj = {"status": {"labels": labels, "url": "s3://archive"}}
+
+    def fake_wait(api, kind, name, namespace, ready, seconds):
+        assert ready(obj)
+        return obj
+
+    monkeypatch.setattr(pilot, "wait", fake_wait)
+    assert guard.await_retry_archive(op, {})["uid"] == "uid"
+    obj["status"]["labels"] = {**labels, "soyspray-sha256": "d" * 64}
+    with pytest.raises(PilotError, match="strict digest"):
+        guard.await_retry_archive(op, {})
