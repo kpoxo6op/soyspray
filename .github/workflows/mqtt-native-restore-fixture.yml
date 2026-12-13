@@ -242,6 +242,8 @@ jobs:
       - name: Collect failure diagnostics
         if: failure()
         run: |
+          sudo journalctl -k --no-pager | grep -iE 'apparmor.*(DENIED|mosquitto)' | tail -40 || true
+          sudo cat /sys/kernel/security/apparmor/profiles | grep -i mosquitto || true
           kubectl -n longhorn-proof logs writer --all-containers=true || true
           kubectl -n longhorn-proof logs writer --previous || true
           kubectl -n longhorn-proof describe pod writer || true
