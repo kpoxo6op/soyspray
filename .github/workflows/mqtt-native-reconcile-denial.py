@@ -71,3 +71,32 @@ except RuntimeError as exc:
     assert "Original proof namespace absent" in str(exc)
 assert backups() == before
 print("Actual reconciliation refused missing native namespace without creating a backup")
+
+
+class ChangedSource(Op):
+    """A source receipt changing after selection must stop before submission."""
+
+    ns = "longhorn-proof"
+
+    def __init__(self):
+        self.reads = 0
+
+    def pin(self, namespace):
+        assert namespace["metadata"]["name"] == self.ns
+
+    def ticket(self, name, value=None):
+        assert value is None, "changed source must not write receipts"
+        if name == "source-point":
+            self.reads += 1
+            return {"source": "first" if self.reads == 1 else "changed"}
+        return None
+
+
+before = backups()
+try:
+    reconcile_empty(ChangedSource())
+    raise AssertionError("changed source was accepted")
+except RuntimeError as exc:
+    assert "Active source record changed" in str(exc)
+assert backups() == before
+print("Actual reconciliation refused a changed source without creating a backup")
