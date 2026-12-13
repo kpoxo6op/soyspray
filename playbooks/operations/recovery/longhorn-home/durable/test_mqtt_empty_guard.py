@@ -374,7 +374,10 @@ def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypa
 
     tree = {"clone": "clone", "sha256": "a" * 64, "bytes": "1", "files": "1", "entries": "1"}
     observed = dict(tree)
-    op = SimpleNamespace(api=object(), c={}, ticket=lambda _: tree, digest=lambda *_: observed)
+    api = SimpleNamespace(get=Mock(return_value=None))
+    op = SimpleNamespace(
+        api=api, ns="proof", c={}, ticket=lambda _: tree, digest=lambda *_: observed
+    )
     monkeypatch.setattr(guard, "check_locked", lambda *_: None)
     reserve = Mock(return_value={"attempt": "reserved"})
     monkeypatch.setattr(guard, "reserve_retry", reserve)
@@ -385,5 +388,10 @@ def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypa
     reserve.reset_mock()
     observed["sha256"] = "b" * 64
     with pytest.raises(PilotError):
+        guard.prepare_retry(op, {})
+    reserve.assert_not_called()
+    observed["sha256"] = tree["sha256"]
+    api.get.return_value = {"metadata": {"uid": "old-reader"}}
+    with pytest.raises(PilotError, match="guarded refresh"):
         guard.prepare_retry(op, {})
     reserve.assert_not_called()

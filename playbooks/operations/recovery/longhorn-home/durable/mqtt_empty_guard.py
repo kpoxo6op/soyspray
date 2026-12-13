@@ -347,6 +347,12 @@ def prepare_retry(op, selected):
 
     check_locked(op, selected)
     tree = op.ticket("source-tree")
+    # Durable.digest may reuse an existing hash-reader pod and its old init
+    # result. Never present that cached result as a fresh pre-submit hash.
+    require(
+        not op.api.get("Pod", op.ns + "-clone-hash", op.ns),
+        "Existing clone hash reader needs guarded refresh before retry",
+    )
     observed = op.digest("clone", tree["clone"])
     require(
         all(observed.get(k) == tree.get(k) for k in ("sha256", "bytes", "files", "entries"))
