@@ -45,6 +45,20 @@ def test_retained_class_rejects_other_proofs_and_replaced_bindings():
         retained_scratch_class([sc], pvc, changed, labels, "sc-uid")
 
 
+def test_retry_labels_preserve_both_original_digests():
+    from mqtt_empty_guard import retry_store_labels
+
+    tree = {"sha256": "a" * 64, "csi-sha256": "b" * 64, "csi-publisher": ""}
+    labels = retry_store_labels({"source": "source"}, tree, "attempt")
+    assert labels["soyspray-sha256"] == tree["sha256"]
+    assert labels["soyspray-csi-sha256"] == tree["csi-sha256"]
+    assert labels["soyspray-csi-publisher"] == "unknown"
+    with pytest.raises(PilotError):
+        retry_store_labels({}, {**tree, "sha256": ""}, "attempt")
+    with pytest.raises(PilotError):
+        retry_store_labels({}, {**tree, "csi-publisher": "other"}, "attempt")
+
+
 def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     from types import SimpleNamespace
 
@@ -64,7 +78,12 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     fingerprint = hashlib.sha256(json.dumps(("engine", "replica")).encode()).hexdigest()
     tickets = {
         "source-point": rec,
-        "source-tree": {"clone": clone},
+        "source-tree": {
+            "clone": clone,
+            "csi-publisher": "",
+            "csi-sha256": "a" * 64,
+            "sha256": "b" * 64,
+        },
         "backup-intent": {
             "clone": clone,
             "topology": fingerprint,
@@ -128,6 +147,28 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     monkeypatch.setattr(operation, "stable_identity", lambda *_: ("other", "replica"))
     with pytest.raises(PilotError, match="topology"):
         guard.check_locked(op, rec)
+    monkeypatch.setattr(operation, "stable_identity", lambda *_: ("engine", "replica"))
+    result = {"failed_uid": "failed", "clone": clone, "point": "original", "prefix": "prefix"}
+    tickets.update(
+        {
+            "mqtt-retry-intent": {
+                **result,
+                "point": "retry",
+                "original-point": "original",
+                "attempt": "a",
+                "scratch-class-uid": "sc-uid",
+            },
+            "mqtt-retry-submission": {"point": "retry", "attempt": "a"},
+            "mqtt-retry-object": {"uid": "retry-uid", "attempt": "a"},
+        }
+    )
+    monkeypatch.setattr(guard, "failed_attempt", lambda *args: result)
+    monkeypatch.setattr(guard, "submitted_retry", lambda *args: True)
+    monkeypatch.setattr(guard, "list_receiver", Mock(side_effect=AssertionError("must not list")))
+    assert guard.check_locked(op, rec, submitted=True)["failed_uid"] == "failed"
+    tickets["mqtt-retry-intent"]["scratch-class-uid"] = "replaced"
+    with pytest.raises(PilotError, match="reservation"):
+        guard.check_locked(op, rec, submitted=True)
 
 
 def test_empty_receiver_and_attempt_are_both_required():

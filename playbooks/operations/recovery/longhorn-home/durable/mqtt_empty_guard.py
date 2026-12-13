@@ -48,6 +48,17 @@ def receiver_prefix(clone):
     return f"longhorn/backupstore/volumes/{h[:2]}/{h[2:4]}/{clone}/"
 
 
+def retry_store_labels(rec, tree, attempt):
+    """Make the failed empty publisher label valid without changing its digest."""
+    require(tree.get("csi-publisher") == "", "Original publisher is not the known failure")
+    values = {**rec, **tree, "csi-publisher": "unknown", "attempt": attempt}
+    require(
+        all(re.fullmatch(r"[0-9a-f]{64}", values.get(k, "")) for k in ("sha256", "csi-sha256")),
+        "Missing original filesystem digests",
+    )
+    return {"soyspray-" + key: value for key, value in values.items()}
+
+
 def retained_scratch_class(classes, pvc, pv, labels, expected_uid):
     """Admit only the pinned failed clone's class, never another active proof.
 
@@ -76,8 +87,8 @@ def retained_scratch_class(classes, pvc, pv, labels, expected_uid):
     return name
 
 
-def admit(backup, intent, backup_ticket, expected_labels, listing):
-    """Check the original immutable attempt and a complete exact-prefix listing."""
+def failed_attempt(backup, intent, backup_ticket, expected_labels):
+    """Identify the original failed attempt independently of receiver contents."""
     clone, point, attempt = intent["clone"], intent["point"], intent["attempt"]
     prefix = receiver_prefix(clone)
     require(re.fullmatch(r"[0-9a-f]{32}", attempt), "Invalid attempt")
@@ -101,8 +112,14 @@ def admit(backup, intent, backup_ticket, expected_labels, listing):
         in status.get("error", ""),
         "Failed backup or immutable lineage differs",
     )
+    return {"failed_uid": meta["uid"], "clone": clone, "point": point, "prefix": prefix}
+
+
+def admit(backup, intent, backup_ticket, expected_labels, listing):
+    """Check the original immutable attempt and a complete exact-prefix listing."""
+    result = failed_attempt(backup, intent, backup_ticket, expected_labels)
     require(
-        listing.get("Prefix") == prefix
+        listing.get("Prefix") == result["prefix"]
         and listing.get("IsTruncated") is False
         and listing.get("KeyCount") == 0
         and not listing.get("Contents")
@@ -110,10 +127,10 @@ def admit(backup, intent, backup_ticket, expected_labels, listing):
         and not listing.get("NextContinuationToken"),
         "Receiver prefix not proven empty",
     )
-    return {"failed_uid": meta["uid"], "clone": clone, "point": point, "prefix": prefix}
+    return result
 
 
-def check_locked(op, selected):
+def check_locked(op, selected, *, submitted=False):
     """Recheck the failed attempt and its source; caller holds the native lock.
 
     This is an admission check only. It intentionally neither removes the
@@ -177,13 +194,33 @@ def check_locked(op, selected):
     )
     backup = op.api.get("Backup", op.point, LH)
     require(backup, "Failed backup absent")
-    result = admit(
-        backup,
-        intent,
-        ticket,
-        {**op.labels, "backup-target": TARGET, "backup-volume": clone},
-        list_receiver(clone),
-    )
+    labels = {**op.labels, "backup-target": TARGET, "backup-volume": clone}
+    if submitted:
+        reservation = op.ticket("mqtt-retry-intent")
+        marker = op.ticket("mqtt-retry-submission")
+        pinned = op.ticket("mqtt-retry-object")
+        require(reservation and marker and pinned, "Retry evidence incomplete")
+        require(
+            marker == {"point": reservation["point"], "attempt": reservation["attempt"]},
+            "Retry submission marker changed",
+        )
+        store_labels = retry_store_labels(rec, tree, reservation["attempt"])
+        submitted_retry(
+            op.api.get("Backup", reservation["point"], LH),
+            reservation,
+            pinned,
+            labels,
+            store_labels,
+        )
+        result = failed_attempt(backup, intent, ticket, labels)
+        require(
+            all(reservation.get(k) == v for k, v in result.items() if k != "point")
+            and reservation.get("original-point") == result["point"]
+            and reservation.get("scratch-class-uid") == class_uid,
+            "Retry reservation no longer matches the original attempt",
+        )
+    else:
+        result = admit(backup, intent, ticket, labels, list_receiver(clone))
     op.lineage(rec, True)
     require(
         stable_identity(op.api, clone) == identity,
