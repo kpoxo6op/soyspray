@@ -27,6 +27,7 @@ sys.modules.update(
         "kubernetes.client.exceptions": exceptions,
     }
 )
+import pilot  # noqa: E402
 from pilot import Pilot, PilotError  # noqa: E402
 
 operation = types.ModuleType("operation")
@@ -108,3 +109,48 @@ assert op.api.get("PersistentVolumeClaim", name, op.ns) is None
 print(
     "Interrupted native StorageClass creation remained intact; two resumes refused another create"
 )
+
+# Separately exercise the successful production creation/binding code against
+# the native API. Admission is still substituted, so this is not a complete
+# guarded reconciliation proof.
+pilot.TARGET = "default"
+subprocess.run(["kubectl", "create", "namespace", "longhorn-proof-success"], check=True)
+
+
+class SuccessOp(Op):
+    ns = "longhorn-proof-success"
+    labels = {"soyspray.vip/fixture": "mqtt-restore"}
+    volume = Pilot.volume
+
+    def __init__(self):
+        super().__init__()
+        self.records["source-tree"] = {
+            "clone": Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
+        }
+
+    def object(self, kind, name, ns, **fields):
+        self.calls += 1
+        obj = {
+            "apiVersion": "storage.k8s.io/v1" if kind == "StorageClass" else "v1",
+            "kind": kind,
+            "metadata": {"name": name, "labels": self.labels},
+            **fields,
+        }
+        if ns:
+            obj["metadata"]["namespace"] = ns
+        subprocess.run(
+            ["kubectl", "create", "-f", "-"],
+            input=json.dumps(obj),
+            text=True,
+            check=True,
+            capture_output=True,
+        )
+
+
+success = SuccessOp()
+handle = guard.create_retry_restore(success, {})
+binding = success.ticket("mqtt-retry-restore-binding")
+assert binding["handle"] == handle and binding["backup-uid"] == "fixture-backup"
+assert success.calls == 2
+assert guard.create_retry_restore(success, {}) == handle and success.calls == 2
+print("Native archive-bound restore created, pinned and resumed without new objects")
