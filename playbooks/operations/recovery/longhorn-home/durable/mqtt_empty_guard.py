@@ -47,6 +47,34 @@ def receiver_prefix(clone):
     return f"longhorn/backupstore/volumes/{h[:2]}/{h[2:4]}/{clone}/"
 
 
+def retained_scratch_class(classes, pvc, pv, labels, expected_uid):
+    """Admit only the pinned failed clone's class, never another active proof.
+
+    This check alone does not authorize a retry or release the retained clone.
+    """
+    require(len(classes) == 1, "Unexpected durable scratch classes")
+    sc = classes[0]
+    meta = sc.get("metadata", {})
+    claim = pvc.get("metadata", {})
+    name = meta.get("name")
+    require(
+        meta.get("uid") == expected_uid
+        and expected_uid
+        and not meta.get("deletionTimestamp")
+        and matches(labels, meta.get("labels", {}))
+        and matches(labels, claim.get("labels", {}))
+        and not claim.get("deletionTimestamp")
+        and pvc.get("spec", {}).get("storageClassName") == name
+        and pvc.get("spec", {}).get("volumeName") == pv.get("metadata", {}).get("name")
+        and pv.get("spec", {}).get("storageClassName") == name
+        and pv.get("spec", {}).get("claimRef", {}).get("uid") == claim.get("uid")
+        and claim.get("uid")
+        and sc.get("provisioner") == "driver.longhorn.io",
+        "Retained scratch class or binding changed",
+    )
+    return name
+
+
 def admit(backup, intent, backup_ticket, expected_labels, listing):
     """Check the original immutable attempt and a complete exact-prefix listing."""
     clone, point, attempt = intent["clone"], intent["point"], intent["attempt"]

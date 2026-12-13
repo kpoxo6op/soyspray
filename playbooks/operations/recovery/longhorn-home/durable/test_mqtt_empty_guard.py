@@ -12,8 +12,33 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
-from mqtt_empty_guard import admit, receiver_prefix  # noqa: E402
+from mqtt_empty_guard import admit, receiver_prefix, retained_scratch_class  # noqa: E402
 from pilot import PilotError  # noqa: E402
+
+
+def test_retained_class_rejects_other_proofs_and_replaced_bindings():
+    labels = {"owner": "original"}
+    sc = {
+        "metadata": {"name": "clone", "uid": "sc-uid", "labels": labels},
+        "provisioner": "driver.longhorn.io",
+    }
+    pvc = {
+        "metadata": {"uid": "claim-uid", "labels": labels},
+        "spec": {"storageClassName": "clone", "volumeName": "pv"},
+    }
+    pv = {
+        "metadata": {"name": "pv"},
+        "spec": {"storageClassName": "clone", "claimRef": {"uid": "claim-uid"}},
+    }
+    assert retained_scratch_class([sc], pvc, pv, labels, "sc-uid") == "clone"
+    with pytest.raises(PilotError):
+        retained_scratch_class([sc, sc], pvc, pv, labels, "sc-uid")
+    with pytest.raises(PilotError):
+        retained_scratch_class([sc], pvc, pv, labels, "replaced")
+    changed = copy.deepcopy(pv)
+    changed["spec"]["claimRef"]["uid"] = "replacement"
+    with pytest.raises(PilotError):
+        retained_scratch_class([sc], pvc, changed, labels, "sc-uid")
 
 
 def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
