@@ -145,6 +145,7 @@ jobs:
             kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state != "Error"'
             (( SECONDS < deadline )); sleep 5
           done
+          python3 .github/workflows/mqtt-native-failed-admission.py after-retry
           kubectl -n longhorn-system get backup fixture-retry -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
       - name: Check interrupted restore creation fails closed
         run: python3 .github/workflows/mqtt-native-restore-interruption.py

@@ -31,7 +31,7 @@ def matches(expected, actual):
 
 pilot.require, pilot.matches = require, matches
 sys.modules["pilot"] = pilot
-from mqtt_empty_guard import admit, receiver_prefix  # noqa: E402
+from mqtt_empty_guard import admit, failed_attempt, receiver_prefix  # noqa: E402
 
 
 def kubectl(*args, data=None):
@@ -48,6 +48,24 @@ def kubectl(*args, data=None):
 volume = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
 point, attempt = "fixture-failed", "a" * 32
 labels = {"backup-target": "default", "backup-volume": volume}
+if len(sys.argv) > 1 and sys.argv[1] == "after-retry":
+    backup = kubectl("get", "backup", point, "-o", "json")
+    uid = Path(os.environ["RUNNER_TEMP"], "failed-backup-uid").read_text().strip()
+    intent = {"clone": volume, "point": point, "attempt": attempt}
+    ticket = {"uid": uid, "attempt": attempt}
+    assert failed_attempt(backup, intent, ticket, labels)["failed_uid"] == uid
+    prefix = receiver_prefix(volume)
+    receiver = Path("/srv/longhorn-fixture") / prefix.removeprefix("longhorn/")
+    files = [p for p in receiver.rglob("*") if p.is_file()] if receiver.exists() else []
+    assert files, "completed retry did not populate the exact receiver prefix"
+    listing = {"Prefix": prefix, "IsTruncated": False, "KeyCount": len(files)}
+    try:
+        admit(backup, intent, ticket, labels, listing)
+        raise AssertionError("populated receiver admitted a second initial submission")
+    except RuntimeError as exc:
+        assert "Receiver prefix" in str(exc)
+    print("Original failed UID retained; populated receiver rejects initial admission")
+    sys.exit(0)
 kubectl(
     "create",
     "-f",
@@ -98,6 +116,7 @@ files = [p for p in receiver.rglob("*") if p.is_file()] if receiver.exists() els
 listing = {"Prefix": prefix, "IsTruncated": False, "KeyCount": len(files)}
 intent = {"clone": volume, "point": point, "attempt": attempt}
 ticket = {"uid": backup["metadata"]["uid"], "attempt": attempt}
+Path(os.environ["RUNNER_TEMP"], "failed-backup-uid").write_text(ticket["uid"])
 result = admit(backup, intent, ticket, labels, listing)
 assert result["failed_uid"] == ticket["uid"]
 try:
