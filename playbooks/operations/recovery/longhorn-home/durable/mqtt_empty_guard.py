@@ -7,8 +7,34 @@ identities under the maintenance lock before any subsequent action.
 
 import hashlib
 import re
+import sys
 
 from pilot import matches, require
+
+
+def list_receiver(clone):
+    """List the exact clone prefix using only the installed receiver reader."""
+    import boto3
+    from botocore.config import Config
+
+    sys.path.insert(0, "/opt/soyspray-native-home")
+    import native
+
+    shared = native.load_common()
+    native.configure(shared, "longhorn")
+    identity = native.identity(shared, shared.seed(), "reader")
+    client = boto3.client(
+        "s3",
+        endpoint_url="https://192.168.20.10:9444",
+        region_name="us-east-1",
+        aws_access_key_id=identity["AWS_ACCESS_KEY_ID"],
+        aws_secret_access_key=identity["AWS_SECRET_ACCESS_KEY"],
+        verify="/etc/soyspray-seagate/tls/ca.pem",
+        config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 1}),
+    )
+    return client.list_objects_v2(
+        Bucket="longhorn-home", Prefix=receiver_prefix(clone), MaxKeys=1000
+    )
 
 
 def receiver_prefix(clone):
