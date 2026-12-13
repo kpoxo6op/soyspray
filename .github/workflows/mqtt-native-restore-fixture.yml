@@ -88,6 +88,7 @@ jobs:
             apk add --no-cache mosquitto mosquitto-clients
             printf "%s\n" "user root" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" > /tmp/seed.conf
             mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
+            trap '"'"'cat /tmp/seed.log >&2'"'"' EXIT
             for i in $(seq 1 25); do
               mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
               kill -0 "$pid"; sleep 1
