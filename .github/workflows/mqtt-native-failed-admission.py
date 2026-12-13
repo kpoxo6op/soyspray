@@ -45,6 +45,20 @@ def kubectl(*args, data=None):
     return json.loads(p.stdout) if p.stdout.strip() and data is None else None
 
 
+def receiver_files(prefix):
+    # Longhorn creates root-owned directories; Path.rglob silently skips
+    # unreadable directories on the runner and can falsely report emptiness.
+    root_dir = Path("/srv/longhorn-fixture")
+    result = subprocess.run(
+        ["sudo", "find", str(root_dir), "-type", "f", "-print0"],
+        check=True,
+        capture_output=True,
+    )
+    paths = [Path(os.fsdecode(p)) for p in result.stdout.split(b"\0") if p]
+    receiver = root_dir / prefix.removeprefix("longhorn/")
+    return [p for p in paths if receiver in p.parents], paths
+
+
 volume = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
 point, attempt = "fixture-failed", "a" * 32
 labels = {"backup-target": "default", "backup-volume": volume}
@@ -55,12 +69,9 @@ if len(sys.argv) > 1 and sys.argv[1] == "after-retry":
     ticket = {"uid": uid, "attempt": attempt}
     assert failed_attempt(backup, intent, ticket, labels)["failed_uid"] == uid
     prefix = receiver_prefix(volume)
-    receiver = Path("/srv/longhorn-fixture") / prefix.removeprefix("longhorn/")
-    files = [p for p in receiver.rglob("*") if p.is_file()] if receiver.exists() else []
+    files, paths = receiver_files(prefix)
     if not files:
-        root_dir = Path("/srv/longhorn-fixture")
-        paths = [str(p.relative_to(root_dir)) for p in root_dir.rglob("*") if p.is_file()]
-        raise AssertionError(f"completed retry missing from {receiver}; receiver files: {paths}")
+        raise AssertionError(f"completed retry missing from {prefix}; receiver files: {paths}")
     listing = {"Prefix": prefix, "IsTruncated": False, "KeyCount": len(files)}
     try:
         admit(backup, intent, ticket, labels, listing)
@@ -114,8 +125,7 @@ while True:
 
 prefix = receiver_prefix(volume)
 # The target is an NFS filesystem, so enumerate the complete exact prefix.
-receiver = Path("/srv/longhorn-fixture") / prefix.removeprefix("longhorn/")
-files = [p for p in receiver.rglob("*") if p.is_file()] if receiver.exists() else []
+files, _ = receiver_files(prefix)
 listing = {"Prefix": prefix, "IsTruncated": False, "KeyCount": len(files)}
 intent = {"clone": volume, "point": point, "attempt": attempt}
 ticket = {"uid": backup["metadata"]["uid"], "attempt": attempt}
