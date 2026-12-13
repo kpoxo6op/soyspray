@@ -86,8 +86,8 @@ export async function extractGuides() {
       chapters: frames.map(({ id, section, title }) => ({ id, section, title })),
     },
     {
-      slug: 'prius', title: 'Cool the Prius', summary: 'Test a cellular button pusher for a Prius key with remote air conditioning.',
-      path: '/prius/', store: 'explain.prius.done', link: 'id', pacing: 'manual',
+      slug: 'prius', title: 'Prius remote start', summary: 'Check starter compatibility, simulate a parked start and build a separate 4G monitor.',
+      path: '/prius/', store: 'explain.prius.parked.done', link: 'id', pacing: 'manual',
       chapters: JSON.parse(readFileSync(resolve(here, '../prius/chapters.json'), 'utf8')),
     },
     await networkGuide(),

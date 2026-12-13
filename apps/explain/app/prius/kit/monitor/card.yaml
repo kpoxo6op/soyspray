@@ -1,7 +1,7 @@
 type: vertical-stack
 cards:
   - type: entities
-    title: Prius · supervised bench
+    title: Prius · bench monitor
     entities:
       - entity: sensor.prius_air
         name: Cabin air
@@ -12,19 +12,6 @@ cards:
       - entity: sensor.prius_auxiliary
         name: Auxiliary supply
         secondary_info: last-changed
-      - entity: input_text.prius_command
-        name: Command status
-        type: simple-entity
-  - type: button
-    name: Hold to test the A/C button
-    icon: mdi:snowflake
-    tap_action:
-      action: none
-    hold_action:
-      action: perform-action
-      perform_action: script.prius_test_press
-      confirmation:
-        text: Is a helper beside the empty parked car with the key and dock?
   - type: button
     name: Request a GPS fix
     icon: mdi:crosshairs-gps
