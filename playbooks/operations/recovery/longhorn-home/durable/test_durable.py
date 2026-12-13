@@ -378,3 +378,21 @@ def test_independent_jellyfin_source_is_claim_specific(modules):
     api.get.return_value = None
     with pytest.raises(d.PilotError, match="Expected all original objects"):
         d.inspect(api, "jellyfin-config-v2", "seagate-jf-src")
+
+
+def test_unknown_publisher_is_storable_but_does_not_relax_digest(modules, monkeypatch):
+    m, _ = modules
+    monkeypatch.setattr(m, "list_resources", lambda *args: [])
+    publisher = m.publisher(Mock(), "node-1")
+    assert publisher == "unknown"
+    source = {
+        "bytes": "1",
+        "files": "1",
+        "entries": "1",
+        "sha256": "a" * 64,
+        "csi-sha256": "c" * 64,
+        "csi-publisher": publisher,
+    }
+    assert m.comparison(source, source)["strict-match"] == "true"
+    with pytest.raises(m.PilotError, match="digest differs"):
+        m.comparison(source, {**source, "sha256": "b" * 64})

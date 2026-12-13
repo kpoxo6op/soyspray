@@ -356,7 +356,7 @@ def publisher(api, node):
         )
     ]
     if len(active) != 1:
-        return ""
+        return "unknown"
     states = active[0].get("status", {}).get("containerStatuses", [])
     return (
         CSI_PUBLISHER
@@ -366,7 +366,7 @@ def publisher(api, node):
             and c["imageID"].removeprefix("docker.io/") == CSI_PUBLISHER
             for c in states
         )
-        else ""
+        else "unknown"
     )
 
 
