@@ -12,7 +12,11 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
-from mqtt_empty_guard import admit, receiver_prefix, retained_scratch_class  # noqa: E402
+from mqtt_empty_guard import (  # noqa: E402
+    admit,
+    receiver_prefix,
+    retained_scratch_class,
+)
 from pilot import PilotError  # noqa: E402
 
 
@@ -42,8 +46,9 @@ def test_retained_class_rejects_other_proofs_and_replaced_bindings():
 
 
 def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
-    import mqtt_empty_guard as guard
     from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
 
     operation = SimpleNamespace(
         LH="longhorn",
