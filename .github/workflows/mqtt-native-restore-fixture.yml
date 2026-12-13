@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/mqtt-native-restore-fixture.yml
+      - .github/workflows/mqtt-native-submit-proof.py
+      - playbooks/operations/recovery/longhorn-home/durable/mqtt_empty_guard.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -134,20 +136,13 @@ jobs:
           until kubectl -n longhorn-system get snapshot fixture-point -o json | jq -e '.status.readyToUse == true'; do
             (( SECONDS < deadline )); sleep 5
           done
-          kubectl -n longhorn-system apply -f - <<YAML
-          apiVersion: longhorn.io/v1beta2
-          kind: Backup
-          metadata:
-            name: fixture-point
-            labels: {backup-target: default, backup-volume: ${volume}}
-          spec: {snapshotName: fixture-point, backupMode: full, labels: {fixture: synthetic}}
-          YAML
+          python3 .github/workflows/mqtt-native-submit-proof.py
           deadline=$((SECONDS + 900))
-          until kubectl -n longhorn-system get backup fixture-point -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
-            kubectl -n longhorn-system get backup fixture-point -o json | jq -e '.status.state != "Error"'
+          until kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
+            kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state != "Error"'
             (( SECONDS < deadline )); sleep 5
           done
-          kubectl -n longhorn-system get backup fixture-point -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
+          kubectl -n longhorn-system get backup fixture-retry -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
       - name: Restore a distinct native volume and compare data
         run: |
           set -euxo pipefail
