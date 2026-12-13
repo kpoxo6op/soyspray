@@ -24,7 +24,7 @@ jobs:
             kill -TERM "$pid"; wait "$pid"
             test -s /seed/mosquitto.db
           '
-          sha256sum "$RUNNER_TEMP/mqtt-source/mosquitto.db" > "$RUNNER_TEMP/before"
+          sudo sha256sum "$RUNNER_TEMP/mqtt-source/mosquitto.db" > "$RUNNER_TEMP/before"
       - name: Verify restored broker data and preserve input
         run: |
           set -eu
@@ -36,5 +36,5 @@ jobs:
             -v "$RUNNER_TEMP/mqtt-source:/source:ro" \
             -v "$GITHUB_WORKSPACE/playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh:/probe:ro" \
             --entrypoint sh eclipse-mosquitto:2.0.18 -ec 'sh /probe; cat /dev/termination-log' | tee "$RUNNER_TEMP/result"
-          sha256sum -c "$RUNNER_TEMP/before"
+          sudo sha256sum -c "$RUNNER_TEMP/before"
           python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/result"
