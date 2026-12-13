@@ -28,7 +28,10 @@ jobs:
       - name: Verify restored broker data and preserve input
         run: |
           set -eu
+          touch "$RUNNER_TEMP/termination-log"
+          chmod 666 "$RUNNER_TEMP/termination-log"
           docker run --rm --network none --user 1883:1883 \
+            -v "$RUNNER_TEMP/termination-log:/dev/termination-log" \
             --tmpfs /work:uid=1883,gid=1883,mode=0700 \
             -v "$RUNNER_TEMP/mqtt-source:/source:ro" \
             -v "$GITHUB_WORKSPACE/playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh:/probe:ro" \
