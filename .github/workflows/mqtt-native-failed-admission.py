@@ -61,7 +61,11 @@ def receiver_files(prefix):
 
 volume = Path(os.environ["RUNNER_TEMP"], "clone-before").read_text().strip()
 point, attempt = "fixture-failed", "a" * 32
-labels = {"backup-target": "default", "backup-volume": volume}
+labels = {
+    "backup-target": "default",
+    "backup-volume": volume,
+    "soyspray.vip/durable-source": "fixture",
+}
 if len(sys.argv) > 1 and sys.argv[1] == "after-retry":
     backup = kubectl("get", "backup", point, "-o", "json")
     uid = Path(os.environ["RUNNER_TEMP"], "failed-backup-uid").read_text().strip()

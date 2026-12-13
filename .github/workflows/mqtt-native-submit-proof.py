@@ -38,7 +38,11 @@ reservation = {
     "attempt": "a" * 32,
     "clone": volume,
 }
-labels = {"backup-target": "default", "backup-volume": volume}
+labels = {
+    "backup-target": "default",
+    "backup-volume": volume,
+    "soyspray.vip/durable-source": "fixture",
+}
 store = {
     "soyspray-attempt": "a" * 32,
     "soyspray-clone": volume,

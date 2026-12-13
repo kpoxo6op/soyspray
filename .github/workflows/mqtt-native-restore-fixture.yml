@@ -6,6 +6,7 @@ on:
       - .github/workflows/mqtt-native-submit-proof.py
       - .github/workflows/mqtt-native-failed-admission.py
       - .github/workflows/mqtt-native-reconcile-denial.py
+      - .github/workflows/mqtt-native-locked-admission.py
       - .github/workflows/mqtt-native-restore-interruption.py
       - playbooks/operations/recovery/longhorn-home/durable/mqtt_empty_guard.py
   workflow_dispatch:
@@ -126,16 +127,16 @@ jobs:
           kubectl apply -f - <<YAML
           apiVersion: storage.k8s.io/v1
           kind: StorageClass
-          metadata: {name: fixture-full-clone}
+          metadata: {name: longhorn-proof-clone, labels: {soyspray.vip/durable-source: fixture}}
           provisioner: driver.longhorn.io
           parameters: {numberOfReplicas: "1", dataSource: "snap://${source}/fixture-source-point", cloneMode: "full-copy"}
           ---
           apiVersion: v1
           kind: PersistentVolumeClaim
-          metadata: {name: full-clone, namespace: longhorn-proof}
+          metadata: {name: longhorn-proof-clone, namespace: longhorn-proof, labels: {soyspray.vip/durable-source: fixture}}
           spec:
             accessModes: [ReadWriteOnce]
-            storageClassName: fixture-full-clone
+            storageClassName: longhorn-proof-clone
             resources: {requests: {storage: 1Gi}}
           ---
           apiVersion: v1
@@ -147,10 +148,10 @@ jobs:
                 image: alpine:3.22
                 command: [sh, -c, 'sleep 3600']
                 volumeMounts: [{name: data, mountPath: /data, readOnly: true}]
-            volumes: [{name: data, persistentVolumeClaim: {claimName: full-clone}}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: longhorn-proof-clone}}]
           YAML
           kubectl -n longhorn-proof wait pod/clone-reader --for=condition=Ready --timeout=600s
-          clone=$(kubectl -n longhorn-proof get pvc full-clone -o jsonpath='{.spec.volumeName}')
+          clone=$(kubectl -n longhorn-proof get pvc longhorn-proof-clone -o jsonpath='{.spec.volumeName}')
           test "$clone" != "$source"
           printf %s "$clone" > "$RUNNER_TEMP/clone-before"
           kubectl -n longhorn-system get volume "$clone" -o json | jq -e --arg source "$source" '
@@ -191,6 +192,7 @@ jobs:
           done
           python3 .github/workflows/mqtt-native-failed-admission.py
           python3 .github/workflows/mqtt-native-reconcile-denial.py
+          python3 .github/workflows/mqtt-native-locked-admission.py
           python3 .github/workflows/mqtt-native-submit-proof.py
           deadline=$((SECONDS + 900))
           until kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
