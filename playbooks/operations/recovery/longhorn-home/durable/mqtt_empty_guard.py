@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import sys
+import time
 from urllib.parse import urlencode
 
 from pilot import matches, require
@@ -343,16 +344,30 @@ def prepare_retry(op, selected):
     The caller holds the native lock. This does not submit a backup. A changed
     strict digest is rejected even when a normalized CSI digest would match.
     """
-    from operation import space_for_receiver
+    from operation import MIB, legacy_reader, reader_spec, space_for_receiver
 
     check_locked(op, selected)
     tree = op.ticket("source-tree")
-    # Durable.digest may reuse an existing hash-reader pod and its old init
-    # result. Never present that cached result as a fresh pre-submit hash.
-    require(
-        not op.api.get("Pod", op.ns + "-clone-hash", op.ns),
-        "Existing clone hash reader needs guarded refresh before retry",
-    )
+    # A previous init result is not a fresh digest. Remove only the exact
+    # owned reader, using the API's UID and resourceVersion preconditions.
+    name = op.ns + "-clone-hash"
+    old = op.api.get("Pod", name, op.ns)
+    if old:
+        spec = reader_spec(op.ns + "-clone", op.c["mib"] * MIB)
+        require(
+            matches(op.labels, old.get("metadata", {}).get("labels", {}))
+            and (
+                matches(spec, old.get("spec", {}))
+                or legacy_reader(old, op.ns + "-clone", op.c["mib"] * MIB)
+            ),
+            "Foreign clone hash reader",
+        )
+        op.api.remove("Pod", name, op.ns, op.labels, checked=old)
+        deadline = time.monotonic() + 120
+        while op.api.get("Pod", name, op.ns):
+            require(time.monotonic() < deadline, "Clone hash reader still releasing")
+            time.sleep(1)
+        check_locked(op, selected)
     observed = op.digest("clone", tree["clone"])
     require(
         all(observed.get(k) == tree.get(k) for k in ("sha256", "bytes", "files", "entries"))

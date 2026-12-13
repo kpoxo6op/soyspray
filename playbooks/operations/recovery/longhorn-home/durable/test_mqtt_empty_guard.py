@@ -376,13 +376,25 @@ def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypa
     observed = dict(tree)
     api = SimpleNamespace(get=Mock(return_value=None))
     op = SimpleNamespace(
-        api=api, ns="proof", c={}, ticket=lambda _: tree, digest=lambda *_: observed
+        api=api,
+        ns="proof",
+        c={"mib": 1},
+        labels={"owner": "proof"},
+        ticket=lambda _: tree,
+        digest=lambda *_: observed,
     )
     monkeypatch.setattr(guard, "check_locked", lambda *_: None)
     reserve = Mock(return_value={"attempt": "reserved"})
     monkeypatch.setattr(guard, "reserve_retry", reserve)
     monkeypatch.setitem(
-        sys.modules, "operation", SimpleNamespace(space_for_receiver=lambda *_: None)
+        sys.modules,
+        "operation",
+        SimpleNamespace(
+            space_for_receiver=lambda *_: None,
+            MIB=1048576,
+            reader_spec=lambda *_: {"safe": True},
+            legacy_reader=lambda *_: False,
+        ),
     )
     assert guard.prepare_retry(op, {}) == {"attempt": "reserved"}
     reserve.reset_mock()
@@ -391,7 +403,48 @@ def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypa
         guard.prepare_retry(op, {})
     reserve.assert_not_called()
     observed["sha256"] = tree["sha256"]
-    api.get.return_value = {"metadata": {"uid": "old-reader"}}
-    with pytest.raises(PilotError, match="guarded refresh"):
+    api.get.return_value = {
+        "metadata": {"uid": "old-reader", "labels": {"owner": "foreign"}},
+        "spec": {"safe": True},
+    }
+    with pytest.raises(PilotError, match="Foreign clone hash reader"):
         guard.prepare_retry(op, {})
     reserve.assert_not_called()
+
+
+def test_refresh_removes_only_pinned_reader_then_rechecks(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    tree = {"clone": "clone", "sha256": "a" * 64, "bytes": "1", "files": "1", "entries": "1"}
+    old = {
+        "metadata": {"uid": "old", "resourceVersion": "7", "labels": {"owner": "proof"}},
+        "spec": {"safe": True},
+    }
+    api = SimpleNamespace(get=Mock(side_effect=[old, None]), remove=Mock())
+    op = SimpleNamespace(
+        api=api,
+        ns="proof",
+        c={"mib": 1},
+        labels={"owner": "proof"},
+        ticket=lambda _: tree,
+        digest=Mock(return_value=tree),
+    )
+    check = Mock()
+    monkeypatch.setattr(guard, "check_locked", check)
+    monkeypatch.setattr(guard, "reserve_retry", lambda *_: {"attempt": "reserved"})
+    monkeypatch.setitem(
+        sys.modules,
+        "operation",
+        SimpleNamespace(
+            space_for_receiver=lambda *_: None,
+            MIB=1048576,
+            reader_spec=lambda *_: {"safe": True},
+            legacy_reader=lambda *_: False,
+        ),
+    )
+    assert guard.prepare_retry(op, {}) == {"attempt": "reserved"}
+    api.remove.assert_called_once_with("Pod", "proof-clone-hash", "proof", op.labels, checked=old)
+    assert check.call_count == 2
+    op.digest.assert_called_once_with("clone", "clone")
