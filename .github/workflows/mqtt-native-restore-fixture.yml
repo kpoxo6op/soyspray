@@ -70,9 +70,15 @@ jobs:
           kind: Pod
           metadata: {name: writer, namespace: longhorn-proof}
           spec:
+            initContainers:
+              - name: prepare-data
+                image: alpine:3.22
+                command: [sh, -c, 'chown 1883:1883 /data']
+                volumeMounts: [{name: data, mountPath: /data}]
             containers:
               - name: writer
-                image: alpine:3.22
+                image: eclipse-mosquitto:2.0.18
+                securityContext: {runAsUser: 1883, runAsGroup: 1883}
                 command: [sh, -c, 'sleep 3600']
                 volumeMounts: [{name: data, mountPath: /data}]
             volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
@@ -85,10 +91,8 @@ jobs:
         run: |
           set -euxo pipefail
           kubectl -n longhorn-proof exec writer -- sh -ec '
-            apk add --no-cache mosquitto mosquitto-clients >&2
-            chown mosquitto:mosquitto /data
             printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" "log_dest stderr" > /tmp/seed.conf
-            su -s /bin/sh mosquitto -c "exec mosquitto -c /tmp/seed.conf" >/tmp/seed.log 2>&1 & pid=$!
+            mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
             for i in $(seq 1 25); do
               mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
               if ! kill -0 "$pid" 2>/dev/null; then
