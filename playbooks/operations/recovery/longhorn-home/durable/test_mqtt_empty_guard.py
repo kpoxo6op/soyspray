@@ -629,3 +629,47 @@ def test_retry_filesystem_requires_restored_volume_before_digest(monkeypatch):
     assert guard.verify_retry_filesystem(op, {}) == "receipt"
     op.digest.assert_called_once_with("retry-restore", "scratch")
     record.assert_called_once()
+
+
+def test_broker_requires_pinned_filesystem_and_rechecks_lineage(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    records = {
+        "mqtt-retry-archive": {"uid": "backup"},
+        "mqtt-retry-restore-binding": {"handle": "scratch", "backup-uid": "backup"},
+        "mqtt-retry-restored": {"handle": "scratch", "backup-uid": "other"},
+        "source-tree": {"sha256": "tree"},
+        "broker-verified": {
+            "backup-uid": "backup",
+            "restore": "scratch",
+            "tree": "tree",
+            "source-uid": "source",
+            "captured": "time",
+        },
+    }
+    op = SimpleNamespace(ticket=records.get)
+    check = Mock()
+    broker = Mock()
+    monkeypatch.setattr(guard, "check_locked", check)
+    monkeypatch.setattr(guard, "record_retry_restore", Mock())
+    monkeypatch.setitem(sys.modules, "mosquitto", SimpleNamespace(broker_check=broker))
+    selected = {"source-uid": "source", "captured": "time"}
+    with pytest.raises(PilotError, match="pinned filesystem"):
+        guard.verify_retry_broker(op, selected)
+    broker.assert_not_called()
+    records["mqtt-retry-restored"]["backup-uid"] = "backup"
+    assert guard.verify_retry_broker(op, selected) == records["broker-verified"]
+    assert check.call_count == 3
+    broker.assert_called_once_with(
+        op,
+        "scratch",
+        records["mqtt-retry-archive"],
+        selected,
+        records["source-tree"],
+        role="retry-restore",
+    )
+    records["broker-verified"]["backup-uid"] = "replaced"
+    with pytest.raises(PilotError, match="broker proof"):
+        guard.verify_retry_broker(op, selected)

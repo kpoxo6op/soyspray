@@ -616,3 +616,38 @@ def verify_retry_filesystem(op, selected):
     observed = op.digest("retry-restore", handle)
     check_locked(op, selected, submitted=True)
     return record_retry_restore(op, handle, observed, archive)
+
+
+def verify_retry_broker(op, selected):
+    """Prove the pinned restore with the native broker while retaining scratch."""
+    from mosquitto import broker_check
+
+    check_locked(op, selected, submitted=True)
+    archive = op.ticket("mqtt-retry-archive")
+    binding = op.ticket("mqtt-retry-restore-binding")
+    restored = op.ticket("mqtt-retry-restored")
+    tree = op.ticket("source-tree")
+    require(
+        archive
+        and binding
+        and restored
+        and tree
+        and restored.get("backup-uid") == archive.get("uid")
+        and restored.get("handle") == binding.get("handle")
+        and binding.get("backup-uid") == archive.get("uid"),
+        "Require the pinned filesystem proof before broker verification",
+    )
+    record_retry_restore(op, binding["handle"], restored, archive)
+    broker_check(op, binding["handle"], archive, selected, tree, role="retry-restore")
+    check_locked(op, selected, submitted=True)
+    proof = op.ticket("broker-verified")
+    require(
+        proof
+        and proof.get("backup-uid") == archive["uid"]
+        and proof.get("restore") == binding["handle"]
+        and proof.get("tree") == tree["sha256"]
+        and proof.get("source-uid") == selected.get("source-uid")
+        and proof.get("captured") == selected.get("captured"),
+        "Native broker proof does not match the retry lineage",
+    )
+    return proof
