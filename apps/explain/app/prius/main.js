@@ -1,4 +1,5 @@
 import './style.css';
+import { monitorGuide, monitorDemo } from './monitor.js';
 import chapters from './chapters.json';
 import { dock } from './model.js';
 import { wiring, calibrate, rehearse } from './practice.js';
@@ -7,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 const key = 'explain.prius.done';
 const manual = 'https://manual.toyota.jp/pdf/prius/prius_201111.pdf#page=284';
 const datasheet = 'https://docs.particle.io/reference/datasheets/m-series/muon-datasheet/';
-const short = ['Key test', 'Parts & files', 'Print', 'Controller', 'Wiring', 'Alignment', 'Phone test'];
+const short = ['Key test', 'Parts & files', 'Print', 'Controller', 'Wiring', 'Alignment', 'Phone test', 'Dashboard'];
 const digits = (i) => String(i + 1).padStart(2, '0');
 const contents = [
   `<p class="introline">A/C means air conditioning. The car must already have Toyota’s remote cooling option. Copying a key can’t add that equipment.</p>
@@ -35,7 +36,7 @@ const contents = [
 <p>Enter prices in NZ dollars after currency conversion and delivery. The SIM costs nothing extra within the free allowance.</p>
 <div id="estimate"><label>Muon, delivered <input type="number" min="0" placeholder="NZ$" step=".01"></label><label>Servo <input type="number" min="0" value="4.39" step=".01"></label><label>Key or remote <input type="number" min="0" placeholder="NZ$" step=".01"></label><label>Power, wires and print <input type="number" min="0" placeholder="NZ$" step=".01"></label><output>Fill every row. Enter 0 for parts you own.</output></div></details>
 <h3>Files for the bench</h3>
-<div class="downloads"><a download href="dock.stl">Dock + guides <small>STL ↓</small></a><a download href="dock.scad">Adjust dimensions <small>SCAD ↓</small></a><a download href="cool.cpp">Servo firmware <small>C++ ↓</small></a></div>
+<div class="downloads"><a download href="dock.stl">Dock + guides <small>STL ↓</small></a><a download href="dock.scad">Adjust dimensions <small>SCAD ↓</small></a><a download href="cool.cpp">Servo firmware <small>C++ ↓</small></a><a href="#monitor">Optional telemetry + dashboard <small>Step 08 ↓</small></a></div>
 <p class="ref">Prototype files. Check the fit and movement on the bench. The page has no connection to your car.</p>`,
   `<p class="introline">The raised block carries the motor. Three loose stops locate the key so you can lift it out without undoing anything.</p>
 <div id="layout"></div>
@@ -81,6 +82,7 @@ particle flash YOUR_DEVICE cool.bin</pre>
 <details><summary>The arm moved, but the cabin stayed hot</summary><p>Try the key manually again. If it works, inspect the pad’s contact and make sure it completely releases. If it doesn’t, check the doors, bonnet, settings, battery charge and outside temperature. Cooling can finish early. A door opening ends it.</p></details>
 <details><summary>What do negative replies mean?</summary><p><b>−1</b> means busy or not armed. Wait for the pause to finish and start from “arm”. <b>−2</b> cancels a wrong or stale confirmation. <b>−3</b> means the servo output could not attach. Check the firmware target and D4. The board has no physical position sensor.</p></details>
 <details><summary>What can I use on my own today?</summary><p>Carry the key and hold A/C as you approach. If the car also has Toyota’s solar ventilation switch, enable it with the car switched on before parking. In enough sunlight the fan starts after about ten minutes. It replaces hot air with outside air. The A/C button then runs the compressor. <a href="https://manual.toyota.jp/pdf/prius/prius_201111.pdf#page=281">Toyota manual · pp. 279–280</a></p></details>`,
+  monitorGuide,
 ];
 
 $('chapters').innerHTML = chapters
@@ -154,6 +156,7 @@ $('estimate').oninput = () => {
     ? 'Estimated total · NZ$' + fields.reduce((sum, f) => sum + Number(f.value), 0).toFixed(2)
     : 'Fill every row with a nonnegative amount. Enter 0 for parts you own.';
 };
+monitorDemo();
 wiring($('wires'));
 calibrate($('alignment'));
 rehearse($('practice'));

@@ -3,6 +3,9 @@
 // D4 is physical pin 33. The servo needs a separate 5 V rail and common ground.
 #include "Particle.h"
 SYSTEM_MODE(AUTOMATIC);
+#if __has_include("telemetry.h")
+#include "telemetry.h"
+#endif
 
 Servo arm;
 constexpr int REST = 90;
@@ -39,6 +42,9 @@ int cool(String arg) {
 }
 
 void setup() {
+#if __has_include("telemetry.h")
+    monitor::setup();
+#endif
     arm.attach(D4);
     arm.write(REST);
     enter(Phase::Center);
@@ -46,6 +52,9 @@ void setup() {
 }
 
 void loop() {
+#if __has_include("telemetry.h")
+    monitor::poll(phase == Phase::Idle || phase == Phase::Wait);
+#endif
     const uint32_t elapsed = millis() - since;
     switch (phase) {
         case Phase::Center:

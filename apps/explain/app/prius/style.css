@@ -458,3 +458,44 @@ footer {
   color: var(--green);
   font-weight: bold;
 }
+#preview {
+  padding: 1.25em 1em;
+  background: #163c34;
+  color: white;
+  border-radius: 0.4em;
+  margin: 1em 0;
+}
+#preview small {
+  color: #aeead3;
+}
+#preview button {
+  color: white;
+}
+#preview button[aria-pressed='true'] {
+  background: #f3eee2;
+  color: #163c34;
+}
+#preview p {
+  margin-top: 1em;
+  font-size: 0.87em;
+}
+.values {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1.2em 0;
+  font-size: 0.85em;
+}
+.values b {
+  display: block;
+  font-size: 1.35em;
+}
+#budget input {
+  width: 40%;
+  max-width: 9em;
+  margin-left: auto;
+}
+@media (max-width: 480px) {
+  .values b {
+    font-size: 1.1em;
+  }
+}

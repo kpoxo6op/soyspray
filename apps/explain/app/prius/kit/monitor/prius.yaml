@@ -1,0 +1,92 @@
+# Home Assistant package. Keep every credential in secrets.yaml.
+rest:
+  - resource: !secret prius_sensors_url
+    headers:
+      Authorization: !secret prius_auth
+    timeout: 15
+    scan_interval: 300
+    sensor:
+      - name: Prius board
+        unique_id: prius_board_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        value_template: "{{ (value_json.result | from_json({})).get('board') }}"
+      - name: Prius air
+        unique_id: prius_air_temperature
+        device_class: temperature
+        unit_of_measurement: "°C"
+        value_template: "{{ (value_json.result | from_json({})).get('air') }}"
+      - name: Prius auxiliary
+        unique_id: prius_auxiliary_voltage
+        device_class: voltage
+        unit_of_measurement: V
+        value_template: "{{ (value_json.result | from_json({})).get('volts') }}"
+
+rest_command:
+  prius_press:
+    url: !secret prius_cool_url
+    method: post
+    headers:
+      Authorization: !secret prius_auth
+    content_type: application/x-www-form-urlencoded
+    payload: "arg={{ argument | urlencode }}"
+    timeout: 12
+  prius_fix:
+    url: !secret prius_locate_url
+    method: post
+    headers:
+      Authorization: !secret prius_auth
+    content_type: application/x-www-form-urlencoded
+    payload: "arg=fix"
+    timeout: 12
+  prius_position:
+    url: !secret prius_position_url
+    method: get
+    headers:
+      Authorization: !secret prius_auth
+    timeout: 15
+
+input_text:
+  prius_command:
+    name: Prius last request
+    initial: "No request yet"
+
+script:
+  prius_test_press:
+    alias: Prius supervised button test
+    mode: single
+    sequence:
+      - action: input_text.set_value
+        target: {entity_id: input_text.prius_command}
+        data: {value: "Unconfirmed. Check the dock before trying again."}
+      - action: rest_command.prius_press
+        data: {argument: arm}
+        response_variable: armed
+      - condition: template
+        value_template: >-
+          {{ armed.status == 200 and armed.content is mapping
+             and 1000 <= (armed.content.return_value | int(-1)) <= 9999 }}
+      - action: rest_command.prius_press
+        data:
+          argument: "{{ armed.content.return_value }}"
+        response_variable: pressed
+      - condition: template
+        value_template: >-
+          {{ pressed.status == 200 and pressed.content is mapping
+             and pressed.content.return_value == 1 }}
+      - action: input_text.set_value
+        target: {entity_id: input_text.prius_command}
+        data:
+          value: "Press accepted at {{ now().strftime('%H:%M:%S') }}. Cooling unverified."
+      - delay: "00:03:03"
+
+  prius_location_check:
+    alias: Prius request location
+    mode: single
+    sequence:
+      - action: rest_command.prius_fix
+        response_variable: requested
+      - condition: template
+        value_template: >-
+          {{ requested.status == 200 and requested.content is mapping
+             and requested.content.return_value == 1 }}
