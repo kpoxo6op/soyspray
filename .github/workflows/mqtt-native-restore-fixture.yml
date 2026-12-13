@@ -109,6 +109,55 @@ jobs:
           sudo chmod 644 "$RUNNER_TEMP/mqtt-seed/mosquitto.db"
           kubectl -n longhorn-proof cp "$RUNNER_TEMP/mqtt-seed/mosquitto.db" writer:/data/mosquitto.db
           kubectl -n longhorn-proof exec writer -- sh -ec 'sync; sha256sum /data/mosquitto.db' > "$RUNNER_TEMP/mqtt-before"
+      - name: Verify native full-copy source lineage
+        run: |
+          set -euxo pipefail
+          source=$(cat "$RUNNER_TEMP/volume-before")
+          kubectl -n longhorn-system apply -f - <<YAML
+          apiVersion: longhorn.io/v1beta2
+          kind: Snapshot
+          metadata: {name: fixture-source-point}
+          spec: {volume: ${source}, createSnapshot: true}
+          YAML
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get snapshot fixture-source-point -o json | jq -e '.status.readyToUse == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+          kubectl apply -f - <<YAML
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata: {name: fixture-full-clone}
+          provisioner: driver.longhorn.io
+          parameters: {numberOfReplicas: "1", dataSource: "snap://${source}/fixture-source-point", cloneMode: "full-copy"}
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: full-clone, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: fixture-full-clone
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: clone-reader, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: reader
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data, readOnly: true}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: full-clone}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/clone-reader --for=condition=Ready --timeout=600s
+          clone=$(kubectl -n longhorn-proof get pvc full-clone -o jsonpath='{.spec.volumeName}')
+          test "$clone" != "$source"
+          kubectl -n longhorn-system get volume "$clone" -o json | jq -e --arg source "$source" '
+            .spec.dataSource == ("snap://" + $source + "/fixture-source-point") and
+            .spec.cloneMode == "full-copy" and .status.cloneStatus.state == "completed" and
+            .status.cloneStatus.sourceVolume == $source and .status.cloneStatus.snapshot == "fixture-source-point"'
+          kubectl -n longhorn-proof exec clone-reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-clone"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-clone"
       - name: Create isolated NFS backup target
         run: |
           set -euxo pipefail
