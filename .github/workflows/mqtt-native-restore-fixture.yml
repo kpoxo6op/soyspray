@@ -86,10 +86,10 @@ jobs:
           set -euxo pipefail
           sudo apt-get install -y nfs-kernel-server
           sudo mkdir -p /srv/longhorn-fixture
-          echo '/srv/longhorn-fixture 127.0.0.1(rw,sync,no_subtree_check,no_root_squash) 10.0.0.0/8(rw,sync,no_subtree_check,no_root_squash)' | sudo tee /etc/exports.d/fixture.exports
+          host_ip=$(hostname -I | awk '{print $1}')
+          echo "/srv/longhorn-fixture ${host_ip}(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports.d/fixture.exports
           sudo exportfs -ra
           sudo systemctl restart nfs-kernel-server
-          host_ip=$(hostname -I | awk '{print $1}')
           kubectl -n longhorn-system patch backuptarget default --type=merge -p "{\"spec\":{\"backupTargetURL\":\"nfs://${host_ip}:/srv/longhorn-fixture\"}}"
           deadline=$((SECONDS + 300))
           until kubectl -n longhorn-system get backuptarget default -o json | jq -e '.status.available == true'; do
