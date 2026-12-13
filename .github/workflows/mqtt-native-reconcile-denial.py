@@ -59,8 +59,7 @@ def backups():
         text=True,
     )
     return {
-        (b["metadata"]["name"], b["metadata"]["uid"])
-        for b in json.loads(result.stdout)["items"]
+        (b["metadata"]["name"], b["metadata"]["uid"]) for b in json.loads(result.stdout)["items"]
     }
 
 
