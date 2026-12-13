@@ -195,7 +195,7 @@ jobs:
             containers:
               - name: broker
                 image: eclipse-mosquitto:2.0.18
-                command: [sh, /probe/mosquitto-check.sh]
+                command: [sh, -c, "sh /probe/mosquitto-check.sh || { cat /work/broker.log; exit 1; }"]
                 securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
                 volumeMounts:
                   - {name: source, mountPath: /source, readOnly: true}
