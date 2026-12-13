@@ -88,6 +88,40 @@ def retained_scratch_class(classes, pvc, pv, labels, expected_uid):
     return name
 
 
+def retained_restore_class(op, classes, archive):
+    """Admit a second scratch class only when its complete binding is pinned.
+
+    An interrupted creation without a receipt remains unresolved and fails
+    closed. This check never creates or removes either scratch volume.
+    """
+    receipt = op.ticket("mqtt-retry-restore-binding")
+    require(
+        receipt and archive and receipt.get("backup-uid") == archive.get("uid"),
+        "Restore binding is not pinned to the retry archive",
+    )
+    name = op.ns + "-retry-restore"
+    require(len(classes) == 1, "Unexpected additional scratch classes")
+    sc = classes[0]
+    meta = sc.get("metadata", {})
+    pvc = op.api.get("PersistentVolumeClaim", name, op.ns)
+    require(
+        meta.get("name") == name
+        and meta.get("uid") == receipt.get("class-uid")
+        and meta.get("uid")
+        and not meta.get("deletionTimestamp")
+        and matches(op.labels, meta.get("labels", {}))
+        and sc.get("provisioner") == "driver.longhorn.io"
+        and sc.get("parameters", {}).get("fromBackup") == archive.get("url")
+        and pvc
+        and pvc.get("metadata", {}).get("uid") == receipt.get("claim-uid")
+        and not pvc.get("metadata", {}).get("deletionTimestamp")
+        and matches(op.labels, pvc.get("metadata", {}).get("labels", {}))
+        and op.volume(pvc, name, archive["url"]) == receipt.get("handle"),
+        "Restore scratch identity or archive binding changed",
+    )
+    return receipt["handle"]
+
+
 def failed_attempt(backup, intent, backup_ticket, expected_labels):
     """Identify the original failed attempt independently of receiver contents."""
     clone, point, attempt = intent["clone"], intent["point"], intent["attempt"]

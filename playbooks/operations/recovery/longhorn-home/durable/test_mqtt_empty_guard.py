@@ -85,6 +85,39 @@ def test_retained_class_rejects_other_proofs_and_replaced_bindings():
         retained_scratch_class([sc], pvc, changed, labels, "sc-uid")
 
 
+def test_restore_binding_requires_pinned_archive_and_live_claim():
+    from types import SimpleNamespace
+
+    from mqtt_empty_guard import retained_restore_class
+
+    archive = {"uid": "backup", "url": "s3://exact-archive"}
+    receipt = {"backup-uid": "backup", "class-uid": "sc", "claim-uid": "pvc", "handle": "vol"}
+    labels = {"owner": "proof"}
+    sc = {
+        "metadata": {"name": "ns-retry-restore", "uid": "sc", "labels": labels},
+        "provisioner": "driver.longhorn.io",
+        "parameters": {"fromBackup": archive["url"]},
+    }
+    pvc = {"metadata": {"uid": "pvc", "labels": labels}}
+    op = SimpleNamespace(
+        ns="ns",
+        labels=labels,
+        ticket=lambda _: receipt,
+        api=SimpleNamespace(get=lambda *args: pvc),
+        volume=lambda *args: "vol",
+    )
+    assert retained_restore_class(op, [sc], archive) == "vol"
+    changed = copy.deepcopy(sc)
+    changed["parameters"]["fromBackup"] = "s3://other"
+    with pytest.raises(PilotError):
+        retained_restore_class(op, [changed], archive)
+    with pytest.raises(PilotError):
+        retained_restore_class(op, [sc, sc], archive)
+    pvc["metadata"]["uid"] = "replaced"
+    with pytest.raises(PilotError):
+        retained_restore_class(op, [sc], archive)
+
+
 def test_retry_labels_preserve_both_original_digests():
     from mqtt_empty_guard import retry_store_labels
 
