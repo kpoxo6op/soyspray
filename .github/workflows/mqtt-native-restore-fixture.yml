@@ -4,6 +4,7 @@ on:
     paths:
       - .github/workflows/mqtt-native-restore-fixture.yml
       - .github/workflows/mqtt-native-submit-proof.py
+      - .github/workflows/mqtt-native-failed-admission.py
       - .github/workflows/mqtt-native-restore-interruption.py
       - playbooks/operations/recovery/longhorn-home/durable/mqtt_empty_guard.py
   workflow_dispatch:
@@ -137,6 +138,7 @@ jobs:
           until kubectl -n longhorn-system get snapshot fixture-point -o json | jq -e '.status.readyToUse == true'; do
             (( SECONDS < deadline )); sleep 5
           done
+          python3 .github/workflows/mqtt-native-failed-admission.py
           python3 .github/workflows/mqtt-native-submit-proof.py
           deadline=$((SECONDS + 900))
           until kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
