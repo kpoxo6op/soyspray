@@ -31,10 +31,10 @@ operation.LH = "longhorn-system"
 sys.modules["operation"] = operation
 from mqtt_empty_guard import submit_once  # noqa: E402
 
-volume = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
+volume = Path(os.environ["RUNNER_TEMP"], "clone-before").read_text().strip()
 reservation = {
     "point": "fixture-retry",
-    "original-point": "fixture-point",
+    "original-point": "fixture-failed",
     "attempt": "a" * 32,
     "clone": volume,
 }

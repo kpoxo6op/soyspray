@@ -152,6 +152,7 @@ jobs:
           kubectl -n longhorn-proof wait pod/clone-reader --for=condition=Ready --timeout=600s
           clone=$(kubectl -n longhorn-proof get pvc full-clone -o jsonpath='{.spec.volumeName}')
           test "$clone" != "$source"
+          printf %s "$clone" > "$RUNNER_TEMP/clone-before"
           kubectl -n longhorn-system get volume "$clone" -o json | jq -e --arg source "$source" '
             .spec.dataSource == ("snap://" + $source + "/fixture-source-point") and
             .spec.cloneMode == "full-copy" and .status.cloneStatus.state == "completed" and

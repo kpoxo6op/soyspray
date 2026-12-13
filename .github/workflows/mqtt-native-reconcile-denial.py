@@ -116,7 +116,7 @@ class ChangedSnapshot(ChangedSource):
 
     def ticket(self, name, value=None):
         assert value is None, "changed snapshot must not write receipts"
-        clone = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
+        clone = Path(os.environ["RUNNER_TEMP"], "clone-before").read_text().strip()
         records = {
             "source-point": {"source": "fixture"},
             "source-tree": {"clone": clone},

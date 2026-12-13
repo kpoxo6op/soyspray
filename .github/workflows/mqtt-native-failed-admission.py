@@ -59,7 +59,7 @@ def receiver_files(prefix):
     return [p for p in paths if receiver in p.parents], paths
 
 
-volume = Path(os.environ["RUNNER_TEMP"], "volume-before").read_text().strip()
+volume = Path(os.environ["RUNNER_TEMP"], "clone-before").read_text().strip()
 point, attempt = "fixture-failed", "a" * 32
 labels = {"backup-target": "default", "backup-volume": volume}
 if len(sys.argv) > 1 and sys.argv[1] == "after-retry":
