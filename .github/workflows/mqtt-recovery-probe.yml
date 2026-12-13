@@ -1,0 +1,37 @@
+name: Isolated MQTT broker recovery probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mqtt-recovery-probe.yml
+      - playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh
+permissions:
+  contents: read
+jobs:
+  broker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create synthetic persisted broker state
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/mqtt-source"
+          chmod 777 "$RUNNER_TEMP/mqtt-source"
+          docker run --rm --network none --user 1883:1883 -v "$RUNNER_TEMP/mqtt-source:/seed" --entrypoint sh eclipse-mosquitto:2.0.18 -ec '
+            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /seed/" "autosave_interval 0" > /tmp/seed.conf
+            mosquitto -c /tmp/seed.conf > /tmp/seed.log 2>&1 & pid=$!
+            for i in $(seq 1 25); do mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break; kill -0 "$pid"; sleep 1; done
+            kill -TERM "$pid"; wait "$pid"
+            test -s /seed/mosquitto.db
+          '
+          sha256sum "$RUNNER_TEMP/mqtt-source/mosquitto.db" > "$RUNNER_TEMP/before"
+      - name: Verify restored broker data and preserve input
+        run: |
+          set -eu
+          docker run --rm --network none --user 1883:1883 \
+            --tmpfs /work:uid=1883,gid=1883,mode=0700 \
+            -v "$RUNNER_TEMP/mqtt-source:/source:ro" \
+            -v "$GITHUB_WORKSPACE/playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh:/probe:ro" \
+            --entrypoint sh eclipse-mosquitto:2.0.18 -ec 'sh /probe; cat /dev/termination-log' | tee "$RUNNER_TEMP/result"
+          sha256sum -c "$RUNNER_TEMP/before"
+          python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/result"
