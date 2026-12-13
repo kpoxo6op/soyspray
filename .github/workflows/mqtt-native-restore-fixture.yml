@@ -181,7 +181,10 @@ jobs:
           set -euxo pipefail
           kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-restored"
           cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-restored"
-          kubectl -n longhorn-proof create configmap broker-probe --from-file=playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh
+          # Synthetic data only: retain the broker exit status for fixture diagnosis.
+          sed 's/kill -0 "\$broker"/kill -0 "\$broker" || { rc=0; wait "\$broker" || rc=$?; echo "broker exit: $rc" >&2; exit 1; }/' \
+            playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh > "$RUNNER_TEMP/mosquitto-check.sh"
+          kubectl -n longhorn-proof create configmap broker-probe --from-file="$RUNNER_TEMP/mosquitto-check.sh"
           node=$(kubectl -n longhorn-proof get pod reader -o jsonpath='{.spec.nodeName}')
           kubectl apply -f - <<YAML
           apiVersion: v1
