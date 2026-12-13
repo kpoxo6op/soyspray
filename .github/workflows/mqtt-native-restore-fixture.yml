@@ -1,0 +1,165 @@
+name: Isolated native MQTT restore foundation
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mqtt-native-restore-fixture.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable runner-kernel Kubernetes 1.35 host
+        run: |
+          set -euxo pipefail
+          # This is a GitHub-hosted ephemeral VM, not a nested kind node.
+          test "${GITHUB_ACTIONS}" = true
+          test ! -e "$HOME/.kube/config"
+          sudo modprobe iscsi_tcp
+          sudo apt-get update
+          sudo apt-get install -y open-iscsi nfs-common
+          sudo systemctl enable --now iscsid.socket iscsid.service
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/k3s" 'https://github.com/k3s-io/k3s/releases/download/v1.35.4%2Bk3s1/k3s'
+          echo '080498ece50acdaf23fe5d736f41c616e276a89a4e5605a3f274f39b0fcee85b  '"$RUNNER_TEMP/k3s" | sha256sum -c
+          sudo install -m 0755 "$RUNNER_TEMP/k3s" /usr/local/bin/k3s
+          sudo systemd-run --unit=fixture-k3s --property=Restart=no /usr/local/bin/k3s server --write-kubeconfig-mode=0644 --disable=traefik --disable=servicelb --disable=metrics-server
+          for n in $(seq 1 120); do
+            if test -s /etc/rancher/k3s/k3s.yaml && KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl get nodes >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          mkdir -p "$HOME/.kube"
+          cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          for n in $(seq 1 120); do
+            if [ "$(kubectl get nodes -o name | wc -l)" -ge 1 ]; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          kubectl wait node --all --for=condition=Ready --timeout=300s
+          kubectl version
+          kubectl get nodes -o wide
+      - name: Install current manager and create data
+        run: |
+          set -euxo pipefail
+          helm repo add longhorn https://charts.longhorn.io
+          helm repo update
+          helm install longhorn longhorn/longhorn --namespace longhorn-system --create-namespace --version 1.11.3 --set-string defaultSettings.defaultReplicaCount=2 --set-string defaultSettings.replicaSoftAntiAffinity=true --set-string defaultSettings.replicaDiskSoftAntiAffinity=true --set persistence.defaultClassReplicaCount=2 --wait --timeout 10m
+          kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          for n in $(seq 1 120); do
+            if kubectl -n longhorn-system get daemonset longhorn-csi-plugin >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle > "$RUNNER_TEMP/old-ca"
+          kubectl create namespace longhorn-proof
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: proof, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: longhorn
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: writer, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: writer
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/writer --for=condition=Ready --timeout=600s
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-before"
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-before"
+          kubectl -n longhorn-proof exec writer -- sh -c 'printf "longhorn-direct-upgrade-fixture\\n" > /data/marker; sync; sha256sum /data/marker' > "$RUNNER_TEMP/data-before"
+      - name: Create isolated NFS backup target
+        run: |
+          set -euxo pipefail
+          sudo apt-get install -y nfs-kernel-server
+          sudo mkdir -p /srv/longhorn-fixture
+          echo '/srv/longhorn-fixture 127.0.0.1(rw,sync,no_subtree_check,no_root_squash) 10.0.0.0/8(rw,sync,no_subtree_check,no_root_squash)' | sudo tee /etc/exports.d/fixture.exports
+          sudo exportfs -ra
+          sudo systemctl restart nfs-kernel-server
+          host_ip=$(hostname -I | awk '{print $1}')
+          kubectl -n longhorn-system patch backuptarget default --type=merge -p "{\"spec\":{\"backupTargetURL\":\"nfs://${host_ip}:/srv/longhorn-fixture\"}}"
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get backuptarget default -o json | jq -e '.status.available == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+      - name: Create native snapshot and backup
+        run: |
+          set -euxo pipefail
+          volume=$(cat "$RUNNER_TEMP/volume-before")
+          kubectl -n longhorn-system apply -f - <<YAML
+          apiVersion: longhorn.io/v1beta2
+          kind: Snapshot
+          metadata: {name: fixture-point}
+          spec: {volume: ${volume}, createSnapshot: true}
+          YAML
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get snapshot fixture-point -o json | jq -e '.status.readyToUse == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+          kubectl -n longhorn-system apply -f - <<YAML
+          apiVersion: longhorn.io/v1beta2
+          kind: Backup
+          metadata:
+            name: fixture-point
+            labels: {backup-target: default, backup-volume: ${volume}}
+          spec: {snapshotName: fixture-point, backupMode: full, labels: {fixture: synthetic}}
+          YAML
+          deadline=$((SECONDS + 900))
+          until kubectl -n longhorn-system get backup fixture-point -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
+            kubectl -n longhorn-system get backup fixture-point -o json | jq -e '.status.state != "Error"'
+            (( SECONDS < deadline )); sleep 5
+          done
+          kubectl -n longhorn-system get backup fixture-point -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
+      - name: Restore a distinct native volume and compare data
+        run: |
+          set -euxo pipefail
+          url=$(cat "$RUNNER_TEMP/backup-url")
+          kubectl apply -f - <<YAML
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata: {name: fixture-restore}
+          provisioner: driver.longhorn.io
+          parameters: {numberOfReplicas: "1", fromBackup: "${url}"}
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: restored, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: fixture-restore
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: reader, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: reader
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data, readOnly: true}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: restored}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/reader --for=condition=Ready --timeout=600s
+          test "$(kubectl -n longhorn-proof get pvc restored -o jsonpath='{.spec.volumeName}')" != "$(cat "$RUNNER_TEMP/volume-before")"
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/marker > "$RUNNER_TEMP/data-restored"
+          cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-restored"
+      - name: Collect failure diagnostics
+        if: failure()
+        run: |
+          kubectl -n longhorn-system get backuptargets,backups,snapshots,volumes,engines,replicas -o wide || true
+          kubectl -n longhorn-proof get pods,pvc -o wide || true
+          kubectl -n longhorn-system logs -l app=longhorn-manager --tail=120 || true
