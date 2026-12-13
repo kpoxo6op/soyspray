@@ -46,7 +46,11 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
     from types import SimpleNamespace
 
     operation = SimpleNamespace(
-        LH="longhorn", TARGET="home", stable_identity=lambda *_: ("engine", "replica")
+        LH="longhorn",
+        TARGET="home",
+        TAG="tag",
+        path=lambda _: "/classes",
+        stable_identity=lambda *_: ("engine", "replica"),
     )
     monkeypatch.setitem(sys.modules, "operation", operation)
 
@@ -85,9 +89,24 @@ def test_locked_check_rejects_replaced_clone_or_changed_topology(monkeypatch):
         "spec": {"volume": clone},
         "status": {"readyToUse": True},
     }
+    sc = {
+        "metadata": {"name": "class", "uid": "sc-uid", "labels": op.labels},
+        "provisioner": "driver.longhorn.io",
+    }
+    pvc = {
+        "metadata": {"uid": "claim-uid", "labels": op.labels},
+        "spec": {"storageClassName": "class", "volumeName": clone},
+    }
+    pv = {
+        "metadata": {"name": clone},
+        "spec": {"storageClassName": "class", "claimRef": {"uid": "claim-uid"}},
+    }
+    op.api.request.return_value = {"items": [sc]}
     op.api.get.side_effect = lambda kind, *args: {
         "Volume": volume,
         "Snapshot": snapshot,
+        "PersistentVolumeClaim": pvc,
+        "PersistentVolume": pv,
     }.get(kind, {"present": True})
     monkeypatch.setattr(operation, "stable_identity", lambda *_: ("engine", "replica"))
     monkeypatch.setattr(guard, "list_receiver", lambda _: {})

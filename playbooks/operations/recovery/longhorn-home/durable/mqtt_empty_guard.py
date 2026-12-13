@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import sys
+from urllib.parse import urlencode
 
 from pilot import matches, require
 
@@ -118,7 +119,7 @@ def check_locked(op, selected):
     This is an admission check only. It intentionally neither removes the
     original scratch nor creates a replacement backup.
     """
-    from operation import LH, TARGET, stable_identity
+    from operation import LH, TAG, TARGET, path, stable_identity
 
     ns = op.api.get("Namespace", op.ns)
     require(ns, "Original proof namespace absent")
@@ -148,6 +149,14 @@ def check_locked(op, selected):
     require(
         pvc and op.volume(pvc, op.ns + "-clone", "") == clone, "Clone binding changed"
     )
+    classes = op.api.request(
+        "GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG})
+    )["items"]
+    require(len(classes) == 1, "Unexpected durable scratch classes")
+    class_uid = classes[0].get("metadata", {}).get("uid")
+    pv = op.api.get("PersistentVolume", clone)
+    require(pv, "Retained scratch PV absent")
+    retained_scratch_class(classes, pvc, pv, op.labels, class_uid)
     volume = op.api.get("Volume", clone, LH)
     require(
         volume
@@ -182,4 +191,15 @@ def check_locked(op, selected):
         stable_identity(op.api, clone) == identity,
         "Clone topology changed during receiver check",
     )
+    again = op.api.request(
+        "GET", path("StorageClass") + "?" + urlencode({"labelSelector": TAG})
+    )["items"]
+    retained_scratch_class(
+        again,
+        op.api.get("PersistentVolumeClaim", op.ns + "-clone", op.ns),
+        op.api.get("PersistentVolume", clone),
+        op.labels,
+        class_uid,
+    )
+    result["scratch-class-uid"] = class_uid
     return result
