@@ -79,7 +79,13 @@ jobs:
               - name: writer
                 image: eclipse-mosquitto:2.0.18
                 securityContext: {runAsUser: 1883, runAsGroup: 1883}
-                command: [sh, -c, 'sleep 3600']
+                command:
+                  - sh
+                  - -ec
+                  - |
+                    printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' \
+                      'persistence true' 'persistence_location /data/' 'autosave_interval 0' > /tmp/seed.conf
+                    exec mosquitto -v -c /tmp/seed.conf
                 volumeMounts: [{name: data, mountPath: /data}]
             volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
           YAML
@@ -90,25 +96,17 @@ jobs:
       - name: Seed synthetic persisted MQTT state
         run: |
           set -euxo pipefail
-          kubectl -n longhorn-proof exec writer -- sh -ec '
-            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /data/" "autosave_interval 0" "log_dest stderr" > /tmp/seed.conf
-            mosquitto -c /tmp/seed.conf >/tmp/seed.log 2>&1 & pid=$!
-            for i in $(seq 1 25); do
-              mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break
-              if ! kill -0 "$pid" 2>/dev/null; then
-                wait "$pid" || rc=$?
-                echo "seed broker exited: ${rc:-0}" >&2
-                cat /tmp/seed.log >&2
-                exit 1
-              fi
-              sleep 1
-            done
-            kill -TERM "$pid"; wait "$pid"
-            test -s /data/mosquitto.db
-            chmod 644 /data/mosquitto.db
-            sync
-            sha256sum /data/mosquitto.db
-          ' > "$RUNNER_TEMP/mqtt-before"
+          deadline=$((SECONDS + 60))
+          until kubectl -n longhorn-proof exec writer -- mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic; do
+            (( SECONDS < deadline )); sleep 1
+          done
+          # SIGUSR1 requests a persistence save while keeping the pod and volume attached.
+          kubectl -n longhorn-proof exec writer -- kill -USR1 1
+          deadline=$((SECONDS + 60))
+          until kubectl -n longhorn-proof exec writer -- test -s /data/mosquitto.db; do
+            (( SECONDS < deadline )); sleep 1
+          done
+          kubectl -n longhorn-proof exec writer -- sh -ec 'chmod 644 /data/mosquitto.db; sync; sha256sum /data/mosquitto.db' > "$RUNNER_TEMP/mqtt-before"
       - name: Create isolated NFS backup target
         run: |
           set -euxo pipefail
@@ -206,7 +204,7 @@ jobs:
       - name: Collect failure diagnostics
         if: failure()
         run: |
-          kubectl -n longhorn-proof exec writer -- sh -c 'cat /tmp/seed.conf /tmp/seed.log; ps' || true
+          kubectl -n longhorn-proof logs writer --all-containers=true || true
           kubectl -n longhorn-system get backuptargets,backups,snapshots,volumes,engines,replicas -o wide || true
           kubectl -n longhorn-proof get pods,pvc -o wide || true
           kubectl -n longhorn-system logs -l app=longhorn-manager --tail=120 || true
