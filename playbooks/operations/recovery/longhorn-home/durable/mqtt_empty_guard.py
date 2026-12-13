@@ -335,3 +335,23 @@ def submit_once(op, reservation, labels, store_labels):
     pinned = op.ticket("mqtt-retry-object", candidate)
     require(pinned == candidate, "Retry Backup UID changed")
     return submitted_retry(backup, reservation, pinned, labels, store_labels)
+
+
+def prepare_retry(op, selected):
+    """Recheck capacity and the retained filesystem before reserving a retry.
+
+    The caller holds the native lock. This does not submit a backup. A changed
+    strict digest is rejected even when a normalized CSI digest would match.
+    """
+    from operation import space_for_receiver
+
+    check_locked(op, selected)
+    tree = op.ticket("source-tree")
+    observed = op.digest("clone", tree["clone"])
+    require(
+        all(observed.get(k) == tree.get(k) for k in ("sha256", "bytes", "files", "entries"))
+        and re.fullmatch(r"[0-9a-f]{64}", tree.get("sha256", "")),
+        "Retained clone strict filesystem evidence changed",
+    )
+    space_for_receiver(op.api, op.c)
+    return reserve_retry(op, selected)

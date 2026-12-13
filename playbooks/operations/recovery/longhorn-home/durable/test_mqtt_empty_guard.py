@@ -325,3 +325,25 @@ def test_interrupted_create_never_automatically_submits_twice(monkeypatch):
     with pytest.raises(PilotError, match="UID changed"):
         submit_once(op, reservation, labels, stored)
     assert api.ensure.call_count == 1
+
+
+def test_prepare_retry_rejects_changed_strict_digest_before_reservation(monkeypatch):
+    from types import SimpleNamespace
+
+    import mqtt_empty_guard as guard
+
+    tree = {"clone": "clone", "sha256": "a" * 64, "bytes": "1", "files": "1", "entries": "1"}
+    observed = dict(tree)
+    op = SimpleNamespace(api=object(), c={}, ticket=lambda _: tree, digest=lambda *_: observed)
+    monkeypatch.setattr(guard, "check_locked", lambda *_: None)
+    reserve = Mock(return_value={"attempt": "reserved"})
+    monkeypatch.setattr(guard, "reserve_retry", reserve)
+    monkeypatch.setitem(
+        sys.modules, "operation", SimpleNamespace(space_for_receiver=lambda *_: None)
+    )
+    assert guard.prepare_retry(op, {}) == {"attempt": "reserved"}
+    reserve.reset_mock()
+    observed["sha256"] = "b" * 64
+    with pytest.raises(PilotError):
+        guard.prepare_retry(op, {})
+    reserve.assert_not_called()
