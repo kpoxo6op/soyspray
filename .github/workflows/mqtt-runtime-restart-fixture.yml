@@ -57,6 +57,7 @@ jobs:
           metadata: {name: mqtt-restart-proof}
           spec:
             automountServiceAccountToken: false
+            restartPolicy: OnFailure
             securityContext: {runAsUser: 1883, runAsGroup: 1883, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
             containers:
               - name: broker
@@ -65,11 +66,12 @@ jobs:
                   - sh
                   - -ec
                   - |
+                    test ! -e /etc/mosquitto/done || exit 0
                     rm -f /etc/mosquitto/restart
                     printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' 'persistence true' 'persistence_location /var/lib/mosquitto/' 'autosave_interval 0' > /etc/mosquitto/test.conf
                     exec mosquitto -v -c /etc/mosquitto/test.conf
                 livenessProbe:
-                  exec: {command: [sh, -c, 'test ! -e /etc/mosquitto/restart']}
+                  exec: {command: [sh, -c, 'test ! -e /etc/mosquitto/restart && test ! -e /etc/mosquitto/done']}
                   periodSeconds: 2
                   failureThreshold: 1
                 securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
@@ -79,7 +81,7 @@ jobs:
                   - {name: work, mountPath: /var/log/mosquitto}
               - name: client
                 image: eclipse-mosquitto:2.0.18
-                command: [sh, -c, 'sleep 900']
+                command: [sh, -c, 'while test ! -e /work/done; do sleep 1; done']
                 securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
                 volumeMounts: [{name: work, mountPath: /work}]
             volumes: [{name: work, emptyDir: {medium: Memory, sizeLimit: 256Mi}}]
@@ -97,7 +99,11 @@ jobs:
             test "$n" != 90
             sleep 2
           done
-          kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].lastState.terminated.reason}'
+          kubectl exec mqtt-restart-proof -c client -- touch /work/done
+          kubectl wait pod/mqtt-restart-proof --for=jsonpath='{.status.phase}'=Succeeded --timeout=180s
+          count=$(kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].restartCount}')
+          test "$count" -ge 2
+          kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].state.terminated.exitCode}' | grep -qx 0
       - name: Diagnose failure
         if: failure()
         run: |
