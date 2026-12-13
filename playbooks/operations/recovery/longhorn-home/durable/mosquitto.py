@@ -96,6 +96,9 @@ def broker_check(op, handle, archive, rec, tree, role="restore"):
         "volumeMounts": [
             {"name": "source", "mountPath": "/source", "readOnly": True},
             {"name": "tmp", "mountPath": "/work"},
+            {"name": "tmp", "mountPath": "/var/lib/mosquitto"},
+            {"name": "tmp", "mountPath": "/etc/mosquitto"},
+            {"name": "tmp", "mountPath": "/var/log/mosquitto"},
         ],
     }
     source_pv = op.api.get("PersistentVolume", handle)

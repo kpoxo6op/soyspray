@@ -4,21 +4,20 @@ set -eu
 umask 077
 test -f /source/mosquitto.db && test ! -L /source/mosquitto.db && test -s /source/mosquitto.db
 test "$(wc -c </source/mosquitto.db)" -le 104857600
-mkdir /work/broker
-cp /source/mosquitto.db /work/broker/mosquitto.db
-cmp /source/mosquitto.db /work/broker/mosquitto.db
-printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' 'persistence true' 'persistence_location /work/broker/' 'persistence_file mosquitto.db' 'autosave_interval 0' 'log_dest stderr' > /work/test.conf
+cp /source/mosquitto.db /work/mosquitto.db
+cmp /source/mosquitto.db /work/mosquitto.db
+printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' 'persistence true' 'persistence_location /var/lib/mosquitto/' 'persistence_file mosquitto.db' 'autosave_interval 0' 'log_dest stderr' > /etc/mosquitto/test.conf
 topic="soyspray-recovery-test/$(cat /proc/sys/kernel/random/uuid)"
 client="home-$(cut -c1-12 /proc/sys/kernel/random/uuid)"
 start() {
-    mosquitto -c /work/test.conf >/work/broker.log 2>&1 &
+    mosquitto -c /etc/mosquitto/test.conf >/var/log/mosquitto/mosquitto.log 2>&1 &
     broker=$!
     i=0
     until mosquitto_pub -h 127.0.0.1 -t "$topic/ready" -m ok >/dev/null 2>&1; do
         kill -0 "$broker"
         i=$((i + 1)); test "$i" -lt 25; sleep 1
     done
-    ! grep -Eiq 'error|corrupt|unsupported' /work/broker.log
+    ! grep -Eiq 'error|corrupt|unsupported' /var/log/mosquitto/mosquitto.log
 }
 stop() { kill -TERM "$broker"; wait "$broker"; broker=''; }
 broker=''

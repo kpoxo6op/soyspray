@@ -21,6 +21,12 @@ jobs:
           sudo modprobe iscsi_tcp
           sudo apt-get update
           sudo apt-get install -y open-iscsi nfs-common
+          # Reproduce the narrow SSL allowance already enforced on all production nodes.
+          test -f /etc/apparmor.d/mosquitto
+          test ! -s /etc/apparmor.d/local/mosquitto
+          printf '  /etc/ssl/libressl.cnf r,\n' | sudo tee /etc/apparmor.d/local/mosquitto >/dev/null
+          sudo apparmor_parser -r -K /etc/apparmor.d/mosquitto
+          sudo grep -qx 'mosquitto (enforce)' /sys/kernel/security/apparmor/profiles
           sudo systemctl enable --now iscsid.socket iscsid.service
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/k3s" 'https://github.com/k3s-io/k3s/releases/download/v1.35.4%2Bk3s1/k3s'
           echo '080498ece50acdaf23fe5d736f41c616e276a89a4e5605a3f274f39b0fcee85b  '"$RUNNER_TEMP/k3s" | sha256sum -c
@@ -203,21 +209,24 @@ jobs:
                   - -c
                   - |
                     sh -x /probe/mosquitto-check.sh || {
-                      ls -ld /etc/ssl /etc/ssl/libressl.cnf /work /work/broker || true
-                      cat /work/broker.log || true
-                      cat /work/test.conf || true
+                      ls -ld /etc/ssl /etc/ssl/libressl.cnf /work /var/lib/mosquitto /etc/mosquitto || true
+                      cat /var/log/mosquitto/mosquitto.log || true
+                      cat /etc/mosquitto/test.conf || true
                       id
                       cat /proc/self/attr/current || true
                       cat /proc/self/status | grep -E '^(Uid|Gid|Groups|Cap|NoNewPrivs|Seccomp):' || true
                       cat /etc/ssl/libressl.cnf >/dev/null && echo 'config readable by shell' || true
                       ls -ld /etc /etc/ssl /etc/ssl/libressl.cnf
-                      timeout 10 mosquitto -v -c /work/test.conf || true
+                      timeout 10 mosquitto -v -c /etc/mosquitto/test.conf || true
                       exit 1
                     }
                 securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
                 volumeMounts:
                   - {name: source, mountPath: /source, readOnly: true}
                   - {name: work, mountPath: /work}
+                  - {name: work, mountPath: /var/lib/mosquitto}
+                  - {name: work, mountPath: /etc/mosquitto}
+                  - {name: work, mountPath: /var/log/mosquitto}
                   - {name: probe, mountPath: /probe, readOnly: true}
             volumes:
               - {name: source, persistentVolumeClaim: {claimName: restored, readOnly: true}}
