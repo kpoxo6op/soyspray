@@ -61,6 +61,11 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'priu
   });
   const assets = ['app.js', 'app.css'];
   if (guide === 'prius') {
+    const kit = resolve(here, 'prius/kit');
+    const files = ['README.md', 'project.properties', 'prius.yaml', 'card.yaml', 'secrets.example.yaml', 'telemetry.h'];
+    execFileSync('tar', ['-czf', resolve(destination, 'monitor.tar.gz'), '--mtime=@0', '--owner=0', '--group=0',
+      '--transform=s,^cool.cpp$,src/main.cpp,', '--transform=s,^telemetry.h$,src/telemetry.h,',
+      '-C', kit, 'cool.cpp', '-C', resolve(kit, 'monitor'), ...files]);
     for (const name of ['dock.scad', 'dock.stl', 'cool.cpp']) {
       copyFileSync(resolve(here, 'prius/kit', name), resolve(destination, name));
     }

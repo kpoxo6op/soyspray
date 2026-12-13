@@ -224,3 +224,10 @@ copies only the three named files in `app/prius/kit/`. Regenerate the layout
 there with `openscad --export-format binstl -o dock.stl dock.scad`.
 Check the download, the wrong-code and expiry cases and a chapter link at
 phone width. A target build requires Particle tooling and a separate bench test.
+
+At `/prius/#monitor`, try sample readings and compare monthly data with parked
+power. The optional archive combines the same servo source with a telemetry
+header, the modem GPS dependency and an example Home Assistant package. No
+server is configured by the page. Keep device credentials out of this tree.
+Check both firmware variants, missing sensors, the demo and the archive before
+promotion. The car-side and dashboard examples require a supervised trial.

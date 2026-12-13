@@ -654,6 +654,11 @@
     "id": "test",
     "title": "Try it from your phone",
     "section": "At the car"
+   },
+   {
+    "id": "monitor",
+    "title": "Add a private dashboard",
+    "section": "At the car"
    }
   ]
  },
