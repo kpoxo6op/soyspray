@@ -1,0 +1,127 @@
+# Only LAN and tailnet ingress controllers can reach this pod. The tunnel
+# continues to use the original deployment via the headless reading-origin.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reading-private
+  labels:
+    app.kubernetes.io/name: reading-private
+    app.kubernetes.io/part-of: reading
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reading-private
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reading-private
+        app.kubernetes.io/part-of: reading
+        reading-component: private
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: unpack
+          image: &reader ghcr.io/kpoxo6op/reading@sha256:d74fc8add950e3bd9c735c49773bbd683a5e136a85793e32889eb390cab43c0d
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              echo "$PAGES_SHA256  /input/pages.tar.xz" | sha256sum -c -
+              tar -xJf /input/pages.tar.xz -C /pages
+              cp -R /usr/share/nginx/html/assets /pages/assets
+          env:
+            - name: PAGES_SHA256
+              value: 37125ced876ed644c7435ab0f175e296af7ca6c4ca77b09f87fcb1859f5c089e
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources: &resources
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+          volumeMounts:
+            - name: input
+              mountPath: /input
+              readOnly: true
+            - name: pages
+              mountPath: /pages
+      containers:
+        - name: web
+          image: *reader
+          securityContext: *restricted
+          resources: *resources
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /epictetus/handbook/53/
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            periodSeconds: 15
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: pages
+              mountPath: /usr/share/nginx/html
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: input
+          secret:
+            secretName: reading-pages-37125ced876e
+        - name: pages
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Mi
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: reading-private
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: reading-private
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              soyspray.vip/ingress-gateway: shadow
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress: []

@@ -2,7 +2,8 @@
 
 A reader for owned books at `https://reading.soyspray.vip`: original text
 with glosses, a modern version, questions, exercises and writing prompts per
-chapter. Boris made it public on 21 Nov 2026 to share with a friend. Every
+chapter. The public preview covers Handbook 1–5. The LAN and
+Tailscale routes serve the complete private edition at the same URLs. Every
 response carries `X-Robots-Tag: noindex, nofollow`.
 
 ## Paths and content
@@ -65,6 +66,39 @@ Without JavaScript, the full chapter and gloss links remain readable.
 This repository and its runtime images must contain no secrets or personal data.
 Notes, kept passages and progress stay in each reader's browser; the server stores nothing.
 
+## Private edition
+
+The private edition covers 53 Handbook chapters, 95 Discourses and 28 numbered
+Fragments including 10a under 10. Handbook 29 includes the passage cited by
+the edition. Discourses and Fragments use a Russian facing text and chapter
+summaries. The newer Russian translations are drafts. Read marks and notes
+remain in the same browser origin. Offline files have separate storage.
+
+Keep the source book and private HTML outside Git and the image build. Package
+only the rendered HTML tree as a tar.xz file under 1 MiB. Check that all asset
+URLs and revision hashes match the pinned reader image. Set the full archive
+SHA-256 in the init container and its first 12 hex digits in the Secret name.
+Save the single-line base64 archive as `reading_pages_b64` in a private Ansible
+Vault file. Push the branch and stage the input before merging.
+
+```sh
+source soyspray-venv/bin/activate
+ansible-playbook -i inventory/soycluster/hosts.yml \
+  --become --become-user=root --user ubuntu apps/reading/install-pages.yml \
+  --ask-vault-pass -e @/private/path/pages.vault.yml
+```
+
+The playbook verifies the checksum and only creates a missing immutable Secret.
+An init container checks the same digest and expands the pages into memory with
+the image assets. The private Service changes after readiness. Only the private
+ingress controllers may reach this pod. Keep the private image pin paired with
+the rendered pages when promoting a newer public image.
+
+Check Handbook 53 on the private route and verify it returns 404 through public
+DNS. On rollback, restore the previous Service selector or private edition pin
+and archive reference. Retain prior Secrets for rollback. To recover, stage
+the same vaulted archive before syncing the application.
+
 ## Access
 
 The public route uses the dedicated Cloudflare Tunnel `reading-public`, whose
@@ -72,7 +106,7 @@ public hostname `reading.soyspray.vip` points at
 `http://reading-origin.reading.svc.cluster.local:8080`, a headless Service, so the
 connector reaches the pod directly. The private LAN and Tailscale route keeps the
 existing Ingress through split DNS. The network policies allow the connector only
-node-local DNS, the web pod and the Cloudflare tunnel endpoints; Calico also closes
+node-local DNS, the public web pod and the Cloudflare tunnel endpoints; Calico also closes
 node and Service addresses to it, and the web pod has no egress.
 
 `bootstrap.yml` creates the missing `reading-cloudflared-token` Secret through the
@@ -116,7 +150,7 @@ After the first promotion merges, a separate Argo registration PR adds
 `../apps/reading/argocd` to `argocd/kustomization.yaml`. Argo then follows `main`.
 Check the Application is Synced and Healthy, open `/`, `/epictetus/` and
 `/epictetus/handbook/1/` from a tailnet device and from outside it. Later source merges leave the running image unchanged until promotion.
-Roll back by reverting a digest promotion. No backup is required.
+Roll back a public image by reverting its digest promotion. Keep the private archive separately.
 
 The Envoy shadow Gateway uses the existing reader Service and TLS Secret for
 LAN checks at 192.168.20.38. The reader accepts traffic from its labeled proxy
