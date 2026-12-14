@@ -199,12 +199,7 @@ database, cluster credentials or outbound network access. The guide keeps the
 links to the monitoring instance. A direct report visit starts the scroll;
 `?tour=0` opens it for manual reading.
 
-The patch review in `/fieldwork/?tour=0#patching` separates the actual reflector
-update from a fictional OpenShift exercise. The screens are local illustrations.
-From the unpacked kit, `./match-release --before` simulates a stale deployment
-and exits 1. `./match-release` compares the captured image and rollout with PR
-857. `./match-release --live` reads the current deployment and can fail after
-another release. The check covers rollout, not certificate delivery or CVE status.
+The main report follows the Memes CPU reservation and domain-health policy change. In the practice kit, run `./review cpu` and `./review policy` to compare the recorded outcomes.
 
 The kit's `renovate-replay/` holds a minimal input, the current image reference
 and selected fields from the Renovate 42.99.0 lookup. Run

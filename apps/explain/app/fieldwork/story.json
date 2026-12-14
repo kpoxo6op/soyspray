@@ -1,90 +1,49 @@
 [
   {
     "id": "brief",
-    "title": "How I maintain Soyspray",
-    "body": "I run my websites, photo library and home automation on three small computers at home. Together they form a Kubernetes cluster called Soyspray.",
-    "purpose": "When I needed to shut one down for maintenance, I had to work out what could move, what needed fixing first and how to keep the services up to date.",
+    "title": "How I reclaimed CPU for node maintenance",
+    "body": "I run my websites and family services on three mini PCs at home. Two changes on that Kubernetes cluster show how I approach capacity and security work on OpenShift.",
+    "purpose": "I needed two machines to carry the work of three. Memes, my picture-rating site, reserved more CPU than it used. I also found a permissions rule I could tighten while the domain monitor kept running.",
     "summary": [
       [
         "Capacity",
-        "I cut the CPU reserved for my Memes site by 60%. That freed enough CPU to cover the shortage on the two remaining computers."
-      ],
-      [
-        "Availability",
-        "I had set Memes to run only on node-0. When I shut down node-0, the site went offline even though two other computers were available."
-      ],
-      [
-        "Sign-ins",
-        "The database that handles logins was almost out of disk space. I expanded its storage before changing the website."
+        "I cut the Memes CPU reservation from 250m to 100m. That freed 150m against a maintenance shortfall of 79m."
       ],
       [
         "Security",
-        "I made Kubernetes reject any new version of my domain checker that lacks the rule limiting its permissions."
-      ],
-      [
-        "Patching",
-        "I used Renovate to check for updates and compared its recommendation with the version running on Soyspray. The OpenShift example shows how I handle a security fix that misses a release."
-      ],
-      [
-        "Ownership",
-        "I added an owner, a team and a review date to three projects. A weekly check flags overdue reviews so the next maintainer knows who to call."
+        "I made the cluster reject a monitor update that left out its permission limit. The existing monitor stayed up and kept reporting."
       ]
     ]
   },
   {
     "id": "start",
-    "title": "Three computers share the work.",
-    "body": "I printed the rack, wired it up and gave the three Lenovo PCs simple names. They’re node-0, node-1 and node-2. If I shut one down, I need the other two to take over.",
+    "title": "Find what the remaining two machines would have to carry.",
+    "body": "I built this rack for three Lenovo mini PCs. Before taking one down for maintenance, I compared the CPU the apps had reserved with the capacity of the other two.",
     "image": "photos",
-    "after": "I started with the services I most wanted to protect. Could I recover my photos if a disk failed? And if I took one computer out, could the other two carry the work?",
+    "after": "The reservations exceeded that capacity by 79 millicores. I checked a month of demand to find an app whose reservation I could safely reduce.",
     "phase": "Discover",
     "phaseTitle": "Discover"
   },
   {
-    "id": "discovery",
-    "title": "I checked that my photos were still being backed up.",
-    "body": "Immich stores my family photos. It sends one backup off-site and another to a drive at home. When the home drive became unavailable, I paused that copy to stop repeated failed attempts.",
-    "source": "Immich · backup schedules",
+    "id": "discover-monitor",
+    "title": "Check what a new monitor release could get away with.",
+    "body": "My domain monitor checks expiry dates and DNS records and sends the readings to Prometheus. Its container already prevented the process from gaining extra Linux privileges. I wanted to know what would happen if a future release left that setting out.",
+    "source": "Kubernetes admission check · before the change",
     "rows": [
       {
-        "command": "kubectl -n immich get cronjobs \\\n  -o custom-columns=JOB:.metadata.name,PAUSED:.spec.suspend \\\n  | grep -E '^JOB|^immich-paired'",
-        "output": "JOB                          PAUSED\nimmich-paired-backup         false\nimmich-paired-backup-home    true",
-        "highlight": "true"
-      },
-      {
-        "command": "kubectl -n immich get job immich-paired-backup-29950950 \\\n  -o custom-columns=JOB:.metadata.name,COMPLETED:.status.succeeded",
-        "output": "JOB                             COMPLETED\nimmich-paired-backup-29950950   1",
-        "highlight": "1"
+        "command": "jq -r '.[0].missing_safeguard' evidence/admission-history.json",
+        "output": "accepted",
+        "highlight": "accepted"
       }
     ],
-    "caption": "The home schedule was paused. The off-site job had completed successfully. I kept the home schedule so I can restart it when the drive is back.",
-    "after": "The paused job used no CPU, so deleting it wouldn’t help with maintenance. I also checked whether any old apps had left unused disks behind.",
-    "link": [
-      "Why I paused only the home copy · #891",
-      "https://github.com/kpoxo6op/soyspray/pull/891"
-    ]
-  },
-  {
-    "id": "storage",
-    "title": "Could I reclaim any storage?",
-    "body": "I checked all 39 storage volumes. Kubernetes still had a project listed for every one, so I had no obvious disk to release.",
-    "source": "Storage · all projects",
-    "rows": [
-      {
-        "command": "kubectl get pv --no-headers \\\n  -o custom-columns=STATUS:.status.phase | sort | uniq -c",
-        "output": "39 Bound",
-        "highlight": "39 Bound"
-      }
-    ],
-    "caption": "“Bound” means a project has a claim on the disk. It doesn’t tell me when someone last used it. I left the disks in place.",
-    "after": "One of those disks had the opposite problem. The database that handles sign-ins was running out of room. I added it to the maintenance list."
+    "caption": "I submitted the altered configuration as a server-side dry run. Kubernetes accepted it. No test pod started."
   },
   {
     "id": "capacity",
     "title": "I found 150 millicores to spare on one website.",
-    "body": "The apps had reserved 79 millicores more than the two remaining machines could supply. I looked for a service that consistently used less than it reserved. Memes, my site for rating pictures, stood out.",
+    "body": "Memes is my site for rating pictures. It reserved 250 millicores. Even its busiest minute in a month of Prometheus readings averaged less than half a millicore.",
     "image": "memes",
-    "after": "Memes serves one picture at a time. I checked a month of CPU readings in Prometheus. Even its busiest minute averaged less than half a millicore. I could lower the reservation to 100 and still leave room for a busy day.",
+    "after": "At 100 millicores the site would still have room for a busy period. The 150 millicores released would cover the 79 we needed for maintenance.",
     "diagram": "budget",
     "link": [
       "See the alert and the month of readings · #839",
@@ -95,8 +54,8 @@
   },
   {
     "id": "risk",
-    "title": "Would visitors notice the CPU change?",
-    "body": "Before changing Memes, I checked how Kubernetes would restart it. If another copy could serve requests during the change, visitors might never notice.",
+    "title": "Apply the monitor rule in place. Schedule the website restart.",
+    "body": "The running monitor already met the proposed rule, so I could protect its next release without restarting it. The CPU change would replace the only copy of Memes. I checked its rollout settings before choosing a window.",
     "source": "Memes · copies and restart behaviour",
     "rows": [
       {
@@ -106,47 +65,9 @@
       }
     ],
     "caption": "There was only one copy. “Recreate” means Kubernetes stops it before starting the replacement. Anyone opening the site during the restart would have to wait.",
-    "after": "I could accept a short interruption to Memes. A login failure across several sites would affect far more people. That decided the order of work."
-  },
-  {
-    "id": "decisions",
-    "title": "I gave the login database more disk space first.",
-    "body": "Authentik handles sign-ins for several of my services. One of its database disks had only 6 MiB left. If it filled up, the database could stop saving changes and people could have trouble signing in.",
-    "source": "Database storage · Git change",
-    "rows": [
-      {
-        "command": "git diff 3b4671bd^ 3b4671bd -- \\\n  apps/authentik-postgresql/manifests/cluster.yaml \\\n  | grep -E '^[-+] +size:'",
-        "output": "-    size: 5Gi\n+    size: 6Gi",
-        "highlight": "6Gi"
-      }
-    ],
-    "caption": "I increased each database disk from 5 to 6 GiB. The recovery also freed space inside the database. That’s why the gain on this disk was larger than the extra 1 GiB I added.",
-    "link": [
-      "Review the storage change · #824",
-      "https://github.com/kpoxo6op/soyspray/pull/824"
-    ],
-    "pair": "disk",
+    "after": "For Memes I could accept a brief restart at home. On a customer service I’d agree the interruption with the owner, or test a second copy before releasing. Reverting the Git change restores the previous reservation.",
     "phase": "Prioritise",
     "phaseTitle": "Prioritise"
-  },
-  {
-    "id": "approval",
-    "title": "Who decides when a service can restart?",
-    "body": "At home I make that call. I could restart Memes briefly while nobody was using it. On a client system I’d take the same proposal to the person responsible for the service.",
-    "steps": [
-      [
-        "Impact",
-        "The site has one copy. I’d tell the owner how long I expect the interruption to last. If the service has to stay online, we postpone the change until we can keep it available."
-      ],
-      [
-        "Approval",
-        "I’d put the exact change, affected users, checks and recovery steps in the change record. The client sets the priority and approves the maintenance window."
-      ],
-      [
-        "Decision",
-        "Once the window opens, I’d release the approved change and load a page. If the new copy fails to start, I’d restore the previous CPU setting and check the site again."
-      ]
-    ]
   },
   {
     "id": "security",
@@ -176,8 +97,8 @@
   },
   {
     "id": "policy",
-    "title": "I made Kubernetes reject a risky update to my domain checker.",
-    "body": "I run a small program that warns me before a domain name expires. All it needs to do is read public records. I wanted to make sure a future update couldn’t accidentally give it more access to the computer.",
+    "title": "Require the permission limit on every new monitor pod.",
+    "body": "I set the domain-health namespace to enforce the restricted Pod Security standard. That made Kubernetes check incoming pods while the existing monitor carried on collecting domain records.",
     "source": "Domain checker · new deployment rule",
     "rows": [
       {
@@ -191,248 +112,35 @@
         "highlight": "1"
       }
     ],
-    "caption": "The current version already prevented the program from gaining extra permissions. Kubernetes would still accept an update that left that setting out. I made the setting compulsory for this project.",
-    "after": "I repeated the check without deploying either version. Kubernetes accepted the normal one and rejected the one with the missing setting. The original program kept running.",
+    "caption": "The Git change applies to the monitor’s project. One copy was ready after enforcement.",
+    "after": "On OpenShift I’d also check which Security Context Constraint admits this service account’s pods and repeat both dry runs in the target project.",
     "link": [
       "Review the policy · #904",
       "https://github.com/kpoxo6op/soyspray/pull/904"
-    ],
-    "pair": "policy"
-  },
-  {
-    "id": "patching",
-    "title": "I used Renovate to check for software updates.",
-    "body": "I tried this on Reflector, the program that copies renewed certificates to my websites. If a copy fails, a site could keep serving an expired certificate. I wanted to know which version was available and which one was actually running.",
-    "source": "Renovate · previous configuration",
-    "rows": [
-      {
-        "command": "LOG_LEVEL=debug LOG_FORMAT=json \\\n  renovate --platform=local > updates.json\njq -r '.. | objects | select(.updateType==\"patch\") | .newValue' \\\n  updates.json | sort -u",
-        "output": "10.0.81",
-        "highlight": "10.0.81"
-      }
-    ],
-    "caption": "I gave Renovate the previous Reflector configuration from Git. It checked the registry and suggested 10.0.81. The second command prints that version from Renovate’s report.",
-    "after": "That file specified 10.0.3. Renovate recommended 10.0.81, the same version I’d chosen in pull request #857.",
-    "link": [
-      "See the original Reflector update · #857",
-      "https://github.com/kpoxo6op/soyspray/pull/857"
-    ]
-  },
-  {
-    "id": "patch-proof",
-    "title": "Did the update reach the cluster?",
-    "body": "A pull request can pass every check while the old version is still running. I checked the change in GitHub first, then asked Kubernetes which image it was using.",
-    "source": "GitHub and Kubernetes · release checks",
-    "rows": [
-      {
-        "command": "gh pr checks 857 -R kpoxo6op/soyspray \\\n  | awk '$2==\"pass\" {print $1, $2}'",
-        "output": "check pass\nscope pass\nshared pass",
-        "highlight": "shared pass"
-      },
-      {
-        "command": "kubectl -n cert-manager get deploy secret-reflector \\\n  -o jsonpath='{.spec.template.spec.containers[0].image}' \\\n  | cut -d: -f2 | cut -d@ -f1",
-        "output": "10.0.81",
-        "highlight": "10.0.81"
-      },
-      {
-        "command": "kubectl -n cert-manager rollout status deploy/secret-reflector",
-        "output": "deployment \"secret-reflector\" successfully rolled out",
-        "highlight": "successfully rolled out"
-      }
-    ],
-    "caption": "Kubernetes reported version 10.0.81 and a completed rollout. I also compared the full image fingerprint with the one in Git. They matched.",
-    "after": "I ran Renovate again against the deployed version. It found no newer patch. I’d still check that every site received the renewed certificate before signing off on certificate delivery."
-  },
-  {
-    "id": "auto-pr",
-    "title": "Which part can run automatically?",
-    "body": "On Soyspray, GitHub Actions already opens release requests for the software I build. This page went through that process. After the build passed, the bot proposed changing the image that serves the page.",
-    "source": "GitHub · release of this page",
-    "rows": [
-      {
-        "command": "gh pr view 930 -R kpoxo6op/soyspray \\\n  --json author,state --jq '.author.login, .state'",
-        "output": "app/github-actions\nMERGED",
-        "highlight": "app/github-actions"
-      }
-    ],
-    "caption": "The bot opened the request. GitHub ran the checks. After the merge, Argo CD updated the site. I used Renovate locally for Reflector and GitHub Actions for this release.",
-    "link": [
-      "See the automated pull request · #930",
-      "https://github.com/kpoxo6op/soyspray/pull/930"
-    ]
-  },
-  {
-    "id": "triage",
-    "title": "Two security issues came in. Who fixes each one?",
-    "body": "Updating software is only part of managing security issues. In this OpenShift example, Red Hat Advanced Cluster Security for Kubernetes (RHACS) reports two problems. I need to decide which team can fix each one and which change to put before the client first.",
-    "screen": "results",
-    "caption": "Both issues have the same severity. One affects the OpenShift router that carries traffic to several customer sites. The other affects a library inside the catalogue app.",
-    "after": "The router had a supported patch and a failure could affect several sites at once. The client agreed to patch it first. The catalogue team took the library update in parallel."
-  },
-  {
-    "id": "handoff",
-    "title": "The same library appeared in two reports.",
-    "body": "Checkmarx listed a library in the catalogue source project. RHACS listed it in the running image. The team matched the advisory, package version and image, then attached both reports to one ticket.",
-    "screen": "handoff",
-    "caption": "Dependabot opened the update request. The app team owns the code review, tests and release. Its ticket stays open until the replacement image is running and a new report covers it.",
-    "after": "Snyk and Renovate can also propose dependency updates. Picking one bot for each dependency avoids duplicate requests."
-  },
-  {
-    "id": "patch",
-    "title": "I tested the router patch before the production window.",
-    "body": "I matched the Red Hat advisory to the OpenShift release in use. The cluster offered a patch for that release. I installed it in staging and made sure a customer page still loaded through the router.",
-    "screen": "window",
-    "caption": "The client approved the production window. OpenShift rolled out the patch. I watched the platform services and machines finish updating, then opened the page again.",
-    "after": "If pages start failing, I stop the rollout to other clusters, alert the service owner and follow the agreed recovery plan with Red Hat support."
-  },
-  {
-    "id": "verify-patch",
-    "title": "One issue was fixed. The other had a new deadline.",
-    "body": "Both issues had disappeared from the main list. The router was running the patched version, and the latest report covered it. The catalogue team had asked for another week.",
-    "screen": "review",
-    "caption": "The client approved a delay until Friday. RHACS moved the catalogue issue to Deferred. Customers were still using the old build, so I counted it as outstanding.",
-    "steps": [
-      [
-        "Every week",
-        "Review new Red Hat advisories and available patches with the platform team. Give each outstanding issue an owner and a date. Send urgent issues through the emergency change process immediately."
-      ],
-      [
-        "On Friday",
-        "Ask the catalogue owner for the deployed version and the new report. If the release slipped, tell the client what is still affected and agree who will act next."
-      ],
-      [
-        "Before closing",
-        "Check that the right build is serving users, the service works and the report covers that build. If one of those checks is missing, keep the ticket open."
-      ]
-    ],
-    "link": [
-      "Red Hat’s vulnerability management guide",
-      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
-    ]
-  },
-  {
-    "id": "owner",
-    "title": "I put the owner and the next review date in Git.",
-    "body": "Back on Soyspray, I wanted the next maintainer to know who could approve a change or retire an app. I added a contact, an accountable team and a review date to three projects. GitHub checks those records every week.",
-    "source": "Soyspray · project contacts",
-    "rows": [
-      {
-        "command": "kubectl get ns -l soyspray.vip/exercise=ownership \\\n  -o custom-columns='PROJECT:.metadata.name,OWNER:.metadata.labels.soyspray\\.vip/owner,TEAM:.metadata.labels.soyspray\\.vip/team'",
-        "output": "PROJECT             OWNER   TEAM\nfieldwork-media     boris   platform\nfieldwork-monitor   boris   platform\nfieldwork-photos    boris   platform",
-        "highlight": "boris"
-      },
-      {
-        "command": "git show HEAD:apps/explain/ownership-lab/desired/fieldwork-media.yaml \\\n  | grep 'review-'",
-        "output": "soyspray.vip/review-due: '2027-01-11'\n    soyspray.vip/review-queue: repository-maintainers",
-        "highlight": "repository-maintainers"
-      }
-    ],
-    "caption": "I’m the contact for all three. If a contact is missing or the review date passes, the weekly GitHub check fails and names the project. The repository maintainers can assign a replacement in a pull request.",
-    "link": [
-      "See the ownership rules · #910",
-      "https://github.com/kpoxo6op/soyspray/pull/910"
-    ],
-    "pair": "owner"
-  },
-  {
-    "id": "retire",
-    "title": "I retired the media app and kept its owner on record.",
-    "body": "I used an isolated media example to rehearse a retirement without touching my actual media library. It had no running copies. I also checked for incoming traffic, scheduled work and stored data before removing it.",
-    "source": "Media · previous configuration and current projects",
-    "rows": [
-      {
-        "command": "git show d6912892:apps/explain/ownership-lab/desired/fieldwork-media.yaml \\\n  | grep -E 'kind:|replicas:'",
-        "output": "kind: Namespace\nkind: Deployment\n  replicas: 0",
-        "highlight": "replicas: 0"
-      },
-      {
-        "command": "kubectl get deploy -A -l soyspray.vip/exercise=ownership \\\n  -o custom-columns=PROJECT:.metadata.namespace",
-        "output": "PROJECT\nfieldwork-monitor\nfieldwork-photos",
-        "highlight": "fieldwork-photos"
-      }
-    ],
-    "caption": "I found no service, web route, scheduled job or disk claim in that project. I removed only its deployment. The second command shows the two neighbouring apps are still there.",
-    "after": "This removed an obsolete entry from the inventory. It saved no CPU because the app was already stopped. For a customer service, I’d check for month-end users, agree a stop date and keep the previous release ready. Deleting stored data requires a separate decision.",
-    "link": [
-      "See exactly what was removed · #911",
-      "https://github.com/kpoxo6op/soyspray/pull/911"
     ]
   },
   {
     "id": "usage",
-    "title": "Did the smaller CPU reservation affect the site?",
-    "body": "I went back to the maintenance question. I compared the same twelve hours on two nights, one before the CPU change and one after. Memes had a copy ready at all 144 checks on each night.",
-    "after": "The change freed 60% of the CPU reserved for Memes. Actual use stayed below half a millicore at both peaks. Those readings tell me the site had room to run. Page load times would tell me how it felt to visitors.",
+    "title": "Compare site availability and peak CPU before and after.",
+    "body": "I checked two twelve-hour windows around the change. The busiest five minutes averaged 0.34 millicores before and 0.42 after. One copy was ready at all 144 checks in each window.",
+    "after": "The later shutdown exposed a separate limit: Memes was pinned to node-0. The spare CPU was there, but Kubernetes could not start the site on either remaining host. Before the next shutdown I’d test moving it with its data.",
     "pair": "usage",
     "phase": "Measure",
     "phaseTitle": "Measure"
   },
   {
-    "id": "placement",
-    "title": "Memes went offline when I shut down node-0.",
-    "body": "I had freed enough CPU for the two remaining computers. But when node-0 went offline, Memes never started on either one. Kubernetes said neither machine matched the site’s settings.",
-    "source": "Memes · which machine is allowed?",
+    "id": "measure-monitor",
+    "title": "Check that the risky release is blocked and the monitor still reports.",
+    "body": "I sent both configurations to the Kubernetes API again. It accepted the normal monitor and rejected the copy missing the permission limit. The same pod stayed ready, and Prometheus collected its next reading.",
+    "source": "Soyspray · repeat both server-side dry runs",
     "rows": [
       {
-        "command": "kubectl -n memes get deploy memes \\\n  -o custom-columns=APP:.metadata.name,COPIES:.spec.replicas,HOST:.spec.template.spec.nodeSelector.*",
-        "output": "APP     COPIES   HOST\nmemes   1        node-0",
-        "highlight": "node-0"
+        "command": "./admission-check --live",
+        "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1",
+        "highlight": "rejected by Pod Security"
       }
     ],
-    "caption": "I had told Kubernetes to run Memes only on node-0. With that machine offline, it had nowhere to start the site. Even two completely idle computers would have been ruled out.",
-    "diagram": "placement"
-  },
-  {
-    "id": "return",
-    "title": "Memes came back when node-0 returned.",
-    "body": "I checked where the site had restarted. It was back on the original computer. During a later six-hour check, Prometheus recorded one available copy and a peak of 0.33 millicores.",
-    "source": "Memes · after maintenance",
-    "rows": [
-      {
-        "command": "kubectl -n memes get pods \\\n  -o custom-columns=HOST:.spec.nodeName,STATUS:.status.phase",
-        "output": "HOST     STATUS\nnode-0   Running",
-        "highlight": "Running"
-      }
-    ],
-    "caption": "The site was back online. I still needed to find out whether it could run on another machine."
-  },
-  {
-    "id": "volumes",
-    "title": "Which disk has to move with the website?",
-    "body": "Memes has two disks. One holds the original pictures used to build the catalogue. The other stores the data the website uses every day, including people’s ratings.",
-    "source": "Memes · storage used by the web app",
-    "rows": [
-      {
-        "command": "kubectl -n memes get pvc -o name",
-        "output": "persistentvolumeclaim/memes-data\npersistentvolumeclaim/memes-vk-archive",
-        "highlight": "memes-vk-archive"
-      },
-      {
-        "command": "kubectl -n memes get deploy memes \\\n  -o jsonpath='{.spec.template.spec.volumes[*].persistentVolumeClaim.claimName}'",
-        "output": "memes-data",
-        "highlight": "memes-data"
-      }
-    ],
-    "caption": "Only memes-data is attached to the website. The importer uses the archive. That narrowed the move to one disk and one copy of the app."
-  },
-  {
-    "id": "closeout",
-    "title": "Before the next shutdown, I’ll test the move.",
-    "body": "I’d save a rating, stop the original copy and start Memes on another machine with the same disk. Then I’d open the site and check that the rating was still there. If the disk didn’t attach, I’d stop the replacement and bring the original back.",
-    "image": "closing",
-    "steps": [
-      [
-        "Completed",
-        "I freed 150 millicores, expanded the login database and made the domain checker’s permission rule mandatory."
-      ],
-      [
-        "Ongoing",
-        "GitHub checks project owners every week. For each software update I compare the proposed version, the change in Git and the version running on the cluster."
-      ],
-      [
-        "Still to test",
-        "Can I shut down node-0, open Memes on another computer and see the same saved rating? That’s the check I missed the first time."
-      ]
-    ]
+    "caption": "Both requests stop at admission. You can repeat them without replacing the running service.",
+    "pair": "policy"
   }
 ]

@@ -135,7 +135,7 @@ function report([brief,...story],pairs) {
     }).join('')+'<footer class="end">Soyspray <a href="#intro">Back to the beginning ↑</a></footer></main>');
 }
 
-const intro = 'I run a Kubernetes cluster on three mini PCs at home. I needed to shut one down. I freed enough CPU on the other two, but one website still went offline. I’d configured it to run only on the computer I’d just switched off. Now, before maintenance, I check where the app can start and whether it can take its data with it.';
+const intro = 'I needed 79 millicores to take one machine out for maintenance. Memes had 150 to spare, so I lowered its CPU reservation and checked its busiest periods again. For the domain monitor I changed the project policy while the original pod was running. Then I tried a release with the permission limit missing and checked that Prometheus was still receiving readings.';
 const setup = 'cd ~/Downloads\ntar -xzf fieldwork.tar.gz\ncd soyspray-fieldwork';
 function workbook(scenes) {
     const contents = scenes.map(s=>`<li><a href="#${s.id}">${esc(s.title)}</a></li>`).join('');
@@ -150,7 +150,6 @@ function workbook(scenes) {
         ${s.link?`<p>${anchor(s.link)}</p>`:''}</section>`).join('');
     return page('Practise the Soyspray review','style.css','guide.js',`<main>
       <a href="./?tour=0">← Soyspray</a><h1>Walk through the cluster</h1>
-      <p><a href="#patching">Practise patching and the OpenShift handover</a></p>
       <p>Try the short version out loud first.</p><blockquote>${esc(intro)}</blockquote>
       <p>Read the output and pick a next step. To type the commands yourself, <a href="fieldwork.tar.gz" download>download the practice folder</a> and unpack it in a terminal.</p>
       <pre>${setup}</pre><p>Commands beginning with ./ are local scripts in the download. They replay saved data using Python 3.11 or later. Some steps use jq. Live commands read your current kubectl context. Git examples use the checkout in ~/code/soyspray. The OpenShift examples are simulations.</p>
@@ -173,7 +172,7 @@ function archive(source,destination,scenes,pairs) {
         const images = pairs.flatMap(p=>p.states.map(s=>
             `### ${p.question} · ${s.phase}\n\n![${s.label}](snapshots/${s.image})\n\n${s.caption}\n\n[Open in Grafana](${s.url})`));
         writeFileSync(join(kit,'Guide.md'),['# Walk through Soyspray',intro,
-            'Run commands here with Python 3.11+, Bash and jq. The ./ scripts are part of this download. The optional registry lookup needs Renovate. Live steps read the current kubectl context. Git examples assume ~/code/soyspray. OpenShift commands are simulations.',
+            'Run commands here with Python 3.11+, Bash and jq. The ./ scripts are part of this download. Live steps read the current kubectl context. Git examples assume ~/code/soyspray. OpenShift commands are simulations.',
             ...steps,'## Dashboards',...images].join('\n\n')+'\n');
         execFileSync('tar',['-czf',join(destination,'fieldwork.tar.gz'),'-C',tmp,'soyspray-fieldwork']);
     } finally {
@@ -187,7 +186,7 @@ export function renderFieldwork(source,destination) {
     for(const file of ['literata.woff2','OFL.txt','style.css','guide.js','report.css','player.js','rack.png','maintenance.png','rack-front-november.jpg','rack-rear-november.jpg','wells.webp','stovetop.webp','snapshots']) {
         cpSync(join(source,file),join(destination,file),{recursive:true});
     }
-    archive(source,destination,scenes,pairs);
+    archive(source,destination,scenes,pairs.filter(p => ['cpu','usage','policy'].includes(p.key)));
     writeFileSync(join(destination,'guide.html'),workbook(scenes));
     writeFileSync(join(destination,'index.html'),report(read('story'),pairs));
 }

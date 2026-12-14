@@ -2,57 +2,6 @@
   {
     "id": "start",
     "section": "Discover",
-    "title": "Check both photo backup schedules.",
-    "body": "One backup sends my photos off-site. The other writes to a drive at home. I paused the home copy when that drive went offline.",
-    "command": "kubectl -n immich get cronjobs \\\n  -o custom-columns=JOB:.metadata.name,PAUSED:.spec.suspend \\\n  | grep -E '^JOB|^immich-paired'",
-    "output": "JOB                          PAUSED\nimmich-paired-backup         false\nimmich-paired-backup-home    true",
-    "question": "If I delete the paused schedule, do I free CPU for maintenance?",
-    "options": [
-      "Yes",
-      "No, it is already stopped"
-    ],
-    "answer": 1,
-    "details": "A schedule tells us when a job should run. The next step is to check whether the off-site job actually completed.",
-    "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "inventory",
-    "section": "Discover",
-    "title": "Check a completed off-site backup.",
-    "body": "This was the job I checked during the review. Kubernetes removes old jobs. If it has expired, use kubectl -n immich get jobs to find a recent immich-paired-backup job.",
-    "command": "kubectl -n immich get job immich-paired-backup-29950950 \\\n  -o custom-columns=JOB:.metadata.name,COMPLETED:.status.succeeded",
-    "output": "JOB                             COMPLETED\nimmich-paired-backup-29950950   1",
-    "question": "Does a completed backup guarantee that I can restore my photos?",
-    "options": [
-      "No",
-      "Yes"
-    ],
-    "answer": 0,
-    "details": "The job finished. I’d still restore a file to a separate location and open it before relying on the backup.",
-    "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "storage",
-    "section": "Discover",
-    "title": "Look for unclaimed disks.",
-    "body": "This reads the current cluster. Check that your context points to Soyspray before the live steps. Counts can change.",
-    "command": "kubectl get pv --no-headers \\\n  -o custom-columns=STATUS:.status.phase | sort | uniq -c",
-    "output": "39 Bound",
-    "question": "Does Bound tell you an app is writing to the disk?",
-    "options": [
-      "Yes",
-      "No"
-    ],
-    "answer": 1,
-    "details": "It means a claim holds the volume. Follow the claim to the project and check the app and its owner. A quiet disk may contain the only copy of something important.",
-    "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "rank",
-    "section": "Analyse",
     "title": "Rank the CPU requests.",
     "body": "This ranking was taken after the Memes change. It shows what each namespace asked for at that point.",
     "command": "./practice reservations",
@@ -106,200 +55,21 @@
     "link": null
   },
   {
-    "id": "patching",
-    "section": "Remediate",
-    "title": "Catch an update that never shipped.",
-    "body": "Renovate proposed 10.0.81 when I checked the old configuration. This local exercise simulates an update that merged but never reached the cluster. The release checker in the download should exit with status 1.",
-    "question": "The PR passed. Can you close the release?",
-    "options": [
-      "Yes",
-      "No, the deployment still uses 10.0.3"
-    ],
-    "answer": 1,
-    "details": "The pull request changed Git. The deployment still points at the old image in this rehearsal. A green build alone cannot close the ticket.",
-    "mode": "Simulated mismatch",
-    "link": [
-      "Review the one-line patch · #857",
-      "https://github.com/kpoxo6op/soyspray/pull/857"
-    ],
-    "command": "./match-release --before",
-    "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.3\nFull digest   differs\nHOLD · release not verified",
-    "highlight": "HOLD"
-  },
-  {
-    "id": "patch-proof",
-    "section": "Remediate",
-    "title": "Match the release to the deployment.",
-    "body": "Use the captured result first. Add --live to read the deployment on Soyspray. The script compares the full image digest with the Renovate proposal and the merged line in Git.",
-    "question": "What can you tell the client?",
-    "options": [
-      "The deployment matches the reviewed image and its copy is ready",
-      "All certificate renewals are working"
-    ],
-    "answer": 0,
-    "details": "The image and rollout match. Check certificate delivery separately. To repeat the version lookup with Renovate installed, use the two sample configurations in the next exercise.",
-    "mode": "Recorded release",
-    "link": [
-      "Renovate local dry run",
-      "https://docs.renovatebot.com/modules/platform/local/"
-    ],
-    "command": "./match-release",
-    "output": "Renovate      10.0.3 → 10.0.81\nPR #857       3/3 checks passed\nDeployment    10.0.81\nFull digest   matches\nREADY · 1/1 updated and available",
-    "highlight": "READY"
-  },
-  {
-    "id": "renovate",
-    "title": "Run Renovate against the old and current versions.",
-    "section": "Remediate",
-    "mode": "Version lookup",
-    "body": "Run this from the unpacked folder with Renovate and jq installed. The first lookup uses the old file. The second uses the deployed image. Both contact the registry, so later results may change.",
-    "command": "(\n  cd renovate-replay\n  for file in reflector.yaml current.yaml; do\n    LOG_LEVEL=debug LOG_FORMAT=json renovate --platform=local \\\n      --include-paths=\"$file\" > \"$file.log\"\n    jq -r '.. | objects | select(.updateType==\"patch\") | .newValue' \"$file.log\" | sort -u\n  done\n)",
-    "output": "10.0.81",
-    "question": "Does an empty patch list mean all security issues are resolved?",
-    "options": [
-      "Yes",
-      "No"
-    ],
-    "answer": 1,
-    "details": "A version check tells me whether the registry offers an update. To close a security ticket I still need a fixed build, a healthy service and a current report that covers it.",
-    "link": [
-      "Renovate local mode",
-      "https://docs.renovatebot.com/modules/platform/local/"
-    ]
-  },
-  {
-    "id": "assistant",
-    "section": "Remediate",
-    "title": "Give AI a narrow review task.",
-    "body": "I gave the assistant the release records and asked for a change summary. Compare the draft with what the records cover.",
-    "question": "Which sentence would you send?",
-    "options": [
-      "The patch fixed a critical vulnerability.",
-      "The deployed image matches PR #857. One updated copy is available."
-    ],
-    "answer": 1,
-    "details": "The records show a version change. They contain no vulnerability advisory. I use AI to draft the summary and point out missing checks. A person approves the change.",
-    "mode": "Release review",
-    "link": [
-      "See the PR opened by GitHub Actions · #930",
-      "https://github.com/kpoxo6op/soyspray/pull/930"
-    ],
-    "screen": "receipt"
-  },
-  {
-    "id": "classify",
-    "section": "Analyse",
-    "mode": "OpenShift simulation",
-    "title": "Decide who owns the two findings.",
-    "body": "The client sends a RHACS report. In this exercise the OpenShift router serves several public sites. The catalogue app is internal. The vendor has confirmed the affected builds.",
-    "screen": "results",
-    "question": "Which change would you propose to the client first?",
-    "options": [
-      "Patch the router and assign the catalogue issue to its team",
-      "Rebuild both images yourself"
-    ],
-    "answer": 0,
-    "details": "The router serves several customer sites and has a supported fix. I’d explain the impact, give the catalogue team its own deadline and ask the client to confirm the order. The app owner handles the rebuild and tests.",
-    "link": [
-      "Red Hat’s vulnerability management guide",
-      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
-    ]
-  },
-  {
-    "id": "handoff",
-    "section": "Remediate",
-    "title": "Count the work once.",
-    "body": "In this rehearsal the code and cluster tools report the same library in the same build. SCA means software composition analysis. It covers third-party packages.",
-    "question": "How many catalogue fixes do you assign?",
-    "options": [
-      "One, with both reports attached",
-      "Two, one for each scanner"
-    ],
-    "answer": 0,
-    "details": "Match the component, version, affected image and advisory. When they match, keep both links in one ticket. Let one bot propose the update. Snyk, Dependabot and Renovate are alternatives here.",
-    "mode": "Simulated handover",
-    "link": [
-      "Checkmarx SCA",
-      "https://docs.checkmarx.com/en/34965-253661-sca-results.html"
-    ],
-    "screen": "handoff"
-  },
-  {
-    "id": "code-review",
-    "section": "Remediate",
-    "title": "Separate a code smell from a security review.",
-    "body": "SAST means static application security testing. It looks at source code. A heuristic is a rule of thumb. It can flag a pattern for a person to review.",
-    "question": "Do all three entries count as confirmed vulnerabilities?",
-    "options": [
-      "Yes",
-      "No, each needs a different decision"
-    ],
-    "answer": 1,
-    "details": "A code smell is a maintenance concern. A hotspot needs someone to judge its context. The application team reviews a source-code finding and owns any code change. A dependency bot cannot rewrite that logic for them.",
-    "mode": "Simulated review",
-    "link": [
-      "Sonar rule types",
-      "https://docs.sonarsource.com/sonarqube-cloud/standards/managing-rules/rules"
-    ],
-    "screen": "quality"
-  },
-  {
-    "id": "patch-window",
-    "section": "Remediate",
-    "mode": "OpenShift simulation",
-    "title": "Choose the production window.",
-    "body": "Red Hat lists a fix in a patch for the release we use. Staging passed and the client approved the production window. The simulation shows what happens during the update.",
-    "screen": "window",
-    "question": "What would you do if the router stopped serving pages halfway through?",
-    "options": [
-      "Wait for the progress bars to finish",
-      "Stop further rollouts and invoke the recovery plan"
-    ],
-    "answer": 1,
-    "details": "A green progress bar cannot tell me whether a customer can load a page. I’d alert the incident lead, keep other clusters out of the rollout and follow the supported recovery procedure. I wouldn’t promise an in-place downgrade.",
-    "link": [
-      "Red Hat’s OpenShift update guide",
-      "https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html-single/updating_clusters/updating_clusters"
-    ]
-  },
-  {
-    "id": "patch-result",
-    "section": "Measure",
-    "mode": "OpenShift simulation",
-    "title": "Report what actually changed.",
-    "body": "Yesterday there were two findings. Today neither is on the observed list. The router is on the fixed build and a fresh report covers it. The catalogue team has an approved delay.",
-    "screen": "review",
-    "question": "How many issues would you tell the client you fixed?",
-    "options": [
-      "Two",
-      "One"
-    ],
-    "answer": 1,
-    "details": "Only the router. I’d report one fixed, one still outstanding, the catalogue owner and the Friday review. If the new report were stale or missed the router, I’d leave the router ticket open too.",
-    "link": [
-      "Red Hat’s vulnerability management guide",
-      "https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/operating/managing-vulnerabilities"
-    ]
-  },
-  {
-    "id": "disk-history",
+    "id": "rollout",
     "section": "Prioritise",
-    "title": "Choose which service goes first.",
-    "body": "Look at the free space on the same sign-in database disk two mornings apart.",
-    "command": "./disk-history",
-    "output": "2026-12-04T09:00:00+13:00 authentik-postgresql-4 6 MiB free\n2026-12-06T09:00:00+13:00 authentik-postgresql-4 5,196 MiB free",
-    "question": "Memes is running. The database has 6 MiB free. Which comes first?",
+    "title": "Find the interruption before asking for approval.",
+    "body": "Check how many copies run and how Kubernetes replaces them.",
+    "command": "kubectl -n memes get deploy memes -o json | jq -r '.spec | .replicas, .strategy.type, .template.spec.containers[].resources.limits.cpu'",
+    "output": "1\nRecreate\n1",
+    "question": "The client allows no downtime. Do you release this now?",
     "options": [
-      "Tune Memes",
-      "Protect database writes"
+      "Hold it",
+      "Proceed because the CPU change is small"
     ],
-    "answer": 1,
-    "details": "A full database disk can break sign-ins. The disk grew by 1 GiB and database recovery freed additional space. The total gain is larger than the resize.",
-    "mode": "Replay",
-    "link": [
-      "Read the storage change · #824",
-      "https://github.com/kpoxo6op/soyspray/pull/824"
-    ]
+    "answer": 0,
+    "details": "Recreate stops the old copy first. I’d explain the interruption and get an agreed window or a tested alternative. I’d record who approves, the revision, checks and rollback.",
+    "mode": "Live",
+    "link": null
   },
   {
     "id": "change",
@@ -316,23 +86,6 @@
     "answer": 1,
     "details": "A request affects how Kubernetes places the app. The one-core limit did not change. If I needed to undo this change, I’d restore 250m through a reviewed revision.",
     "mode": "Git history",
-    "link": null
-  },
-  {
-    "id": "rollout",
-    "section": "Prioritise",
-    "title": "Find the interruption before asking for approval.",
-    "body": "Check how many copies run and how Kubernetes replaces them.",
-    "command": "kubectl -n memes get deploy memes -o json | jq -r '.spec | .replicas, .strategy.type, .template.spec.containers[].resources.limits.cpu'",
-    "output": "1\nRecreate\n1",
-    "question": "The client allows no downtime. Do you release this now?",
-    "options": [
-      "Hold it",
-      "Proceed because the CPU change is small"
-    ],
-    "answer": 0,
-    "details": "Recreate stops the old copy first. I’d explain the interruption and get an agreed window or a tested alternative. I’d record who approves, the revision, checks and rollback.",
-    "mode": "Live",
     "link": null
   },
   {
@@ -359,9 +112,9 @@
     "id": "proposal",
     "section": "Remediate",
     "title": "Confirm the rule still applies.",
-    "body": "Read the current enforcement label and available copy count.",
-    "command": "kubectl get ns domain-health -o json | jq -r '.metadata.labels[\"pod-security.kubernetes.io/enforce\"]'\nkubectl -n domain-health get deploy domain-health -o json | jq '.status.availableReplicas'",
-    "output": "restricted\n1",
+    "body": "Submit the running template and a copy missing its permission limit as server-side dry runs.",
+    "command": "./admission-check --live",
+    "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1",
     "question": "What else would you check?",
     "options": [
       "That the monitor still sends readings",
@@ -370,131 +123,6 @@
     "answer": 0,
     "details": "The change was scoped to this project. The follow-up below checks the monitor in Prometheus.",
     "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "owner",
-    "section": "Remediate",
-    "title": "Trace the handover.",
-    "body": "Compare the contact fields saved before and after the Git change.",
-    "command": "./review owners",
-    "output": "Project            Before    After\nfieldwork-media    none      boris\nfieldwork-monitor  none      boris\nfieldwork-photos   none      boris",
-    "question": "If Boris leaves, who follows up?",
-    "options": [
-      "Nobody",
-      "Repository maintainers"
-    ],
-    "answer": 1,
-    "details": "The weekly audit sends overdue records to the maintainers. They can nominate a replacement in Git. Kubernetes ownerReferences would tell you which controller created a pod, not who is on call.",
-    "mode": "Replay",
-    "link": [
-      "See the handover · #910",
-      "https://github.com/kpoxo6op/soyspray/pull/910"
-    ]
-  },
-  {
-    "id": "projects",
-    "section": "Remediate",
-    "title": "Find the contact on OpenShift.",
-    "body": "Use the same owner labels on OpenShift projects. Check the media project for a web route.",
-    "command": "./practice oc get projects -L soyspray.vip/owner,soyspray.vip/team\n./practice oc get routes -n fieldwork-media",
-    "output": "SIMULATED OPENSHIFT\nNAME               OWNER  TEAM\nfieldwork-media    boris  platform\nfieldwork-monitor  boris  platform\nfieldwork-photos   boris  platform\nSIMULATED OPENSHIFT\nNo resources found in fieldwork-media namespace.",
-    "question": "No route appeared. Is that enough to retire the app?",
-    "options": [
-      "No",
-      "Yes"
-    ],
-    "answer": 0,
-    "details": "An internal service or a scheduled task may have no public route. Ask the listed team about internal callers and data. These owner labels are a convention the team adopts.",
-    "mode": "OpenShift simulation",
-    "link": null
-  },
-  {
-    "id": "change-control",
-    "section": "Remediate",
-    "title": "Check the rollout.",
-    "body": "Read the application’s sync and health separately.",
-    "command": "kubectl -n argocd get app fieldwork-ownership -o json | jq -r '.status | .sync.status, .health.status'",
-    "output": "Synced\nHealthy",
-    "question": "Does Healthy mean the client approved the change?",
-    "options": [
-      "No",
-      "Yes"
-    ],
-    "answer": 0,
-    "details": "Argo reports the rollout state. Approval belongs in the client’s change record. At home I made the decision and merged the pull request after the checks passed.",
-    "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "overdue-check",
-    "section": "Remediate",
-    "title": "Let a review expire.",
-    "body": "Use a pretend date. The audit reads the checked-in records without changing any dates. An overdue review should produce a failing exit status.",
-    "command": "python3 ~/code/soyspray/apps/explain/ownership-lab/audit.py --as-of 2027-01-12 2>&1 | grep 'review overdue' | head -1",
-    "output": "fieldwork-media/Namespace/fieldwork-media: review overdue since 2027-01-11; queue: repository-maintainers",
-    "question": "Should the workflow automatically delete the workload?",
-    "options": [
-      "Yes",
-      "No, send it for review"
-    ],
-    "answer": 1,
-    "details": "An overdue review means the contact needs confirming. Ask the team before retiring anything. This example filters the audit to its first exception. The full audit needs kubectl and PyYAML.",
-    "mode": "Simulated date",
-    "link": null
-  },
-  {
-    "id": "retire-inspect",
-    "section": "Remediate",
-    "title": "Check what would disappear.",
-    "body": "Use the inventory saved before removal. Today the example is already gone.",
-    "command": "./review media",
-    "output": "Deployment            example\nCopies requested      0\nPods, services, routes,\nschedules and claims  0",
-    "question": "Would zero copies justify deleting a production service?",
-    "options": [
-      "No",
-      "Yes"
-    ],
-    "answer": 0,
-    "details": "A disaster recovery service can sit at zero for months. Check its callers, schedules and data with the owner. Here the owner chose an empty practice deployment for the test.",
-    "mode": "Replay",
-    "link": null
-  },
-  {
-    "id": "retire-workload",
-    "section": "Remediate",
-    "title": "Check the two neighbours.",
-    "body": "Only the media example was meant to go. List deployments, then list projects.",
-    "command": "kubectl get deploy -A -l soyspray.vip/exercise=ownership -o custom-columns=PROJECT:.metadata.namespace\nkubectl get ns -l soyspray.vip/exercise=ownership -o name",
-    "output": "PROJECT\nfieldwork-monitor\nfieldwork-photos\nnamespace/fieldwork-media\nnamespace/fieldwork-monitor\nnamespace/fieldwork-photos",
-    "question": "Why are there still three projects?",
-    "options": [
-      "The change failed",
-      "Only one deployment was retired"
-    ],
-    "answer": 1,
-    "details": "Keeping the project leaves a contact and a decision record. Reverting the retirement restores the idle deployment. No storage was deleted.",
-    "mode": "Live",
-    "link": [
-      "See the retirement · #911",
-      "https://github.com/kpoxo6op/soyspray/pull/911"
-    ]
-  },
-  {
-    "id": "cpu-history",
-    "section": "Measure",
-    "title": "Recalculate both CPU peaks.",
-    "body": "Take the highest five-minute average in each window. The stored query already gives millicores.",
-    "command": "jq -r '.[] | [.phase, (.values | length), (.values | map(.[1] | tonumber) | max)] | @tsv' evidence/usage-windows.json",
-    "output": "before\t144\t0.3411501340760248\nafter\t144\t0.41811775253411226",
-    "question": "Can we say we used 60% less CPU?",
-    "options": [
-      "Yes",
-      "No, we reserved 60% less"
-    ],
-    "answer": 1,
-    "details": "The measured peaks went from 0.34m to 0.42m. Both were low. We released scheduling capacity. We did not measure a 60% fall in demand or cost.",
-    "mode": "Replay",
     "link": null
   },
   {
@@ -532,43 +160,9 @@
     "link": null
   },
   {
-    "id": "volume",
-    "section": "Measure",
-    "title": "Follow the web app’s volume.",
-    "body": "Compare the project’s claims with the one mounted by the web app.",
-    "command": "kubectl -n memes get pvc -o name\nkubectl -n memes get deploy memes -o json | jq -r '.spec.template.spec.volumes[].persistentVolumeClaim.claimName // empty'",
-    "output": "persistentvolumeclaim/memes-data\npersistentvolumeclaim/memes-vk-archive\nmemes-data",
-    "question": "Which claim must follow the website?",
-    "options": [
-      "memes-data",
-      "memes-vk-archive"
-    ],
-    "answer": 0,
-    "details": "The importer uses the archive. The web app writes to memes-data. Before moving it, test attachment on the destination, keep a single writer and check a saved rating.",
-    "mode": "Live",
-    "link": null
-  },
-  {
-    "id": "dated-readings",
-    "section": "Measure",
-    "title": "Ask Prometheus for the original dates.",
-    "body": "This repeats the historical requests against Soyspray. If the samples have expired, omit --live to read the saved run.",
-    "command": "./capacity-history --live",
-    "output": "AUCKLAND          CPU REQUEST     AVAILABLE COPIES\n04 Dec 09:00      250m            1\n05 Dec 09:00      250m            1\n05 Dec 12:00      100m            1\n06 Dec 09:00      100m            1\n07 Dec 09:00      100m            1\n08 Dec 09:00      100m            1\n09 Dec 09:00      no sample       no sample\n10 Dec 09:00      100m            1\n11 Dec 09:00      100m            0",
-    "question": "Is the missing reading on 9 December the same as zero available copies on 11 December?",
-    "options": [
-      "Yes",
-      "No"
-    ],
-    "answer": 1,
-    "details": "A missing sample leaves a gap. On 11 December the deployment reported zero available copies. That is a measured outage.",
-    "mode": "Live",
-    "link": null
-  },
-  {
     "id": "followup",
     "section": "Measure",
-    "title": "Check the recovery.",
+    "title": "Check that the site and the monitor are reporting.",
     "body": "The follow-up reads the saved six-hour check. Add --live to ask Prometheus for that same timestamp, while it is still retained.",
     "command": "./review followup",
     "output": "2026-12-12T18:47:33+13:00\nDeployments              70\nPeak CPU over 6h         0.33m\nMin. ready over 6h       1\nMonitor scrape up        1",

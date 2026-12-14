@@ -788,7 +788,7 @@
  {
   "slug": "fieldwork",
   "title": "Waste, Hygiene and Vulnerability Reduction",
-  "summary": "A Soyspray cluster review covering capacity, storage, security and service ownership.",
+  "summary": "Reclaim CPU for node maintenance and tighten permissions on a running domain monitor.",
   "path": "/fieldwork/",
   "store": "explain.fieldwork.done",
   "link": "id",
@@ -810,7 +810,7 @@
     "section": "Analyse"
    },
    {
-    "id": "decisions",
+    "id": "risk",
     "title": "Prioritise",
     "section": "Prioritise"
    },
