@@ -71,7 +71,7 @@ Notes, kept passages and progress stay in each reader's browser; the server stor
 The private edition covers 53 Handbook chapters, 95 Discourses and 28 numbered
 Fragments including 10a under 10. Handbook 29 includes the passage cited by
 the edition. Discourses and Fragments use a Russian facing text and chapter
-summaries. The newer Russian translations are drafts. Read marks and notes
+summaries. The Russian text follows the English edition. Read marks and notes
 remain in the same browser origin. Offline files have separate storage.
 
 Keep the source book and private HTML outside Git and the image build. Package
