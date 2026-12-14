@@ -92,7 +92,7 @@ export async function extractGuides() {
     },
     await networkGuide(),
     {
-      slug: 'fieldwork', title: 'Waste, Hygiene and Vulnerability Reduction', summary: 'A Soyspray cluster review covering capacity, storage, security and service ownership.',
+      slug: 'fieldwork', title: 'Waste, Hygiene and Vulnerability Reduction', summary: 'Reclaim CPU for node maintenance and tighten permissions on a running domain monitor.',
       path: '/fieldwork/', store: 'explain.fieldwork.done', link: 'id', pacing: 'manual',
       chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/story.json'), 'utf8')).filter(scene => scene.phaseTitle || scene.id === 'brief').map(({id, phase, phaseTitle}) => ({id, title: phaseTitle || 'TL;DR', section: phase || 'Soyspray'})),
     },
