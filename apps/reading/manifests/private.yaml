@@ -44,7 +44,7 @@ spec:
               cp -R /usr/share/nginx/html/assets /pages/assets
           env:
             - name: PAGES_SHA256
-              value: 37125ced876ed644c7435ab0f175e296af7ca6c4ca77b09f87fcb1859f5c089e
+              value: 662609f83cbbd94f1738d52d29e4fac9fedbf2fdb6773c817f51bc0151e9e1a3
           securityContext: &restricted
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -93,7 +93,7 @@ spec:
             sizeLimit: 16Mi
         - name: input
           secret:
-            secretName: reading-pages-37125ced876e
+            secretName: reading-pages-662609f83cbb
         - name: pages
           emptyDir:
             medium: Memory
