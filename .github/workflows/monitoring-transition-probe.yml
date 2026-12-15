@@ -1,0 +1,122 @@
+name: Isolated monitoring transition probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/monitoring-transition-probe.yml
+permissions:
+  contents: read
+jobs:
+  transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create isolated Kubernetes
+        run: |
+          set -euxo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSLo kind https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo kind.sha256 https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
+          mv kind kind-linux-amd64
+          sha256sum -c kind.sha256
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name monitor-probe --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+      - name: Install old stack and capture persistent data
+        run: |
+          set -euxo pipefail
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+          helm repo update
+          cat > "$RUNNER_TEMP/values.yaml" <<'YAML'
+          prometheus:
+            prometheusSpec:
+              retention: 15d
+              storageSpec:
+                volumeClaimTemplate:
+                  spec:
+                    accessModes: [ReadWriteOnce]
+                    resources:
+                      requests:
+                        storage: 2Gi
+          grafana:
+            adminPassword: fixture-only
+          YAML
+          helm install monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --create-namespace --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --wait --timeout 8m
+          kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
+          kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-uid"
+          test -s "$RUNNER_TEMP/pvc-uid"
+          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19090:9090 > "$RUNNER_TEMP/forward.log" 2>&1 &
+          for n in $(seq 1 60); do curl -fsS 'http://localhost:19090/api/v1/query?query=up' > "$RUNNER_TEMP/query-before.json" && break; sleep 2; done
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-before.json"
+          date +%s > "$RUNNER_TEMP/query-time"
+      - name: Upgrade CRDs and stack
+        run: |
+          set -euxo pipefail
+          helm template crds prometheus-community/prometheus-operator-crds --version 33.0.2 | kubectl apply --server-side --force-conflicts -f -
+          cat >> "$RUNNER_TEMP/values.yaml" <<'YAML'
+          defaultRules:
+            create: true
+          YAML
+          helm upgrade monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --version 95.0.0 -f "$RUNNER_TEMP/values.yaml" --set prometheus.serviceAccount.createTokenSecret=false --set prometheus.controlPlaneScrapeClass.enabled=true --wait --timeout 10m
+          kubectl -n monitoring wait --for=condition=Ready pod -l app.kubernetes.io/name=prometheus --timeout=300s
+          kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-after"
+          cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-after"
+          kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19091:9090 > "$RUNNER_TEMP/forward-after.log" 2>&1 &
+          for n in $(seq 1 90); do curl -fsS "http://localhost:19091/api/v1/query?query=up&time=$(cat "$RUNNER_TEMP/query-time")" > "$RUNNER_TEMP/query-after.json" && break; sleep 2; done
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-after.json"
+          kubectl -n monitoring rollout status deploy/monitor-grafana --timeout=180s
+          kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-st-operator --timeout=180s
+      - name: Verify dashboard provisioning and reload
+        run: |
+          set -euo pipefail
+          kubectl -n monitoring port-forward svc/monitor-grafana 13000:80 > "$RUNNER_TEMP/grafana-forward.log" 2>&1 &
+          for n in $(seq 1 60); do curl -fsS http://localhost:13000/api/health >/dev/null && break; sleep 2; done
+          make_dashboard() {
+            printf '{"uid":"transition-probe","title":"%s","schemaVersion":39,"panels":[]}' "$1" > "$RUNNER_TEMP/dashboard.json"
+            kubectl -n monitoring create configmap transition-dashboard --from-file=dashboard.json="$RUNNER_TEMP/dashboard.json" --dry-run=client -o yaml | kubectl apply -f -
+            kubectl -n monitoring label configmap transition-dashboard grafana_dashboard=1 --overwrite
+          }
+          verify_title() {
+            for n in $(seq 1 90); do
+              title=$(curl -fsS -u admin:fixture-only http://localhost:13000/api/dashboards/uid/transition-probe | python3 -c 'import json,sys; print(json.load(sys.stdin)["dashboard"]["title"])' 2>/dev/null || true)
+              if [ "$title" = "$1" ]; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          make_dashboard 'Transition before reload'
+          verify_title 'Transition before reload'
+          make_dashboard 'Transition after reload'
+          verify_title 'Transition after reload'
+      - name: Exercise stack rollback with upgraded CRDs retained
+        run: |
+          set -euxo pipefail
+          helm upgrade monitor prometheus-community/kube-prometheus-stack --server-side=false -n monitoring --version 78.2.0 -f "$RUNNER_TEMP/values.yaml" --reset-values --wait --timeout 10m
+          for n in $(seq 1 150); do
+            image=$(kubectl -n monitoring get pod -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].spec.containers[0].image}' 2>/dev/null || true)
+            ready=$(kubectl -n monitoring get pod -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].status.containerStatuses[0].ready}' 2>/dev/null || true)
+            if [[ "$image" == *:v3.6.0 && "$ready" == true ]]; then break; fi
+            sleep 2
+          done
+          [[ "$image" == *:v3.6.0 && "$ready" == true ]]
+          kubectl -n monitoring get pvc -l app.kubernetes.io/name=prometheus -o jsonpath='{.items[0].metadata.uid}' > "$RUNNER_TEMP/pvc-rollback"
+          cmp "$RUNNER_TEMP/pvc-uid" "$RUNNER_TEMP/pvc-rollback"
+          for n in $(seq 1 90); do
+            if [[ -z "${forward_pid:-}" ]] || ! kill -0 "$forward_pid" 2>/dev/null; then
+              kubectl -n monitoring port-forward svc/monitor-kube-prometheus-st-prometheus 19092:9090 > "$RUNNER_TEMP/forward-rollback.log" 2>&1 &
+              forward_pid=$!
+            fi
+            curl -fsS "http://localhost:19092/api/v1/query?query=up&time=$(cat "$RUNNER_TEMP/query-time")" > "$RUNNER_TEMP/query-rollback.json" && break
+            sleep 2
+          done
+          if [[ ! -s "$RUNNER_TEMP/query-rollback.json" ]]; then cat "$RUNNER_TEMP/forward-rollback.log"; kubectl -n monitoring get pods -o wide; exit 1; fi
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="success" and d["data"]["result"]' "$RUNNER_TEMP/query-rollback.json"
+          kubectl -n monitoring rollout status deploy/monitor-grafana --timeout=180s
+          kubectl -n monitoring rollout status deploy/monitor-kube-prometheus-st-operator --timeout=180s
+      - name: Failure diagnostics
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/forward.log" "$RUNNER_TEMP/forward-after.log" 2>/dev/null || true
+          kubectl -n monitoring get pods,pvc,svc
+          kubectl -n monitoring get events --sort-by=.lastTimestamp | tail -50
