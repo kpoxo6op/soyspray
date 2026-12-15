@@ -12,6 +12,7 @@ data:
   # test this fix for prometheus ArgoCD sync
   # https://www.reddit.com/r/kubernetes/comments/194wrup/psa_if_you_deploy_kubeprometheusstack_with_argocd/
   application.instanceLabelKey: argocd.argoproj.io/instance
+  application.resourceTrackingMethod: label
   ui.theme: auto
   url: https://argocd.soyspray.vip
   admin.enabled: "true"
