@@ -62,7 +62,7 @@
     "portName": "http-web",
     "walCompression": true,
     "alerting": {"alertmanagers": [{"apiVersion": "v2", "name": "kube-prometheus-stack-alertmanager", "namespace": "monitoring", "pathPrefix": "/", "port": "http-web"}]},
-    "replicas": 0,
+    "replicas": 1,
     "retention": "1h",
     "prometheusExternalLabelName": "",
     "externalLabels": {
@@ -77,9 +77,9 @@
               "matchExpressions": [
                 {
                   "key": "kubernetes.io/hostname",
-                  "operator": "NotIn",
+                  "operator": "In",
                   "values": [
-                    "node-2"
+                    "node-1"
                   ]
                 }
               ]
