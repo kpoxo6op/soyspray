@@ -93,7 +93,7 @@ export function tipChange() {
         fine.position.z = 19 * (1 - move(3.5, 3.66));
         fine.position.y = -45 * (1 - move(3.67, 3.97));
     }
-    return { body, pose };
+    return { body, pose, standard, fine };
 }
 
 // The same tool at the sponge, outside the board edge.

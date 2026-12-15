@@ -64,11 +64,14 @@ window.prepareCrossing = async () => {
                     const side = label.side === 'l' ? -1 : 1;
                     ctx.font = '600 25px sans-serif';
                     const w = ctx.measureText(label.text).width + 24;
-                    const left = Math.max(18, Math.min(1900 - w, side === 1 ? x + 45 : x - 45 - w));
-                    const top = Math.max(58, Math.min(865, y - 39));
+                    const vertical = label.side === 't' || label.side === 'b';
+                    const dx = vertical ? -w / 2 : side === 1 ? 45 : -45 - w;
+                    const dy = vertical ? (label.side === 't' ? -108 : 69) : -39;
+                    const left = Math.max(18, Math.min(1900 - w, x + dx));
+                    const top = Math.max(58, Math.min(865, y + dy));
                     ctx.beginPath();
                     ctx.moveTo(x, y);
-                    ctx.lineTo(side === 1 ? left : left + w, top + 20);
+                    ctx.lineTo(vertical ? left + w / 2 : side === 1 ? left : left + w, top + 20);
                     ctx.strokeStyle = '#edbc77';
                     ctx.lineWidth = 2;
                     ctx.stroke();
