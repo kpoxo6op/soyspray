@@ -138,10 +138,10 @@ android_tv_apps:
     sha256: 8510a517c99927076082917f41bf306dd7a2546c59d492dd11bde18d6e2e4628
     signer_sha256: d881796ed2a67ff6ef9f676828723c6b1fa18e09388962cba4abc4a594a69131
   - package: vip.soyspray.home
-    version_name: "1.25"
-    url: https://github.com/kpoxo6op/soyspray/releases/download/tv-home-1.25/tv-home-1.25.apk
-    sha256: 1b58522c0243e181a7f4f5e4640767297f2638138fa74e5e593e148baad6a042
-    signer_sha256: a8b0328a02442705e252016863cfd291d800221450d8d5ae3c8274f933113393
+    version_name: "1.30"
+    url: https://github.com/kpoxo6op/soyspray/releases/download/tv-home-1.30/tv-home-1.30.apk
+    sha256: 21b41eaa862df03f0cdc6cc00f95d2a7a7f8cf059b07359cfc375ab629ef8a96
+    signer_sha256: 6bdb61b2fe0f087883c2b5eac800a49789574feda1a4ce4f163617443a4c642f
   # AI TV: fal.live, Flow TV and Nothing, Forever (apps/ai-tv).
   - package: vip.soyspray.aitv
     version_name: "1.8"
