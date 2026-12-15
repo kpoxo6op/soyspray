@@ -26,6 +26,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tipChange, cleaner } from './goot.js';
 import { controllerTools } from './u1.js';
+import { penDisplay } from './flux-pen.js';
 import layout from './post-layout.json' with { type: 'json' };
 
 const pi = Math.PI;
@@ -688,8 +689,9 @@ export function crossing() {
     boardUnit.rotation.x = -pi / 2;
     const cpu = place(under, chip(), 0.15, -21.14, 0.76),
         usb = place(under, socket(), 43.6, 46.38, 0.76);
+    const marker = penDisplay();
     const exchange = tipChange(), clean = cleaner(), support = controllerStand();
-    root.add(exchange.body, clean.body, support);
+    root.add(marker.body, exchange.body, clean.body, support);
     const showU1 = controllerTools(cpu, place(under, new Group(), 0.15, -21.14, 0.76));
     const sw = place(top, switches(), -38.16, -47.23, 0.76),
         c1 = place(top, capacitor(false), 45.9, -45.3, 0.76),
@@ -744,7 +746,7 @@ export function crossing() {
         cable,
         cutters,
         boardUnit,
-        showU1, exchange, clean, support,
+        showU1, marker, exchange, clean, support,
         extras: [cpu, usb, sw, c1, c2],
     };
 }

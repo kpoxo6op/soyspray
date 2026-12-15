@@ -51,7 +51,11 @@ The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to selec
 In chapter four (`/soldering/#base`), the [Goot TS1430](https://www.jaycar.co.nz/goot-240v-15w-240v-soldering-iron/p/TS1430)
 takes a [TS1434](https://www.jaycar.co.nz/0-3mm-conical-tip-to-suit-ts1430-goot-iron/p/TS1434)
 for the U1 close-ups. The cold change illustrates the [PX-2 arrangement](https://opttools.ru/file/goot_katalog_42_2008_rus.pdf#page=27).
-Check the actual collar and leaflet before disassembly. The wetting and
+Check the actual collar and leaflet before disassembly. Follow the labels on the
+0.5 mm and 0.3 mm tips through the exchange. The [#951 marker](https://ae-pic-a1.aliexpress-media.com/kf/S811ce265e14c43a38a8772e730df3c7bn.jpg)
+is modelled from the listing. The amber tint makes the thin film of
+[flux](https://www.chemtronics.com/essential-guide-to-flux-for-soldering-electronics)
+visible on the pads. The wetting and
 [drag pass](https://www.hakko.com/english/support/maintenance/detail.php?seq=171)
 are illustrations. Use the normal-speed replay for the order of contact and release.
 To rebuild this chapter alone, append `base` to the render command above.

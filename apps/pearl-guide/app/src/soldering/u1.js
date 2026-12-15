@@ -5,6 +5,7 @@ import {
     MeshStandardMaterial, Shape, SphereGeometry, Vector3,
 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { fluxPen } from './flux-pen.js';
 import { goot } from './goot.js';
 import { smooth, span } from '../anim.js';
 
@@ -16,9 +17,9 @@ const pad = metal(0xb37b44);
 const leg = metal(0xbac2cd);
 const tin = metal(0xe3eef5, 0.24, 0.83);
 const copper = metal(0xe38b49);
-const flux = metal(0xe89934, 0.2, 0.1);
+const flux = metal(0xffad1d, 0.2, 0.1);
 flux.transparent = true;
-flux.opacity = 0.38;
+flux.opacity = 0.57;
 flux.depthWrite = false;
 
 function add(parent, obj, x = 0, y = 0, z = 0) {
@@ -124,11 +125,9 @@ export function controllerTools(chip, pads) {
     wire.quaternion.setFromUnitVectors(up, new Vector3(-1, 0.56, 0.25).normalize());
     rod(wire, leg, 0.13, 0.4, 0.42);
     rod(wire, leg, 0.4, 0.4, 6, 0.42);
-    const pen = add(tools, new Group());
-    rod(pen, metal(0xf0cf89, 0.7, 0), 0.19, 0.56, 1.25);
-    rod(pen, metal(0xeae7df, 0.5, 0), 0.78, 0.9, 5, 1.25);
-    pen.rotation.z = -0.44;
-    const film = oval(tools, flux, 0, 0.094, 0.06, 1, 0.05, 0.55);
+    const pen = add(tools, fluxPen());
+    pen.quaternion.setFromUnitVectors(up, new Vector3(0.18, 1, 0.025).normalize());
+    const film = oval(tools, flux, 0, 0.13, 0.18, 1, 0.115, 0.54);
     const drop = oval(tools, tin, pitch, 0.36, 0.1, 0.41, 0.36, 0.4);
     const bridge = oval(tools, tin, pitch * 1.5, 0.28, 0.04, 1.02, 0.26, 0.39);
     const { strip, absorbed } = braid(tools);
@@ -162,6 +161,7 @@ export function controllerTools(chip, pads) {
             film.visible = true;
             film.position.x = x;
             film.scale.x = Math.max(0.01, half);
+            film.scale.y = step === 'flux' ? 0.115 : 0.05;
         };
         const feed = (x, gap) => {
             wire.visible = true;
@@ -172,14 +172,18 @@ export function controllerTools(chip, pads) {
         switch (step) {
             case 'align':
             case 'hold':
+            case 'aim':
             case 'flux':
             case 'tack':
                 first = opposite = 0;
-                if (step === 'flux') {
+                if (step === 'aim') {
+                    pen.visible = true;
+                    pen.position.set(-0.4, 3.15 + 8 * (1 - progress(0.12, 0.8)), 0.26);
+                } else if (step === 'flux') {
                     const x = -0.4 + progress(0.2, 0.7) * 4.9;
                     const lift = 3 * (1 - progress(0.04, 0.2) + progress(0.7, 0.9));
                     pen.visible = true;
-                    pen.position.set(x, 0.15 + lift, 0.26);
+                    pen.position.set(x, 0.09 + lift, 0.18);
                     wet((x - 0.4) / 2, (x + 0.4) / 2);
                 } else if (step === 'tack') {
                     wet(1.6, 2.1);

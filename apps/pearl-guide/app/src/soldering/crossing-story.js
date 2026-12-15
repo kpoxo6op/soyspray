@@ -88,6 +88,7 @@ function pose(S, u, k, shot) {
     }
     C.exchange.pose(shot.change == null ? null : shot.change + u);
     C.clean.pose(shot.clean, u);
+    C.marker.pose(mode === 'marker' ? u : null);
     C.support.visible = !!shot.holder || mode === 'clean';
     C.base.visible = assembled;
     C.work.g.visible = front || wide;
@@ -488,15 +489,28 @@ export const signals = chapter(
         ),
     ],
 );
+// Follow each tip even when both are clear of the heater or the viewer seeks backwards.
+function sizes(S, showOld = true) {
+    const { standard, fine } = S.crossing.exchange;
+    return [
+        showOld && { id: 'old', text: 'TS1432 · 0,5 мм', at: standard.localToWorld(new Vector3(-1.5, 8, 0)), side: 't', strong: true },
+        { id: 'new', text: 'TS1434 · 0,3 мм', at: fine.localToWorld(new Vector3(1.5, 8, 0)), side: 'b', strong: true },
+    ].filter(Boolean);
+}
 const change = (index, text, marks, cam = camera([6, 13, 5], [-8, 88, 38], 42)) =>
-    beat(text, cam, { mode: 'change', change: index }, marks, { move: 0, d: index === 3 ? 14 : 10 });
+    beat(text, { ...cam, minAspect: index === 0 ? 1.48 : 1.24 }, { mode: 'change', change: index }, [], {
+        move: 0, d: [7, 8, 7, 12, 7, 7][index],
+        labels: typeof marks === 'function' ? marks : () => marks,
+    });
 
 // Keep close-ups in the PCB coordinate system when the four clips raise it.
 function held(text, cam, shot, marks, options = {}) {
     const lift = ([x, y, z]) => [x, y + 0.055, z];
     const view = c => ({ ...c, p: lift(c.p), t: lift(c.t) });
-    const labels = marks.map(l => ({ ...l, at: new Vector3(...lift(l.at.toArray())) }));
-    return beat(text, view(cam), { ...shot, holder: true }, labels, {
+    const liftLabel = l => ({ ...l, at: new Vector3(...lift(l.at.toArray())) });
+    const labels = typeof marks === 'function' ? (S, u) => marks(S, u).map(liftLabel) : () => marks.map(liftLabel);
+    return beat(text, view(cam), { ...shot, holder: true }, [], {
+        labels,
         ...options, move: 0, cam2: options.cam2 && view(options.cam2),
     });
 }
@@ -511,27 +525,33 @@ export const controller = chapter(
     'Установи контроллер и гнездо Micro USB.',
     '20 мин',
     [
-        change(0, 'Сверь Goot TS1430 с рисунком и инструкцией. Здесь гайка и кожух. Если крепление другое, остановись.', [
+        change(0, 'Сверь Goot TS1430 с инструкцией. Если крепление другое, остановись.', S => [
+            ...sizes(S),
             label('grip', 'Goot TS1430', [102, 18, 0]),
-            label('collar', 'Гайка', [64, 18, 0], 'l'),
-            label('spare', 'TS1434 · 0,3 мм', [-25, 16, 19]),
+            label('collar', 'Гайка', [64, 18, 0], 't'),
         ], camera([75, 12, 4], [0, 192, 81], 36)),
-        change(1, 'Вынь вилку. Дождись полного остывания. Глядя со стороны жала, отверни рифлёную гайку пальцами.', [
+        change(1, 'Вынь вилку. Дождись полного остывания. Глядя со стороны жала, отверни гайку пальцами.', [
             label('nut', 'Против часовой стрелки', [63, 18, 0], 'l'),
         ], camera([64, 13, 0], [-48, 20, 23], 25)),
-        change(2, 'Стяни металлический кожух вместе с гайкой прямо вперёд. Под ним видно цилиндрическое основание жала.', [
-            label('tip', 'Жало 0,5 мм', [26, 15.75, 0]),
-        ]),
-        change(3, 'Стяни жало вдоль оси. Надень TS1434 на керамику полым концом без усилия. Не гни стержень. Втулку оставь на месте.', [
-            label('heater', 'Керамика', [29, 15, 0], 'l'),
-            label('bush', 'Втулка', [54, 15, 0]),
-        ]),
-        change(4, 'Надвинь кожух обратно поверх жала. Узкий конец смотрит к острию. Сзади гайка встаёт у резьбы.', [
-            label('thread', 'Резьба', [65, 17.45, 0]),
-        ]),
-        change(5, 'Заверни гайку от руки без перетяжки. Проверь, что жало не болтается. Только теперь поставь паяльник на подставку.', [
-            label('nut', 'По часовой стрелке', [63, 18, 0], 'l'),
-        ], camera([43, 13, 0], [-18, 71, 34], 31)),
+        change(2, 'Стяни кожух с гайкой к острию. Под ним видно основание жала 0,5 мм.',
+            (S, u) => sizes(S, u >= 0.52)),
+        change(3, 'Сними жало 0,5 мм. Надень жало 0,3 мм полым концом на керамику без усилия. Не гни стержень. Втулку оставь на месте.',
+            (S, u) => {
+                const marks = sizes(S);
+                if (u > 0.24 && u < 0.77) marks.push(label('heater', 'Керамика', [29, 15, 0], 't'));
+                marks.push(label('bush', 'Втулка', [54, 15, 0], 'b'));
+                return marks;
+            }),
+        change(4, 'Надвинь кожух поверх жала узким концом к острию. Гайка встанет у резьбы.',
+            (S, u) => {
+                const marks = [label('thread', 'Резьба', [65, 17.45, 0], 't')];
+                if (u < 0.33 || u > 0.86) marks.push(...sizes(S, false));
+                return marks;
+            }),
+        change(5, 'Затяни только гайку от руки. Проверь жало на люфт и убери паяльник на подставку.', [
+            label('nut', 'По часовой стрелке', [63, 18, 0], 't'),
+            label('nose', '0,3 мм', [6, 14.2, 0], 't'),
+        ], camera([40, 13, 0], [-5, 78, 30], 31)),
         beat(
             'Отожми влажную губку. Проветри комнату, надень защитные очки. Включи Goot. При нагреве до 320 °C залуди жало.',
             camera([78, 11, 0], [5, 32, 20], 44),
@@ -562,9 +582,20 @@ export const controller = chapter(
             road(1, { reverse: true, insert: 0, u1: 'align' }),
             [label('pin', 'Вывод 1', [-2.5, 11.3, 13.24], 'l')],
         ),
-        detail('flux', 'Проведи флюс-маркером по концам ножек и площадкам. Оставь тонкую влажную полоску. Плата пока без питания.', [
-            label('film', 'Флюс для электроники', [-5.24, 8.88, 13.1], 'l'),
-        ]),
+        beat(
+            'Найди маркер с надписью #951 и синим колпачком. Сними колпачок. Внутри жидкий флюс для пайки.',
+            { ...camera([46, 7, 0], [0, 137, 36], 32), minAspect: 1.46 },
+            { mode: 'marker' }, [], {
+                move: 0, d: 8,
+                cam2: { ...camera([26, 7, -3], [0, 95, 25], 33), minAspect: 1.46 },
+                labels: (S, u) => u < 0.67 ? [] : [label('felt', 'Фетровый наконечник', [1, 7.6, 0], 'b')],
+            },
+        ),
+        detail('aim', 'При нагреве флюс снимает плёнку окислов. Припой легче растекается по ножке и площадке.', [
+            label('row', 'Стык ножки и площадки', [-4.95, 8.97, 12.89], 'l'),
+        ], camera([-5, 16, 17], [-22, 22, 48], 24), camera([-5, 12, 16], [-22, 22, 48], 13)),
+        detail('flux', 'На обесточенной плате легко проведи по стыкам. Жёлтым показан флюс. Вживую виден лишь влажный блеск.',
+            (S, u) => u < 0.37 ? [] : [label('film', 'Флюс #951', [-5.24, 8.88, 13.1], 'b')]),
         detail('hold', 'Поставь пинцет на торцы корпуса, вдали от ножек. Удерживай чип на месте, пока прихватываешь первый угол.', [
             label('grip', 'За корпус', [0.15, 10.6, 30.41], 'l'),
         ], camera([0, 9.5, 21], [19, 38, 5], 31)),
