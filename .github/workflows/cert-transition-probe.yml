@@ -1,0 +1,137 @@
+name: Isolated cert-manager transition probe
+on:
+  pull_request:
+    paths:
+      - .github/workflows/cert-transition-probe.yml
+permissions:
+  contents: read
+jobs:
+  transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Create isolated Kubernetes 1.35 cluster
+        run: |
+          set -euxo pipefail
+          command -v docker
+          docker info
+          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
+          cd "$RUNNER_TEMP"
+          sha256sum -c kind.sha256
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name cert-transition --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+          kubectl version
+      - name: Install old release and issue certificate
+        run: |
+          set -euxo pipefail
+          helm repo add jetstack https://charts.jetstack.io
+          helm repo update
+          helm install cert-manager jetstack/cert-manager --namespace cert-manager --create-namespace --version v1.17.1 --set crds.enabled=true --wait --timeout 5m
+          kubectl create namespace cert-proof
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: cert-manager.io/v1
+          kind: Issuer
+          metadata: {name: test, namespace: cert-proof}
+          spec: {selfSigned: {}}
+          ---
+          apiVersion: cert-manager.io/v1
+          kind: Certificate
+          metadata: {name: test, namespace: cert-proof}
+          spec:
+            secretName: test
+            dnsNames: [first.example.invalid]
+            issuerRef: {name: test}
+          YAML
+          kubectl -n cert-proof wait certificate/test --for=condition=Ready --timeout=180s
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -pubkey -noout > "$RUNNER_TEMP/key-before"
+      - name: Upgrade and exercise admission and key reuse
+        run: |
+          set -euxo pipefail
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.18.6 --set crds.enabled=true --set 'extraArgs[0]=--feature-gates=DefaultPrivateKeyRotationPolicyAlways=false' --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["second.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["second.example.invalid"]}}' 
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 2 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 2
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert.pem" -noout -ext subjectAltName | grep -F 'DNS:second.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert.pem" -pubkey -noout > "$RUNNER_TEMP/key-after"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-after"
+      - name: Upgrade to 1.19 and exercise another reissuance
+        run: |
+          set -euxo pipefail
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.19.6 --set crds.enabled=true --set 'extraArgs[0]=--feature-gates=DefaultPrivateKeyRotationPolicyAlways=false' --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["third.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["third.example.invalid"]}}'
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 3 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 3
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert-119.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -noout -ext subjectAltName | grep -F 'DNS:third.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert-119.pem" -pubkey -noout > "$RUNNER_TEMP/key-119"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-119"
+      - name: Preserve explicit key policy through 1.20
+        run: |
+          set -euxo pipefail
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"privateKey":{"rotationPolicy":"Never"}}}'
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.20.5 --set crds.enabled=true --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["fourth.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["fourth.example.invalid"]}}'
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 4 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 4
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert-120.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert-120.pem" -noout -ext subjectAltName | grep -F 'DNS:fourth.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert-120.pem" -pubkey -noout > "$RUNNER_TEMP/key-120"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-120"
+      - name: Upgrade to 1.21 and verify key reuse
+        run: |
+          set -euxo pipefail
+          helm upgrade cert-manager jetstack/cert-manager --namespace cert-manager --version v1.21.3 --set crds.enabled=true --wait --timeout 5m
+          for n in $(seq 1 12); do
+            if kubectl -n cert-proof patch certificate test --type merge --request-timeout=10s --dry-run=server -p '{"spec":{"dnsNames":["fifth.example.invalid"]}}'; then break; fi
+            test "$n" != 12
+            sleep 5
+          done
+          kubectl -n cert-proof patch certificate test --type merge -p '{"spec":{"dnsNames":["fifth.example.invalid"]}}'
+          for n in $(seq 1 90); do
+            revision=$(kubectl -n cert-proof get certificate test -o jsonpath='{.status.revision}')
+            if [ "$revision" = 5 ] && kubectl -n cert-proof get certificate test -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' | grep -qx True; then break; fi
+            sleep 2
+          done
+          test "$revision" = 5
+          kubectl -n cert-proof get secret test -o jsonpath='{.data.tls\.crt}' | base64 -d > "$RUNNER_TEMP/cert-121.pem"
+          openssl x509 -in "$RUNNER_TEMP/cert-121.pem" -noout -ext subjectAltName | grep -F 'DNS:fifth.example.invalid'
+          openssl x509 -in "$RUNNER_TEMP/cert-121.pem" -pubkey -noout > "$RUNNER_TEMP/key-121"
+          cmp "$RUNNER_TEMP/key-before" "$RUNNER_TEMP/key-121"
+      - name: Capture admission diagnostics on failure
+        if: failure()
+        run: |
+          kubectl -n cert-manager get pods,svc,endpoints -o wide || true
+          kubectl -n cert-manager get events --sort-by=.lastTimestamp | tail -80 || true
+          kubectl -n cert-manager logs deploy/cert-manager-webhook --all-containers --tail=150 || true
