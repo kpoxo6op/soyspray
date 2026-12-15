@@ -11,8 +11,8 @@ REPOSITORY = ROOT.parents[2]
 PLUGIN_MANIFEST = ROOT / "manifest.yaml"
 OBJECTSTORES = ROOT / "objectstores.yaml"
 APPLICATION = REPOSITORY / "argocd/catalog/cnpg-operator.yaml"
-CONTROLLER_DIGEST = "sha256:563c680fe7fda3466ca2b1f55a1397ed2ddc9e760360107dd7724f1959c1a536"
-SIDECAR_DIGEST = "sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84"
+CONTROLLER_DIGEST = "sha256:6404a416718bd7aad943c67a25a7bb20d0558b43edfeab0bf167f013ca435882"
+SIDECAR_DIGEST = "sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0"
 
 
 class BarmanPluginTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class BarmanPluginTests(unittest.TestCase):
         digest = hashlib.sha256(PLUGIN_MANIFEST.read_bytes()).hexdigest()
         self.assertEqual(
             digest,
-            "1c483eae12a7424ad28ac66bdfee771b510ee8e234cb8756c3ade7254cef2fad",
+            "aee614683892dd4b44ff9f7afaca55254f1c28de17abbaa0552bf2e1228f7155",
         )
 
     def test_operator_application_keeps_helm_and_adds_git_plugin_source(self):
@@ -99,6 +99,13 @@ class BarmanPluginTests(unittest.TestCase):
             for item in resources
             if item.get("kind") == "Secret"
             and item["metadata"]["name"].startswith("plugin-barman-cloud-")
+        )
+        self.assertEqual(secret["metadata"]["name"], "plugin-barman-cloud-2b4mtt7m69")
+        env = deployments[0]["spec"]["template"]["spec"]["containers"][0]["env"]
+        image_env = next(item for item in env if item["name"] == "SIDECAR_IMAGE")
+        self.assertEqual(
+            image_env["valueFrom"]["secretKeyRef"],
+            {"name": secret["metadata"]["name"], "key": "SIDECAR_IMAGE"},
         )
         sidecar = base64.b64decode(secret["data"]["SIDECAR_IMAGE"]).decode()
         self.assertEqual(

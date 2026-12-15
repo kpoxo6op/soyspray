@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-BARMAN_IMAGE = "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:06c78deca670525daa35fb1e5323159092785d11cf87b86217bdd5c679a41a84"
+BARMAN_IMAGE = "ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0"
 PLUGIN = "barman-cloud.cloudnative-pg.io"
 PG = "postgresql.cnpg.io/v1"
 BARMAN = "barmancloud.cnpg.io/v1"

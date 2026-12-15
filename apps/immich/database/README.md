@@ -44,7 +44,7 @@ restores into a new namespace and a new database. It does not use this folder's
 historical A/B suffix or role overlays, and it does not cut production over to
 a restored database.
 
-The production archive writer uses Barman Cloud plugin v0.15.0 and archive
+The production archive writer uses Barman Cloud plugin v0.16.0 and archive
 server `immich-db-a-post-ssd-20260506`. Daily base backups run at 04:47 UTC,
 WAL archiving uses a five-minute timeout, and retention is owned by the backup
 repository. A schedule alone is not restore evidence.
