@@ -1,0 +1,79 @@
+name: Isolated Authentik PostgreSQL image transition
+on:
+  pull_request:
+    paths:
+      - .github/workflows/auth-pg17-image-probe.yml
+permissions:
+  contents: read
+jobs:
+  transition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Create isolated Kubernetes 1.35 cluster
+        run: |
+          set -euxo pipefail
+          curl -fsSLo "$RUNNER_TEMP/kind-linux-amd64" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64
+          curl -fsSLo "$RUNNER_TEMP/kind.sha256" https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64.sha256sum
+          cd "$RUNNER_TEMP"
+          sha256sum -c kind.sha256
+          chmod +x kind-linux-amd64
+          ./kind-linux-amd64 create cluster --name auth-pg-image --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f --wait 180s
+      - name: Create PostgreSQL 17.5 baseline
+        run: |
+          set -euxo pipefail
+          kubectl apply --server-side -f https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.27.0/cnpg-1.27.0.yaml
+          kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager --timeout=300s
+          kubectl create namespace auth-image-proof
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: postgresql.cnpg.io/v1
+          kind: Cluster
+          metadata: {name: proof, namespace: auth-image-proof}
+          spec:
+            instances: 2
+            imageName: ghcr.io/cloudnative-pg/postgresql:17.5
+            bootstrap:
+              initdb:
+                database: authentik
+                owner: authentik
+                localeCollate: C
+                localeCType: C
+            storage: {size: 1Gi}
+          YAML
+          kubectl -n auth-image-proof wait cluster/proof --for=condition=Ready --timeout=600s
+          kubectl -n auth-image-proof get cluster proof -o jsonpath='{.status.systemID}' > "$RUNNER_TEMP/system-before"
+          kubectl -n auth-image-proof get pvc -l cnpg.io/cluster=proof -o json | jq -r '.items[]|[.metadata.name,.metadata.uid]|@tsv' | sort > "$RUNNER_TEMP/pvc-before"
+          test "$(wc -l < "$RUNNER_TEMP/pvc-before")" -eq 2
+          primary=$(kubectl -n auth-image-proof get cluster proof -o jsonpath='{.status.currentPrimary}')
+          kubectl -n auth-image-proof exec "$primary" -- psql -U postgres -d authentik -v ON_ERROR_STOP=1 -c "CREATE TABLE fixture (value text PRIMARY KEY); INSERT INTO fixture VALUES ('preserved');"
+      - name: Roll to verified PostgreSQL 17.12 image
+        run: |
+          set -euxo pipefail
+          image='ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie@sha256:034bc0737e924b25221dacf499905f5775f4a5bcfc97e39558180bfad345b758'
+          kubectl -n auth-image-proof patch cluster proof --type merge -p "{\"spec\":{\"imageName\":\"$image\"}}"
+          for n in $(seq 1 180); do
+            if kubectl -n auth-image-proof get pods -l cnpg.io/cluster=proof -o json | jq -e --arg image "$image" '[.items[] | select(.spec.containers[] | select(.name == "postgres" and .image == $image)) | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))] | length == 2'; then break; fi
+            test "$n" != 180
+            sleep 5
+          done
+          kubectl -n auth-image-proof wait cluster/proof --for=condition=Ready --timeout=300s
+          kubectl -n auth-image-proof get cluster proof -o jsonpath='{.status.systemID}' > "$RUNNER_TEMP/system-after"
+          kubectl -n auth-image-proof get pvc -l cnpg.io/cluster=proof -o json | jq -r '.items[]|[.metadata.name,.metadata.uid]|@tsv' | sort > "$RUNNER_TEMP/pvc-after"
+          cmp "$RUNNER_TEMP/system-before" "$RUNNER_TEMP/system-after"
+          cmp "$RUNNER_TEMP/pvc-before" "$RUNNER_TEMP/pvc-after"
+          primary=$(kubectl -n auth-image-proof get cluster proof -o jsonpath='{.status.currentPrimary}')
+          standby=proof-1
+          if [ "$primary" = proof-1 ]; then standby=proof-2; fi
+          for pod in "$primary" "$standby"; do
+            kubectl -n auth-image-proof exec "$pod" -- psql -U postgres -d authentik -At -v ON_ERROR_STOP=1 -c 'SELECT value FROM fixture' | grep -qx preserved
+            kubectl -n auth-image-proof exec "$pod" -- psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 -c 'SHOW server_version' | grep -E '^17\.12([ .]|$)'
+            kubectl -n auth-image-proof exec "$pod" -- sh -c '. /etc/os-release; test "$ID" = debian && test "$VERSION_ID" = 13'
+          done
+      - name: Capture failure diagnostics
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n auth-image-proof get cluster,pvc -o yaml || true
+          kubectl -n auth-image-proof get events --sort-by=.lastTimestamp | tail -100 || true
+          kubectl -n cnpg-system logs deploy/cnpg-controller-manager --tail=100 || true
+          for pod in proof-1 proof-2; do kubectl -n auth-image-proof logs "$pod" -c postgres --tail=100 || true; done
