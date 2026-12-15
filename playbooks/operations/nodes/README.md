@@ -140,7 +140,7 @@ The private recovery Vault and guarded security operation maintain its valid
 UTC session cutoff. Full reconciliation and upgrades use the health and snapshot
 gates in the [inventory guide](../../../inventory/soycluster/README.md).
 
-Kubespray is pinned to upstream v2.32.0. Argo owns cert-manager v1.17.1; never
+Kubespray is pinned to upstream v2.32.0. Argo owns cert-manager; never
 re-enable the Kubespray addon because upstream deletes its namespace. The
 existing DNS autoscaler ConfigMap is retained. Future ConfigMap changes need
 an explicit operation; upstream does not reconcile the old fork's template.

@@ -10,7 +10,7 @@ submodule uses upstream `kubernetes-sigs/kubespray` v2.32.0 at
 a CI-green PR. `kubeadm_patches: []` disables patches; the unused local patch
 files are retired. No upstream source patches are applied.
 
-Argo owns cert-manager controllers and CRDs at v1.17.1. Keep
+Argo owns the cert-manager controllers and CRDs. Keep
 `cert_manager_enabled: false`: the upstream addon deletes its namespace.
 [Cert-manager checks](../../apps/cert-manager/README.md) cover admission,
 certificate readiness, CA injection and ingress TLS.

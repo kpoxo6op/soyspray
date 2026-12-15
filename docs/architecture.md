@@ -27,7 +27,7 @@ Git pull request
 The [Argo CD root](https://github.com/kpoxo6op/soyspray/tree/main/argocd)
 contains the application catalogue. The [Kubespray inventory](https://github.com/kpoxo6op/soyspray/tree/main/inventory/soycluster)
 contains the declared cluster membership. The provisioner is upstream Kubespray
-v2.32.0. Its cert-manager addon stays disabled; Argo owns the adopted v1.17.1
+v2.32.0. Its cert-manager addon stays disabled; Argo owns the adopted cert-manager
 controllers. [Inventory operations](https://github.com/kpoxo6op/soyspray/tree/main/inventory/soycluster)
 cover full reconciliation, Authentik inputs and tag upgrades.
 
