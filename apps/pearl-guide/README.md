@@ -48,6 +48,17 @@ there is no Files panel. A null kit omits the Kit button and dialog.
 
 The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to select the same decoder path in any browser. To rebuild those films, serve the built app and run `node tools/render-crossing.mjs http://localhost:4173/soldering/` from `app/` with Playwright, Chrome and FFmpeg available.
 
+In chapter four (`/soldering/#base`), the [Goot TS1430](https://www.jaycar.co.nz/goot-240v-15w-240v-soldering-iron/p/TS1430)
+takes a [TS1434](https://www.jaycar.co.nz/0-3mm-conical-tip-to-suit-ts1430-goot-iron/p/TS1434)
+for the U1 close-ups. The cold change illustrates the [PX-2 arrangement](https://opttools.ru/file/goot_katalog_42_2008_rus.pdf#page=27).
+Check the actual collar and leaflet before disassembly. The wetting and
+[drag pass](https://www.hakko.com/english/support/maintenance/detail.php?seq=171)
+are illustrations. Use the normal-speed replay for the order of contact and release.
+To rebuild this chapter alone, append `base` to the render command above.
+Check the nose against the toe and pad, the wick lifting with the iron and
+the return to the opening shot in both player modes. Regenerate the Explain
+catalog when the duration changes.
+
 Chapter two shows the two sockets and SEL button on the [ANENG M126 front panel](https://ae-pic-a1.aliexpress-media.com/kf/S30b92a1e0c044c24918e26301f6dcbfd3.jpg).
 It demonstrates the AUTO-mode probe check, the two continuity measurements on the bare post, and sorting loose resistors by the displayed units.
 

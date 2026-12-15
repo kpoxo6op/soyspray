@@ -24,6 +24,8 @@ import {
     Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { tipChange, cleaner } from './goot.js';
+import { controllerTools } from './u1.js';
 import layout from './post-layout.json' with { type: 'json' };
 
 const pi = Math.PI;
@@ -431,21 +433,6 @@ function chip() {
     box(g, black, 0, 0, 1.65, 7.35, 18.1, 1.75);
     const mark = mat(0x8f9293);
     rod(g, mark, [-2.65, 7.9, 2.53], [-2.65, 7.9, 2.57], 0.46);
-    for (const side of [-1, 1])
-        for (let i = 0; i < 14; i++) {
-            const y = 8.25 - i * 1.27;
-            path(
-                g,
-                tin,
-                [
-                    [side * 3.4, y, 1.65],
-                    [side * 4, y, 1.6],
-                    [side * 4.45, y, 0.48],
-                    [side * 5.1, y, 0.34],
-                ],
-                0.23,
-            );
-        }
     return pack(g);
 }
 function socket() {
@@ -532,6 +519,37 @@ function snips() {
 export function seamPoint([x, y, z], side) {
     const a = side * Math.PI / 5;
     return [x * Math.cos(a) - (y - 34) * Math.sin(a), 60 + x * Math.sin(a) + (y - 34) * Math.cos(a), z];
+}
+// The four insulated clips grasp the outer edge. Keep the openings for
+// the posts, USB socket, and the whole length of both rows free.
+function controllerStand() {
+    const g = new Group();
+    box(g, rubber, 39, 4, 0, 111, 8, 119);
+    for (const z of [-32, 32]) rod(g, black, [39, 8, z], [39, 8.6, z], 15);
+    box(g, black, 79, 8, 0, 30, 3, 43);
+    box(g, mat(0xe1b657, 0.95), 79, 9.5, 0, 25, 2, 38);
+    const arms = [
+        [[-7, 8, -47], [-55, 33, -88], [-42, 70, -81], [-41, 63, -44]],
+        [[78, 8, -48], [96, 41, -86], [44, 72, -76], [19, 63, -44]],
+        [[82, 8, 48], [119, 35, 43], [82, 68, 26], [44, 63, 21]],
+        [[-6, 8, 48], [-33, 36, 92], [-24, 67, 81], [-23, 63, 44]],
+    ];
+    for (const [base, elbow, hinge, end] of arms) {
+        const curve = new CatmullRomCurve3([base, elbow, hinge].map(p => new Vector3(...p)));
+        const count = Math.ceil(curve.getLength() / 6);
+        for (let i = 0; i < count; i++) {
+            rod(g, rubber, curve.getPointAt(i / count).toArray(), curve.getPointAt((i + 1) / count).toArray(), 4, 2.4);
+        }
+        const back = (f, h = 0) => end.map((v, i) => v + f * (hinge[i] - v) + (i === 1 ? h : 0));
+        rod(g, tin, hinge, back(0.52), 2.3, 2);
+        rod(g, lead, back(0.55, -2.6), back(0.55, 2.6), 1.2);
+        for (const sign of [-1, 1]) {
+            const jaw = f => [back(f)[0], 63 + sign * 1.92, back(f)[2]];
+            rod(g, lead, back(0.56), jaw(0.31), 1.3, 1.04);
+            rod(g, rubber, jaw(0.32), jaw(0), 1.17);
+        }
+    }
+    return pack(g);
 }
 function fixture(workpiece = 'upright') {
     const g = new Group();
@@ -670,6 +688,9 @@ export function crossing() {
     boardUnit.rotation.x = -pi / 2;
     const cpu = place(under, chip(), 0.15, -21.14, 0.76),
         usb = place(under, socket(), 43.6, 46.38, 0.76);
+    const exchange = tipChange(), clean = cleaner(), support = controllerStand();
+    root.add(exchange.body, clean.body, support);
+    const showU1 = controllerTools(cpu, place(under, new Group(), 0.15, -21.14, 0.76));
     const sw = place(top, switches(), -38.16, -47.23, 0.76),
         c1 = place(top, capacitor(false), 45.9, -45.3, 0.76),
         c2 = place(top, capacitor(true), 41.2, -45.5, 0.76);
@@ -723,6 +744,7 @@ export function crossing() {
         cable,
         cutters,
         boardUnit,
+        showU1, exchange, clean, support,
         extras: [cpu, usb, sw, c1, c2],
     };
 }
