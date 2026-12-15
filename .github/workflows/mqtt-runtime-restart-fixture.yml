@@ -1,0 +1,118 @@
+name: Isolated MQTT runtime restart under AppArmor
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mqtt-runtime-restart-fixture.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime-restart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable runner-kernel Kubernetes 1.35 host
+        run: |
+          set -euxo pipefail
+          # This is a GitHub-hosted ephemeral VM, not a nested kind node.
+          test "${GITHUB_ACTIONS}" = true
+          test ! -e "$HOME/.kube/config"
+          sudo modprobe iscsi_tcp
+          sudo apt-get update
+          sudo apt-get install -y open-iscsi nfs-common
+          # Reproduce the narrow SSL allowance already enforced on all production nodes.
+          test -f /etc/apparmor.d/mosquitto
+          test ! -s /etc/apparmor.d/local/mosquitto
+          printf '  /etc/ssl/libressl.cnf r,\n' | sudo tee /etc/apparmor.d/local/mosquitto >/dev/null
+          sudo apparmor_parser -r -K /etc/apparmor.d/mosquitto
+          sudo grep -qx 'mosquitto (enforce)' /sys/kernel/security/apparmor/profiles
+          sudo systemctl enable --now iscsid.socket iscsid.service
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/k3s" 'https://github.com/k3s-io/k3s/releases/download/v1.35.4%2Bk3s1/k3s'
+          echo '080498ece50acdaf23fe5d736f41c616e276a89a4e5605a3f274f39b0fcee85b  '"$RUNNER_TEMP/k3s" | sha256sum -c
+          sudo install -m 0755 "$RUNNER_TEMP/k3s" /usr/local/bin/k3s
+          sudo systemd-run --unit=fixture-k3s --property=Restart=no /usr/local/bin/k3s server --write-kubeconfig-mode=0644 --disable=traefik --disable=servicelb --disable=metrics-server
+          for n in $(seq 1 120); do
+            if test -s /etc/rancher/k3s/k3s.yaml && KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl get nodes >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          mkdir -p "$HOME/.kube"
+          cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          for n in $(seq 1 120); do
+            if [ "$(kubectl get nodes -o name | wc -l)" -ge 1 ]; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          kubectl wait node --all --for=condition=Ready --timeout=300s
+          # Node readiness can precede the service-account controller's bootstrap.
+          for n in $(seq 1 60); do
+            if kubectl -n default get serviceaccount default >/dev/null 2>&1; then break; fi
+            test "$n" != 60
+            sleep 2
+          done
+          kubectl version
+          kubectl get nodes -o wide
+      - name: Prove kubelet restart preserves broker persistence
+        run: |
+          set -euxo pipefail
+          kubectl apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: mqtt-restart-proof}
+          spec:
+            automountServiceAccountToken: false
+            restartPolicy: OnFailure
+            securityContext: {runAsUser: 1883, runAsGroup: 1883, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+            containers:
+              - name: broker
+                image: eclipse-mosquitto:2.0.18
+                command:
+                  - sh
+                  - -ec
+                  - |
+                    test ! -e /etc/mosquitto/done || exit 0
+                    rm -f /etc/mosquitto/restart
+                    printf '%s\n' 'listener 1883 127.0.0.1' 'allow_anonymous true' 'persistence true' 'persistence_location /var/lib/mosquitto/' 'autosave_interval 0' > /etc/mosquitto/test.conf
+                    exec mosquitto -v -c /etc/mosquitto/test.conf
+                livenessProbe:
+                  exec: {command: [sh, -c, 'test ! -e /etc/mosquitto/restart && test ! -e /etc/mosquitto/done']}
+                  periodSeconds: 2
+                  failureThreshold: 1
+                securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                volumeMounts:
+                  - {name: work, mountPath: /etc/mosquitto}
+                  - {name: work, mountPath: /var/lib/mosquitto}
+                  - {name: work, mountPath: /var/log/mosquitto}
+              - name: client
+                image: eclipse-mosquitto:2.0.18
+                command: [sh, -c, 'while test ! -e /work/done; do sleep 1; done']
+                securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                volumeMounts: [{name: work, mountPath: /work}]
+            volumes: [{name: work, emptyDir: {medium: Memory, sizeLimit: 256Mi}}]
+          YAML
+          kubectl wait pod/mqtt-restart-proof --for=condition=Ready --timeout=180s
+          for n in $(seq 1 30); do
+            if kubectl exec mqtt-restart-proof -c client -- mosquitto_pub -h 127.0.0.1 -t proof/retained -r -q 1 -m persisted; then break; fi
+            test "$n" != 30
+            sleep 1
+          done
+          kubectl exec mqtt-restart-proof -c client -- touch /work/restart
+          for n in $(seq 1 90); do
+            count=$(kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].restartCount}')
+            if [ "${count:-0}" -ge 1 ] && kubectl exec mqtt-restart-proof -c client -- mosquitto_sub -h 127.0.0.1 -t proof/retained -C 1 -W 2 | grep -qx persisted; then break; fi
+            test "$n" != 90
+            sleep 2
+          done
+          kubectl exec mqtt-restart-proof -c client -- touch /work/done
+          kubectl wait pod/mqtt-restart-proof --for=jsonpath='{.status.phase}'=Succeeded --timeout=180s
+          count=$(kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].restartCount}')
+          test "$count" -ge 2
+          kubectl get pod mqtt-restart-proof -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].state.terminated.exitCode}' | grep -qx 0
+      - name: Diagnose failure
+        if: failure()
+        run: |
+          kubectl describe pod mqtt-restart-proof || true
+          kubectl logs mqtt-restart-proof -c broker --previous || true
+          sudo journalctl -k --no-pager | grep -iE 'apparmor.*(DENIED|mosquitto)' | tail -40 || true

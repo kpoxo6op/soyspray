@@ -1,0 +1,315 @@
+name: Isolated native MQTT restore foundation
+on:
+  pull_request:
+    paths:
+      - .github/workflows/mqtt-native-restore-fixture.yml
+      - .github/workflows/mqtt-native-submit-proof.py
+      - .github/workflows/mqtt-native-failed-admission.py
+      - .github/workflows/mqtt-native-reconcile-denial.py
+      - .github/workflows/mqtt-native-locked-admission.py
+      - .github/workflows/mqtt-native-restore-interruption.py
+      - playbooks/operations/recovery/longhorn-home/durable/mqtt_empty_guard.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create disposable runner-kernel Kubernetes 1.35 host
+        run: |
+          set -euxo pipefail
+          # This is a GitHub-hosted ephemeral VM, not a nested kind node.
+          test "${GITHUB_ACTIONS}" = true
+          test ! -e "$HOME/.kube/config"
+          sudo modprobe iscsi_tcp
+          sudo apt-get update
+          sudo apt-get install -y open-iscsi nfs-common
+          # Reproduce the narrow SSL allowance already enforced on all production nodes.
+          test -f /etc/apparmor.d/mosquitto
+          test ! -s /etc/apparmor.d/local/mosquitto
+          printf '  /etc/ssl/libressl.cnf r,\n' | sudo tee /etc/apparmor.d/local/mosquitto >/dev/null
+          sudo apparmor_parser -r -K /etc/apparmor.d/mosquitto
+          sudo grep -qx 'mosquitto (enforce)' /sys/kernel/security/apparmor/profiles
+          sudo systemctl enable --now iscsid.socket iscsid.service
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/k3s" 'https://github.com/k3s-io/k3s/releases/download/v1.35.4%2Bk3s1/k3s'
+          echo '080498ece50acdaf23fe5d736f41c616e276a89a4e5605a3f274f39b0fcee85b  '"$RUNNER_TEMP/k3s" | sha256sum -c
+          sudo install -m 0755 "$RUNNER_TEMP/k3s" /usr/local/bin/k3s
+          sudo systemd-run --unit=fixture-k3s --property=Restart=no /usr/local/bin/k3s server --write-kubeconfig-mode=0644 --disable=traefik --disable=servicelb --disable=metrics-server
+          for n in $(seq 1 120); do
+            if test -s /etc/rancher/k3s/k3s.yaml && KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl get nodes >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          mkdir -p "$HOME/.kube"
+          cp /etc/rancher/k3s/k3s.yaml "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          for n in $(seq 1 120); do
+            if [ "$(kubectl get nodes -o name | wc -l)" -ge 1 ]; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          kubectl wait node --all --for=condition=Ready --timeout=300s
+          kubectl version
+          kubectl get nodes -o wide
+      - name: Install current manager and create data
+        run: |
+          set -euxo pipefail
+          helm repo add longhorn https://charts.longhorn.io
+          helm repo update
+          helm install longhorn longhorn/longhorn --namespace longhorn-system --create-namespace --version 1.11.3 --set-string defaultSettings.defaultReplicaCount=2 --set-string defaultSettings.replicaSoftAntiAffinity=true --set-string defaultSettings.replicaDiskSoftAntiAffinity=true --set persistence.defaultClassReplicaCount=2 --wait --timeout 10m
+          kubectl -n longhorn-system rollout status daemonset/longhorn-manager --timeout=300s
+          for n in $(seq 1 120); do
+            if kubectl -n longhorn-system get daemonset longhorn-csi-plugin >/dev/null 2>&1; then break; fi
+            test "$n" != 120
+            sleep 5
+          done
+          kubectl -n longhorn-system rollout status daemonset/longhorn-csi-plugin --timeout=300s
+          kubectl get mutatingwebhookconfiguration longhorn-webhook-mutator -o json | jq -r .webhooks[0].clientConfig.caBundle > "$RUNNER_TEMP/old-ca"
+          kubectl create namespace longhorn-proof
+          cat <<'YAML' | kubectl apply -f -
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: proof, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: longhorn
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: writer, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: writer
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: proof}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/writer --for=condition=Ready --timeout=600s
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.metadata.uid}' > "$RUNNER_TEMP/pvc-before"
+          kubectl -n longhorn-proof get pvc proof -o jsonpath='{.spec.volumeName}' > "$RUNNER_TEMP/volume-before"
+          kubectl -n longhorn-proof exec writer -- sh -c 'printf "longhorn-direct-upgrade-fixture\\n" > /data/marker; sync; sha256sum /data/marker' > "$RUNNER_TEMP/data-before"
+      - name: Seed synthetic persisted MQTT state
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/mqtt-seed"
+          chmod 777 "$RUNNER_TEMP/mqtt-seed"
+          docker run --rm --network none --user 1883:1883 -v "$RUNNER_TEMP/mqtt-seed:/seed" --entrypoint sh eclipse-mosquitto:2.0.18 -ec '
+            printf "%s\n" "listener 1883 127.0.0.1" "allow_anonymous true" "persistence true" "persistence_location /seed/" "autosave_interval 0" > /tmp/seed.conf
+            mosquitto -c /tmp/seed.conf > /tmp/seed.log 2>&1 & pid=$!
+            for i in $(seq 1 25); do mosquitto_pub -h 127.0.0.1 -t fixture/retained -r -q 1 -m synthetic && break; kill -0 "$pid"; sleep 1; done
+            kill -USR1 "$pid"
+            for i in $(seq 1 25); do test -s /seed/mosquitto.db && break; kill -0 "$pid"; sleep 1; done
+            test -s /seed/mosquitto.db
+            kill "$pid"; wait "$pid" || true
+          '
+          sudo chmod 644 "$RUNNER_TEMP/mqtt-seed/mosquitto.db"
+          kubectl -n longhorn-proof cp "$RUNNER_TEMP/mqtt-seed/mosquitto.db" writer:/data/mosquitto.db
+          kubectl -n longhorn-proof exec writer -- sh -ec 'sync; sha256sum /data/mosquitto.db' > "$RUNNER_TEMP/mqtt-before"
+      - name: Verify native full-copy source lineage
+        run: |
+          set -euxo pipefail
+          source=$(cat "$RUNNER_TEMP/volume-before")
+          kubectl -n longhorn-system apply -f - <<YAML
+          apiVersion: longhorn.io/v1beta2
+          kind: Snapshot
+          metadata: {name: fixture-source-point}
+          spec: {volume: ${source}, createSnapshot: true}
+          YAML
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get snapshot fixture-source-point -o json | jq -e '.status.readyToUse == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+          kubectl apply -f - <<YAML
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata: {name: longhorn-proof-clone, labels: {soyspray.vip/durable-source: fixture}}
+          provisioner: driver.longhorn.io
+          parameters: {numberOfReplicas: "1", dataSource: "snap://${source}/fixture-source-point", cloneMode: "full-copy"}
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: longhorn-proof-clone, namespace: longhorn-proof, labels: {soyspray.vip/durable-source: fixture}}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: longhorn-proof-clone
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: clone-reader, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: reader
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data, readOnly: true}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: longhorn-proof-clone}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/clone-reader --for=condition=Ready --timeout=600s
+          clone=$(kubectl -n longhorn-proof get pvc longhorn-proof-clone -o jsonpath='{.spec.volumeName}')
+          test "$clone" != "$source"
+          printf %s "$clone" > "$RUNNER_TEMP/clone-before"
+          kubectl -n longhorn-system get volume "$clone" -o json | jq -e --arg source "$source" '
+            .spec.dataSource == ("snap://" + $source + "/fixture-source-point") and
+            .spec.cloneMode == "full-copy" and .status.cloneStatus.state == "completed" and
+            .status.cloneStatus.sourceVolume == $source and .status.cloneStatus.snapshot == "fixture-source-point"'
+          kubectl -n longhorn-proof exec clone-reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-clone"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-clone"
+      - name: Create isolated NFS backup target
+        run: |
+          set -euxo pipefail
+          sudo apt-get install -y nfs-kernel-server
+          sudo mkdir -p /srv/longhorn-fixture /etc/exports.d
+          host_ip=$(hostname -I | awk '{print $1}')
+          pod_cidr=$(kubectl get nodes -o jsonpath='{.items[0].spec.podCIDR}')
+          test -n "$pod_cidr"
+          echo "/srv/longhorn-fixture ${host_ip}(rw,sync,no_subtree_check,no_root_squash) 127.0.0.1(rw,sync,no_subtree_check,no_root_squash) ${pod_cidr}(rw,sync,no_subtree_check,no_root_squash)" | sudo tee /etc/exports.d/fixture.exports
+          sudo exportfs -ra
+          sudo systemctl restart nfs-kernel-server
+          kubectl -n longhorn-system patch backuptarget default --type=merge -p "{\"spec\":{\"backupTargetURL\":\"nfs://${host_ip}:/srv/longhorn-fixture\"}}"
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get backuptarget default -o json | jq -e '.status.available == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+      - name: Create native snapshot and backup
+        run: |
+          set -euxo pipefail
+          volume=$(cat "$RUNNER_TEMP/volume-before")
+          kubectl -n longhorn-system apply -f - <<YAML
+          apiVersion: longhorn.io/v1beta2
+          kind: Snapshot
+          metadata: {name: fixture-point}
+          spec: {volume: ${volume}, createSnapshot: true}
+          YAML
+          deadline=$((SECONDS + 300))
+          until kubectl -n longhorn-system get snapshot fixture-point -o json | jq -e '.status.readyToUse == true'; do
+            (( SECONDS < deadline )); sleep 5
+          done
+          python3 .github/workflows/mqtt-native-failed-admission.py
+          python3 .github/workflows/mqtt-native-reconcile-denial.py
+          python3 .github/workflows/mqtt-native-locked-admission.py
+          python3 .github/workflows/mqtt-native-submit-proof.py
+          deadline=$((SECONDS + 900))
+          until kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state == "Completed" and (.status.url | length > 0)'; do
+            kubectl -n longhorn-system get backup fixture-retry -o json | jq -e '.status.state != "Error"'
+            (( SECONDS < deadline )); sleep 5
+          done
+          python3 .github/workflows/mqtt-native-failed-admission.py after-retry
+          kubectl -n longhorn-system get backup fixture-retry -o jsonpath='{.status.url}' > "$RUNNER_TEMP/backup-url"
+      - name: Check interrupted restore creation fails closed
+        run: python3 .github/workflows/mqtt-native-restore-interruption.py
+      - name: Restore a distinct native volume and compare data
+        run: |
+          set -euxo pipefail
+          url=$(cat "$RUNNER_TEMP/backup-url")
+          kubectl apply -f - <<YAML
+          apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata: {name: fixture-restore}
+          provisioner: driver.longhorn.io
+          parameters: {numberOfReplicas: "1", fromBackup: "${url}"}
+          ---
+          apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata: {name: restored, namespace: longhorn-proof}
+          spec:
+            accessModes: [ReadWriteOnce]
+            storageClassName: fixture-restore
+            resources: {requests: {storage: 1Gi}}
+          ---
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: reader, namespace: longhorn-proof}
+          spec:
+            containers:
+              - name: reader
+                image: alpine:3.22
+                command: [sh, -c, 'sleep 3600']
+                volumeMounts: [{name: data, mountPath: /data, readOnly: true}]
+            volumes: [{name: data, persistentVolumeClaim: {claimName: restored}}]
+          YAML
+          kubectl -n longhorn-proof wait pod/reader --for=condition=Ready --timeout=600s
+          test "$(kubectl -n longhorn-proof get pvc restored -o jsonpath='{.spec.volumeName}')" != "$(cat "$RUNNER_TEMP/volume-before")"
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/marker > "$RUNNER_TEMP/data-restored"
+          cmp "$RUNNER_TEMP/data-before" "$RUNNER_TEMP/data-restored"
+      - name: Verify native restored MQTT state with broker
+        run: |
+          set -euxo pipefail
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-restored"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-restored"
+          kubectl -n longhorn-proof create configmap broker-probe \
+            --from-file=playbooks/operations/recovery/longhorn-home/durable/mosquitto-check.sh \
+            --from-file=playbooks/operations/recovery/longhorn-home/durable/mosquitto-server.sh
+          node=$(kubectl -n longhorn-proof get pod reader -o jsonpath='{.spec.nodeName}')
+          kubectl apply -f - <<YAML
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: broker-probe, namespace: longhorn-proof}
+          spec:
+            nodeName: ${node}
+            restartPolicy: OnFailure
+            activeDeadlineSeconds: 160
+            automountServiceAccountToken: false
+            securityContext: {runAsUser: 1883, runAsGroup: 1883, runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+            containers:
+              - name: broker
+                image: eclipse-mosquitto:2.0.18
+                command: [sh, -e, /probe/mosquitto-server.sh]
+                livenessProbe:
+                  exec: {command: [sh, -c, 'test ! -e /work/restart && test ! -e /work/done']}
+                  periodSeconds: 2
+                  failureThreshold: 1
+                securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                volumeMounts:
+                  - {name: source, mountPath: /source, readOnly: true}
+                  - {name: work, mountPath: /work}
+                  - {name: work, mountPath: /var/lib/mosquitto}
+                  - {name: work, mountPath: /etc/mosquitto}
+                  - {name: work, mountPath: /var/log/mosquitto}
+                  - {name: probe, mountPath: /probe, readOnly: true}
+              - name: client
+                image: eclipse-mosquitto:2.0.18
+                command: [sh, -e, /probe/mosquitto-check.sh]
+                securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+                volumeMounts:
+                  - {name: work, mountPath: /work}
+                  - {name: probe, mountPath: /probe, readOnly: true}
+            volumes:
+              - {name: source, persistentVolumeClaim: {claimName: restored, readOnly: true}}
+              - {name: work, emptyDir: {medium: Memory, sizeLimit: 256Mi}}
+              - {name: probe, configMap: {name: broker-probe}}
+          YAML
+          deadline=$((SECONDS + 220))
+          while :; do
+            phase=$(kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.phase}')
+            if [ "$phase" = Succeeded ]; then break; fi
+            if [ "$phase" = Failed ] || (( SECONDS >= deadline )); then
+              kubectl -n longhorn-proof describe pod broker-probe
+              kubectl -n longhorn-proof logs broker-probe -c broker || true
+              kubectl -n longhorn-proof logs broker-probe -c client || true
+              exit 1
+            fi
+            sleep 2
+          done
+          kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.containerStatuses[?(@.name=="client")].state.terminated.message}' > "$RUNNER_TEMP/mqtt-result"
+          test "$(kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.containerStatuses[?(@.name=="broker")].restartCount}')" -ge 2
+          test "$(kubectl -n longhorn-proof get pod broker-probe -o jsonpath='{.status.containerStatuses[?(@.name=="client")].restartCount}')" = 0
+          python3 -c 'import json,sys; x=json.load(open(sys.argv[1])); assert x == {"original_retained_observed": True, "broker_restarted": True, "durable_session": True, "retained_after_restart": True}' "$RUNNER_TEMP/mqtt-result"
+          kubectl -n longhorn-proof exec reader -- sha256sum /data/mosquitto.db > "$RUNNER_TEMP/mqtt-after"
+          cmp "$RUNNER_TEMP/mqtt-before" "$RUNNER_TEMP/mqtt-after"
+      - name: Collect failure diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -k --no-pager | grep -iE 'apparmor.*(DENIED|mosquitto)' | tail -40 || true
+          sudo cat /sys/kernel/security/apparmor/profiles | grep -i mosquitto || true
+          kubectl -n longhorn-proof logs writer --all-containers=true || true
+          kubectl -n longhorn-proof logs writer --previous || true
+          kubectl -n longhorn-proof describe pod writer || true
+          kubectl -n longhorn-system get backuptargets,backups,snapshots,volumes,engines,replicas -o wide || true
+          kubectl -n longhorn-proof get pods,pvc -o wide || true
+          kubectl -n longhorn-system logs -l app=longhorn-manager --tail=120 || true
