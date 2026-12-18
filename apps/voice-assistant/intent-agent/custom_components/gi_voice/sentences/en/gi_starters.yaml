@@ -116,7 +116,7 @@ intents:
     - sentences:
       - fan [power] (on|one)
       - fan power 1
-      - darn [the] fan on
+      - (darn|dar) ([the] fan on|on [the] fan)
       - (включи|включить|вруби|запусти) [пожалуйста] <fan>
       - <fan> (включи|включить|вкл|on)
       - <turn> on [the] <fan>
@@ -130,7 +130,7 @@ intents:
         command: fan_on
     - sentences:
       - fan [power] off
-      - darn [the] fan off
+      - (darn|dar) ([the] fan off|off [the] fan)
       - (выключи|выключить|выруби|останови) [пожалуйста] <fan>
       - <fan> (выключи|выключить|выкл|off)
       - <turn> off [the] <fan>
