@@ -2434,7 +2434,7 @@ data:
           entity: fan.bedroom_fan
           name: Auto-off
           icon: mdi:timer-outline
-          state_content: preset_mode
+          hide_state: true
           icon_tap_action:
             action: none
           tap_action:
