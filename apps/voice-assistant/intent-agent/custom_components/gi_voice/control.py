@@ -205,9 +205,12 @@ async def execute(hass, data, context):
             if action == "fan_timer_off":
                 preset = "Timer off"
             else:
-                if type(value) is not int or not 1 <= value <= 10:
+                # Hassil recognizes spoken number words as integers and digits
+                # as floats. Both describe whole-hour timer settings.
+                if type(value) not in (int, float) or not 1 <= value <= 10 or value != int(value):
                     raise HomeAssistantError("Choose between one and ten hours.")
-                preset = f"{value} hour" if value == 1 else f"{value} hours"
+                hours = int(value)
+                preset = f"{hours} hour" if hours == 1 else f"{hours} hours"
             if preset not in hass.states.get(eid).attributes.get("preset_modes", []):
                 raise HomeAssistantError("This fan does not support that timer setting.")
             service = "set_preset_mode"
