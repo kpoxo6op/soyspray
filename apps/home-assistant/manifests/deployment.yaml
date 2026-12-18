@@ -17,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        soyspray.vip/bootstrap-config-revision: "2026-11-17-weigh-in-reminders"
+        soyspray.vip/bootstrap-config-revision: "2026-12-18-bedroom-fan"
       labels:
         app: home-assistant
         component: main
@@ -27,7 +27,7 @@ spec:
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {cpu: 250m, memory: 128Mi}
-          image: ghcr.io/kpoxo6op/gi-voice@sha256:d426f60337a7d369e8aa7259f1ae77a6e986ce0b1ea4a17877d5f09adb4435c9
+          image: ghcr.io/kpoxo6op/gi-voice@sha256:f9dbf3e29f4e62ad880b914905682756ba324ebbe239b49738070e335a9370aa
           securityContext:
             runAsUser: 0
             runAsGroup: 0
