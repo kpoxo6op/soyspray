@@ -152,6 +152,7 @@ intents:
     - sentences:
       - '[set|turn] [the] fan [speed] [to] medium'
       - fan [speed|power] (two|2)
+      - fan (speed|power) (to|too)
       - (фан спид|фанспид|фанспит) (ту|2)
       - <fan> [скорость] (вторая|два|2|medium)
       - '[поставь|включи] (<fan> [на] (вторую|среднюю) скорость|(вторую|среднюю) скорость вентилятора)'

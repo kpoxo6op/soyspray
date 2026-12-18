@@ -157,6 +157,12 @@ async def say(hass, text, device=None):
             "set_percentage",
             {"entity_id": "fan.bedroom_fan", "percentage": 100},
         ),
+        (
+            "fan power too",
+            "fan",
+            "set_percentage",
+            {"entity_id": "fan.bedroom_fan", "percentage": 66},
+        ),
         ("fan power off", "fan", "turn_off", {"entity_id": "fan.bedroom_fan"}),
         ("включи вентилятор", "fan", "turn_on", {"entity_id": "fan.bedroom_fan"}),
         ("пожалуйста выключи fan", "fan", "turn_off", {"entity_id": "fan.bedroom_fan"}),
