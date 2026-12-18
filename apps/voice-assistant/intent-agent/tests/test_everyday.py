@@ -213,6 +213,18 @@ async def say(hass, text, device=None):
             {"entity_id": "fan.bedroom_fan", "preset_mode": "2 hours"},
         ),
         (
+            "set fan timer for 2 hours",
+            "fan",
+            "set_preset_mode",
+            {"entity_id": "fan.bedroom_fan", "preset_mode": "2 hours"},
+        ),
+        (
+            "установи таймер вентилятора на 2 часа",
+            "fan",
+            "set_preset_mode",
+            {"entity_id": "fan.bedroom_fan", "preset_mode": "2 hours"},
+        ),
+        (
             "cancel fan timer",
             "fan",
             "set_preset_mode",
@@ -322,6 +334,7 @@ async def test_starters_reach_the_exact_device_service(
         "поставь вторую скорость",
         "set fan speed to high tomorrow",
         "set fan timer to 20 hours",
+        "set fan timer to 2.5 hours",
         "No turn on top.",
         "нет включи TV",
         "не включай TV",
