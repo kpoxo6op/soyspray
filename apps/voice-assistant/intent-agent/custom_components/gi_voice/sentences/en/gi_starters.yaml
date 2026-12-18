@@ -114,8 +114,7 @@ intents:
       slots:
         command: vacuum_home
     - sentences:
-      - fan [power] (on|one)
-      - fan power 1
+      - fan [power] on
       - (darn|dar) ([the] fan on|on [the] fan)
       - (включи|включить|вруби|запусти) [пожалуйста] <fan>
       - <fan> (включи|включить|вкл|on)
@@ -142,7 +141,7 @@ intents:
         command: fan_off
     - sentences:
       - '[set|turn] [the] fan [speed] [to] low'
-      - fan speed (one|1)
+      - fan [speed|power] (one|1)
       - (фан спид|фанспид) (ван|1)
       - <fan> [скорость] (первая|один|1|low)
       - '[поставь|включи] (<fan> [на] (первую|низкую|минимальную) скорость|(первую|низкую|минимальную) скорость вентилятора)'
@@ -152,7 +151,7 @@ intents:
         value: low
     - sentences:
       - '[set|turn] [the] fan [speed] [to] medium'
-      - fan speed (two|2)
+      - fan [speed|power] (two|2)
       - (фан спид|фанспид|фанспит) (ту|2)
       - <fan> [скорость] (вторая|два|2|medium)
       - '[поставь|включи] (<fan> [на] (вторую|среднюю) скорость|(вторую|среднюю) скорость вентилятора)'
@@ -162,7 +161,7 @@ intents:
         value: medium
     - sentences:
       - '[set|turn] [the] fan [speed] [to] high'
-      - fan speed (three|3)
+      - fan [speed|power] (three|3)
       - (фан спид|фанспид) (три|3)
       - <fan> [скорость] (третья|три|3|high)
       - '[поставь|включи] (<fan> [на] (третью|высокую|максимальную) скорость|(третью|высокую|максимальную) скорость вентилятора)'

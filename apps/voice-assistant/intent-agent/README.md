@@ -4,7 +4,9 @@ GI Everyday adds exact local sentences for lights, fans, Android TV, catalog cha
 Dreame room cleaning. Fan commands resolve an exposed fan by name or room and support
 power, low/medium/high speed, oscillation and advertised timer presets. English,
 Russian and mixed-language fan sentences use the same local guard and catalog.
-Examples include `fan power one`, `включи вентилятор`, `выключи fan`,
+Numbered power or speed requests select that speed; for example,
+`fan power one` selects low and `fan power three` selects high. Other
+examples include `fan power on`, `включи вентилятор`, `выключи fan`,
 `поставь вентилятор на вторую скорость`, and `установи таймер вентилятора на два часа`.
 The device catalog comes from current Assist exposure and
 HA areas. It chooses one matching device in the satellite room, or the only
