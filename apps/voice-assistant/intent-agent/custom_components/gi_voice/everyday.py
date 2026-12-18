@@ -217,6 +217,10 @@ def compatible(primary, retry):
     for word, opposite in (("on", "off"), ("off", "on")):
         if word in first and opposite in second and word not in second:
             return False
+    # "Fan of" and "fan off" can be homophones. Require the second recognizer
+    # to hear the complete fan command and explicit off before accepting it.
+    if first in (["fan", "of"], ["fan", "power", "of"]):
+        return second == [*first[:-1], "off"]
     # A trailing on/off without "turn" is easy to mishear; it needs corroboration.
     if second[-1:] in (["on"], ["off"]) and not {"turn", "switch"} & set(second):
         return second[-1] in first
