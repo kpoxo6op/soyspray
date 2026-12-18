@@ -19,15 +19,15 @@ from .control import BLOCKED, catalog
 # command ("Yeah. Turn on peanut.", "GI, top on", "could you ... for me").
 _LEADING = re.compile(
     r"^(?:(?:yeah|yes|yep|yup|okay|ok|so|um+|uh+|er+|erm|ah+|hey|hi|well|and|now|"
-    r"right|alright|gi|gee|giant|ji|jai|g|i|please|could you|can you|would you|will you)\s+)+"
+    r"right|alright|gi|gee|giant|ji|jai|g|i|please|could you|can you|would you|will you|пожалуйста|джи|ну|слушай)\s+)+"
 )
-_TRAILING = re.compile(r"(?:\s+(?:please|thanks|thank you|for me|now|right now))+$")
+_TRAILING = re.compile(r"(?:\s+(?:please|thanks|thank you|for me|now|right now|пожалуйста))+$")
 _TURN = ("turn", "switch")
 # Only these words carry an action without a device name.
 _ACTION_WORDS = {
     "turn", "switch", "set", "put", "dim", "on", "off", "open", "launch", "watch", "pause",
     "resume", "mute", "louder", "quieter", "volume", "channel", "vacuum", "clean", "stop",
-    "send", "fan", "swing", "oscillate", "timer", "speed", "fresh", "air", "tv", "television", "light", "lights", "lamp", "youtube", "jellyfin", "twitch",
+    "send", "вентилятор", "вентилятора", "фан", "включи", "выключи", "включай", "выключай", "fan", "swing", "oscillate", "timer", "speed", "fresh", "air", "tv", "television", "light", "lights", "lamp", "youtube", "jellyfin", "twitch",
 }  # fmt: skip
 _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 # A repaired name must be this close to one light and clearly closer than any other.
@@ -83,6 +83,7 @@ def match_command(text, sentences, devices):
             "name": TextSlotList.from_strings(names, allow_template=False),
             "fan_name": TextSlotList.from_strings(fan_names, allow_template=False),
             "fan_hours": RangeSlotList("fan_hours", 1, 10, words_language="en"),
+            "fan_hours_ru": RangeSlotList("fan_hours_ru", 1, 10, words_language="ru"),
             "area": TextSlotList.from_strings(
                 sorted({d.get("area", "") for d in devices.values() if d.get("area")}),
                 allow_template=False,

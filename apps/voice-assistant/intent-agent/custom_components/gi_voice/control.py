@@ -46,7 +46,7 @@ ACTIONS = {
 }
 BLOCKED = re.compile(
     r"\b(don['’]?t|do not|never|no|not|нет|не|tomorrow|later|unless|except|without|"
-    r"said|says|saying|if|would happen|could happen|might|yesterday)\b",
+    r"said|says|saying|if|would happen|could happen|might|yesterday|никогда|нельзя|завтра|потом|если|сказал|сказала|говорил|говорила)\b",
     re.I,
 )
 
@@ -193,7 +193,7 @@ async def execute(hass, data, context):
         if action in {"fan_on", "fan_off"}:
             service = "turn_on" if action == "fan_on" else "turn_off"
         elif action == "fan_speed":
-            speed = {"low": 33, "medium": 67, "high": 100}.get(str(value))
+            speed = {"low": 33, "medium": 66, "high": 100}.get(str(value))
             if speed is None:
                 raise HomeAssistantError("Choose low, medium or high speed.")
             service = "set_percentage"

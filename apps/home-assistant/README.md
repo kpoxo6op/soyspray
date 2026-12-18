@@ -70,9 +70,9 @@ The default panel, `/dashboard-home`, is a YAML dashboard declared in Git
 (`home-dashboard.yaml` in the bootstrap ConfigMap, copied to
 `/config/dashboards/home.yaml`). It follows one rule: every thing in the
 house is a section on the single Home page, in the order Lights, Living room
-TV, Kettle, Vacuum, Bins, Power, System. A section heading with an arrow opens
+TV, Kettle, Vacuum, Bins, Power, Weight, Bedroom fan, System. A section heading with an arrow opens
 that thing's own page, a subview with a back arrow to Home (Remote, Vacuum,
-Bins, Power, System). There are no tabs. A new device or service gets a new
+Bins, Power, Bedroom fan, System). There are no tabs. A new device or service gets a new
 section before System and, if it needs more room, a subview. The badges above
 Home show the weather and only what needs attention now (bins due, TV on,
 kettle hot, vacuum running). The sidebar shows only Home; HA's own panels
@@ -85,6 +85,47 @@ Until 5 November 2026 this dashboard was a UI (storage) dashboard with the
 same URL. Its last stored copy is kept privately on the laptop; delete the
 storage entry before a YAML dashboard takes over its URL, because removing a
 shadowed storage entry later also unregisters the YAML panel until restart.
+
+## Bedroom fan
+
+The Home card gives direct access to off and the three attainable speeds.
+The selected segment and entity state update from the fan entity. The section
+opens one detail page for oscillation, auto-off (1–10 hours), remaining time,
+and the independently controllable ring light. No extra dashboard helper
+entities are required. IR commands are one-way, so the entity tracks the last
+commanded state. If the fan is unplugged or controlled at the physical panel,
+resynchronize the IR hub's state before issuing more commands.
+
+Design rationale uses findings from peer-reviewed interaction studies:
+
+- Explicit, discrete choices suit the three available speeds. A slider implies
+  finer adjustment and may require dragging. Funke, Reips and Thomas (2011)
+  found slower slider responses than radio buttons in a web rating experiment.
+  This is evidence about discrete selection, with a different task context
+  from household controls. [Study](https://doi.org/10.1177/0894439310376896).
+- Primary operations are immediately accessible. Kiger (1984) found that
+  deeper information-retrieval menus increased navigation cost relative to
+  wider ones. Keep the less frequent timer, light and oscillation options
+  one level away. [Study](https://doi.org/10.1016/S0020-7373(84)80018-8).
+- Use visible, bounded controls, familiar icons and selected-state emphasis.
+  Urbano, Guerreiro and Nicolau (2022) measured slower visual search with
+  flat design in both age groups. Chen, Huang and Zhou (2020) found that
+  familiar skeuomorphic icons helped search accuracy and speed, while younger
+  participants preferred flat icons aesthetically. Native HA controls retain
+  recognizable fan symbols and clear affordances without a decorative remote
+  replica. [Study](https://doi.org/10.1080/0144929X.2020.1814867),
+  [study](https://doi.org/10.1016/j.apergo.2020.103073).
+- Full-width speed controls give each choice room on small screens. Parhi,
+  Karlson and Bederson (2006) measured target-size effects for one-thumb
+  interaction and recommended targets around 9 mm for discrete selection.
+  [Study](https://www.microsoft.com/en-us/research/wp-content/uploads/2006/01/parhi-mobileHCI06.pdf).
+- Voice and direct dashboard access are complementary. The 2026 CHI study
+  *Control in Context* describes households choosing among multiple control
+  modalities depending on task and context. Both use the same entity services.
+  [Study](https://dprg.cs.uiuc.edu/data/files/2026/SmartHome-Control-Schemes-CHI2026.pdf).
+
+These findings guide the layout. A comparative usability trial with this
+specific fan would be needed to quantify its usability.
 
 ## Mercury power
 

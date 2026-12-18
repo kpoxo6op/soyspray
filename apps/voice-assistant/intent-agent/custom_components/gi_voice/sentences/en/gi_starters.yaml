@@ -6,12 +6,14 @@ intents:
       - '{name:target_name} [<lamp>] on'
       - <turn> on [the] {name:target_name} [<lamp>]
       - <turn> [the] {name:target_name} [<lamp>] on
+      - (включи|включить) {name:target_name}
       slots:
         command: light_on
     - sentences:
       - '{name:target_name} [<lamp>] off'
       - <turn> off [the] {name:target_name} [<lamp>]
       - <turn> [the] {name:target_name} [<lamp>] off
+      - (выключи|выключить) {name:target_name}
       slots:
         command: light_off
     - sentences:
@@ -112,36 +114,54 @@ intents:
       slots:
         command: vacuum_home
     - sentences:
-      - <turn> on [the] fan
-      - <turn> [the] fan on
-      - fan on
+      - fan [power] (on|one)
+      - darn [the] fan on
+      - (включи|включить|вруби|запусти) [пожалуйста] <fan>
+      - <fan> (включи|включить|вкл|on)
+      - <turn> on [the] <fan>
+      - <turn> [the] <fan> on
+      - (включи|включить) {fan_name:target_name}
+      - (хочу|нужно|дай) [немного] свежего воздуха
       - ([I] want|[I] need|give me) [some] fresh air
       - <turn> on [the] {fan_name:target_name}
       - <turn> [the] {fan_name:target_name} on
       slots:
         command: fan_on
     - sentences:
-      - <turn> off [the] fan
-      - <turn> [the] fan off
-      - fan off
+      - fan [power] off
+      - darn [the] fan off
+      - (выключи|выключить|выруби|останови) [пожалуйста] <fan>
+      - <fan> (выключи|выключить|выкл|off)
+      - <turn> off [the] <fan>
+      - <turn> [the] <fan> off
+      - (выключи|выключить) {fan_name:target_name}
       - <turn> off [the] {fan_name:target_name}
       - <turn> [the] {fan_name:target_name} off
       slots:
         command: fan_off
     - sentences:
       - '[set|turn] [the] fan [speed] [to] low'
+      - fan speed (one|1)
+      - <fan> [скорость] (первая|один|1|low)
+      - '[поставь|включи] (<fan> [на] (первую|низкую|минимальную) скорость|(первую|низкую|минимальную) скорость вентилятора)'
       - '[set|turn] [the] {fan_name:target_name} [speed] [to] low'
       slots:
         command: fan_speed
         value: low
     - sentences:
       - '[set|turn] [the] fan [speed] [to] medium'
+      - fan speed (two|2)
+      - <fan> [скорость] (вторая|два|2|medium)
+      - '[поставь|включи] (<fan> [на] (вторую|среднюю) скорость|(вторую|среднюю) скорость вентилятора)'
       - '[set|turn] [the] {fan_name:target_name} [speed] [to] medium'
       slots:
         command: fan_speed
         value: medium
     - sentences:
       - '[set|turn] [the] fan [speed] [to] high'
+      - fan speed (three|3)
+      - <fan> [скорость] (третья|три|3|high)
+      - '[поставь|включи] (<fan> [на] (третью|высокую|максимальную) скорость|(третью|высокую|максимальную) скорость вентилятора)'
       - '[set|turn] [the] {fan_name:target_name} [speed] [to] high'
       slots:
         command: fan_speed
@@ -151,6 +171,8 @@ intents:
       - <turn> on [the] fan (swing|oscillation)
       - <turn> [the] fan (swing|oscillation) on
       - '[make] [the] fan (swing|oscillate)'
+      - (включи|запусти) (поворот|вращение|качание|осцилляцию) вентилятора
+      - <fan> (поворот|вращение|swing) (on|вкл)
       - '[start] [the] {fan_name:target_name} (swing|oscillation) [on]'
       slots:
         command: fan_swing_on
@@ -159,18 +181,24 @@ intents:
       - <turn> off [the] fan (swing|oscillation)
       - <turn> [the] fan (swing|oscillation) off
       - fan (swing|oscillation) off
+      - (выключи|останови) (поворот|вращение|качание|осцилляцию) вентилятора
+      - <fan> (поворот|вращение|swing) (off|выкл)
       - stop [the] {fan_name:target_name} (swing|oscillation|swinging|oscillating)
       slots:
         command: fan_swing_off
     - sentences:
       - set [the] fan timer (to|for) {fan_hours:value} (hour|hours)
       - set [the] {fan_name:target_name} timer (to|for) {fan_hours:value} (hour|hours)
+      - (поставь|включи|установи) [таймер] <fan> [на] {fan_hours_ru:value} (час|часа|часов)
+      - (поставь|установи) таймер [вентилятора] на {fan_hours_ru:value} (час|часа|часов)
       slots:
         command: fan_timer
     - sentences:
       - (cancel|clear) [the] fan timer
       - <turn> off [the] fan timer
       - (cancel|clear) [the] {fan_name:target_name} timer
+      - (отмени|выключи|сбрось) таймер вентилятора
+      - <fan> timer off
       slots:
         command: fan_timer_off
   GiDecline:
@@ -182,6 +210,7 @@ intents:
       - turn it (on|off)
       - switch it (on|off)
 expansion_rules:
+  fan: (fan|вентилятор|фан)
   turn: (turn|switch)
   lamp: (light|lamp)
   tv: (TV|T V|television)
