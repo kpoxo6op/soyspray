@@ -27,7 +27,7 @@ spec:
           resources:
             requests: {cpu: 10m, memory: 32Mi}
             limits: {cpu: 250m, memory: 128Mi}
-          image: ghcr.io/kpoxo6op/gi-voice@sha256:f9dbf3e29f4e62ad880b914905682756ba324ebbe239b49738070e335a9370aa
+          image: ghcr.io/kpoxo6op/gi-voice@sha256:6f086184f8332b9b6607b19d991cdb5e2449da91ca6ad8a196c98cab6489de30
           securityContext:
             runAsUser: 0
             runAsGroup: 0
