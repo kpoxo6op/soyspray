@@ -36,10 +36,17 @@ ACTIONS = {
     "vacuum_all",
     "vacuum_stop",
     "vacuum_home",
+    "fan_on",
+    "fan_off",
+    "fan_speed",
+    "fan_swing_on",
+    "fan_swing_off",
+    "fan_timer",
+    "fan_timer_off",
 }
 BLOCKED = re.compile(
     r"\b(don['’]?t|do not|never|no|not|нет|не|tomorrow|later|unless|except|without|"
-    r"said|says|saying|if|would happen|could happen|might|yesterday)\b",
+    r"said|says|saying|if|would happen|could happen|might|yesterday|никогда|нельзя|завтра|потом|если|сказал|сказала|говорил|говорила)\b",
     re.I,
 )
 
@@ -55,7 +62,7 @@ def catalog(hass):
     result = {}
     for state in hass.states.async_all():
         domain = state.domain
-        if domain not in {"light", "vacuum", "media_player"}:
+        if domain not in {"light", "vacuum", "media_player", "fan"}:
             continue
         if domain == "media_player" and state.attributes.get("device_class") != "tv":
             continue
@@ -81,11 +88,14 @@ def catalog(hass):
 
 
 def resolve(hass, action, target_name="", preferred_area_id="", area=""):
-    domain = (
-        "light"
-        if action.startswith("light_") or action == "brightness"
-        else ("vacuum" if action.startswith("vacuum_") else "media_player")
-    )
+    if action.startswith("fan_"):
+        domain = "fan"
+    elif action.startswith("light_") or action == "brightness":
+        domain = "light"
+    elif action.startswith("vacuum_"):
+        domain = "vacuum"
+    else:
+        domain = "media_player"
     candidates = {eid: item for eid, item in catalog(hass).items() if item["domain"] == domain}
     if target_name:
         wanted = normalize(target_name)
@@ -178,6 +188,30 @@ async def execute(hass, data, context):
             ):
                 raise HomeAssistantError("Choose brightness from 1 to 100 percent.")
             payload["brightness_pct"] = int(float(value))
+    elif action.startswith("fan_"):
+        domain = "fan"
+        if action in {"fan_on", "fan_off"}:
+            service = "turn_on" if action == "fan_on" else "turn_off"
+        elif action == "fan_speed":
+            speed = {"low": 33, "medium": 66, "high": 100}.get(str(value))
+            if speed is None:
+                raise HomeAssistantError("Choose low, medium or high speed.")
+            service = "set_percentage"
+            payload["percentage"] = speed
+        elif action in {"fan_swing_on", "fan_swing_off"}:
+            service = "oscillate"
+            payload["oscillating"] = action == "fan_swing_on"
+        else:
+            if action == "fan_timer_off":
+                preset = "Timer off"
+            else:
+                if type(value) is not int or not 1 <= value <= 10:
+                    raise HomeAssistantError("Choose between one and ten hours.")
+                preset = f"{value} hour" if value == 1 else f"{value} hours"
+            if preset not in hass.states.get(eid).attributes.get("preset_modes", []):
+                raise HomeAssistantError("This fan does not support that timer setting.")
+            service = "set_preset_mode"
+            payload["preset_mode"] = preset
     elif action.startswith("vacuum_"):
         domain = "vacuum"
         service = {

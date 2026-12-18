@@ -107,7 +107,8 @@ test('new edits during a save remain unsaved and no duplicate save starts', asyn
 test('conflicts preserve the draft and reapply its delta after review', async ({ page }) => {
   await signIn(page);
   await days(page).nth(0).click();
-  await updateElsewhere(page, [futureDay(45)]);
+  const remoteDay = await days(page).nth(1).getAttribute('data-date');
+  await updateElsewhere(page, [remoteDay]);
   await page.locator('#save-button').click();
   await expect(page.locator('#save-conflict')).toBeVisible();
   await expect(days(page).nth(0)).toHaveAttribute('aria-pressed', 'true');
@@ -118,13 +119,14 @@ test('conflicts preserve the draft and reapply its delta after review', async ({
   const saved = await (await page.request.get('/api/availability')).json();
   const mine = saved.participants.find((person) => person.name === 'Boris K');
   expect(mine.dates).toHaveLength(2);
-  expect(mine.dates).toContain(futureDay(45));
+  expect(mine.dates).toContain(remoteDay);
 });
 
 test('focus refresh keeps local edits when this member changed elsewhere', async ({ page }) => {
   await signIn(page);
   await days(page).nth(0).click();
-  await updateElsewhere(page, [futureDay(45)]);
+  const remoteDay = await days(page).nth(1).getAttribute('data-date');
+  await updateElsewhere(page, [remoteDay]);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(page.locator('#save-conflict')).toBeVisible();
   await expect(days(page).nth(0)).toHaveAttribute('aria-pressed', 'true');

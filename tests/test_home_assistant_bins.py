@@ -245,6 +245,7 @@ def test_home_is_one_page_and_every_other_screen_opens_from_its_section() -> Non
         "Bins",
         "Power",
         "Weight",
+        "Bedroom fan",
         "System",
     ]
     # Each page is opened by the arrow on exactly one Home section heading.

@@ -1171,9 +1171,9 @@ data:
     # Home dashboard (url /dashboard-home, the default panel and the only item
     # in the sidebar). One rule for every screen: each thing in the house is a
     # section on Home, in this order: Lights, Living room TV, Kettle, Vacuum,
-    # Bins, Power, System. A section whose heading has an arrow opens its page
+    # Bins, Power, Weight, Bedroom fan, System. A heading with an arrow opens its page
     # (a subview with a back arrow to Home): Remote, Vacuum, Bins, Power,
-    # System. Add a new thing as a new section before System, and its page as a
+    # Bedroom fan, System. Add a new thing as a new section before System, and its page as a
     # subview. There are no tabs. The badges above Home show the weather and
     # only what needs attention now. Bins reads sensor.bins_* (templates.yaml);
     # Power uses the Mercury CO NZ cards (sensor.mercury_nz_*; Mercury reports
@@ -1509,6 +1509,28 @@ data:
           stat_types:
           - mean
           hide_legend: true
+          grid_options:
+            columns: full
+      - type: grid
+        cards:
+        - type: heading
+          heading: Bedroom fan
+          icon: mdi:fan
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-home/fan
+        - type: tile
+          entity: fan.bedroom_fan
+          name: Fan
+          state_content: state
+          icon_tap_action:
+            action: none
+          tap_action:
+            action: navigate
+            navigation_path: /dashboard-home/fan
+          features:
+          - type: fan-speed
+            style: buttons
           grid_options:
             columns: full
       - type: grid
@@ -2378,6 +2400,71 @@ data:
             columns: full
       background: 'radial-gradient(130% 55% at 0% 0%, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0) 62%), radial-gradient(110%
         50% at 100% 100%, rgba(20, 184, 166, 0.14) 0%, rgba(20, 184, 166, 0) 60%), fixed #0b0d12'
+    - title: Bedroom fan
+      path: fan
+      subview: true
+      back_path: /dashboard-home/home
+      icon: mdi:fan
+      type: sections
+      max_columns: 1
+      background: 'radial-gradient(130% 55% at 0% 0%, rgba(99, 102, 241, 0.22) 0%, rgba(99, 102, 241, 0) 62%), radial-gradient(110%
+        50% at 100% 100%, rgba(20, 184, 166, 0.14) 0%, rgba(20, 184, 166, 0) 60%), fixed #0b0d12'
+      sections:
+      - type: grid
+        cards:
+        - type: heading
+          heading: Airflow
+          icon: mdi:fan
+        - type: tile
+          entity: fan.bedroom_fan
+          name: Fan
+          state_content: state
+          icon_tap_action:
+            action: none
+          features:
+          - type: fan-speed
+            style: buttons
+          - type: fan-oscillate
+          grid_options:
+            columns: full
+        - type: heading
+          heading: Sleep timer
+          icon: mdi:timer-outline
+        - type: tile
+          entity: fan.bedroom_fan
+          name: Auto-off
+          icon: mdi:timer-outline
+          state_content: preset_mode
+          icon_tap_action:
+            action: none
+          tap_action:
+            action: none
+          features:
+          - type: fan-preset-modes
+            style: dropdown
+          grid_options:
+            columns: full
+        - type: tile
+          entity: sensor.fan_timer_remaining
+          name: Time remaining
+          icon: mdi:timer-sand
+          grid_options:
+            columns: full
+          visibility:
+          - condition: numeric_state
+            entity: sensor.fan_timer_remaining
+            above: 0
+        - type: heading
+          heading: Light
+          icon: mdi:lightbulb-outline
+        - type: tile
+          entity: light.fan_light
+          name: Ring light
+          icon: mdi:lightbulb-outline
+          tap_action:
+            action: toggle
+          grid_options:
+            columns: full
     - title: System
       path: system
       subview: true
