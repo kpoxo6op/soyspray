@@ -111,6 +111,68 @@ intents:
       - send [the] (vacuum|cleaner) back to [its] (dock|base)
       slots:
         command: vacuum_home
+    - sentences:
+      - <turn> on [the] fan
+      - <turn> [the] fan on
+      - fan on
+      - ([I] want|[I] need|give me) [some] fresh air
+      - <turn> on [the] {fan_name:target_name}
+      - <turn> [the] {fan_name:target_name} on
+      slots:
+        command: fan_on
+    - sentences:
+      - <turn> off [the] fan
+      - <turn> [the] fan off
+      - fan off
+      - <turn> off [the] {fan_name:target_name}
+      - <turn> [the] {fan_name:target_name} off
+      slots:
+        command: fan_off
+    - sentences:
+      - '[set|turn] [the] fan [speed] [to] low'
+      - '[set|turn] [the] {fan_name:target_name} [speed] [to] low'
+      slots:
+        command: fan_speed
+        value: low
+    - sentences:
+      - '[set|turn] [the] fan [speed] [to] medium'
+      - '[set|turn] [the] {fan_name:target_name} [speed] [to] medium'
+      slots:
+        command: fan_speed
+        value: medium
+    - sentences:
+      - '[set|turn] [the] fan [speed] [to] high'
+      - '[set|turn] [the] {fan_name:target_name} [speed] [to] high'
+      slots:
+        command: fan_speed
+        value: high
+    - sentences:
+      - '[start] [the] fan (swing|oscillation) [on]'
+      - <turn> on [the] fan (swing|oscillation)
+      - <turn> [the] fan (swing|oscillation) on
+      - '[make] [the] fan (swing|oscillate)'
+      - '[start] [the] {fan_name:target_name} (swing|oscillation) [on]'
+      slots:
+        command: fan_swing_on
+    - sentences:
+      - stop [the] fan (swing|oscillation|swinging|oscillating)
+      - <turn> off [the] fan (swing|oscillation)
+      - <turn> [the] fan (swing|oscillation) off
+      - fan (swing|oscillation) off
+      - stop [the] {fan_name:target_name} (swing|oscillation|swinging|oscillating)
+      slots:
+        command: fan_swing_off
+    - sentences:
+      - set [the] fan timer (to|for) {fan_hours:value} (hour|hours)
+      - set [the] {fan_name:target_name} timer (to|for) {fan_hours:value} (hour|hours)
+      slots:
+        command: fan_timer
+    - sentences:
+      - (cancel|clear) [the] fan timer
+      - <turn> off [the] fan timer
+      - (cancel|clear) [the] {fan_name:target_name} timer
+      slots:
+        command: fan_timer_off
   GiDecline:
     data:
     - sentences:

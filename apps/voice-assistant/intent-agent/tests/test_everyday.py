@@ -48,6 +48,15 @@ async def everyday(hass):
                 },
             },
         ),
+        (
+            "fan",
+            "test",
+            "Bedroom Fan",
+            bedroom.id,
+            {
+                "preset_modes": ["Timer off", "1 hour", "2 hours"],
+            },
+        ),
         ("light", "test", "Top", bedroom.id, {}),
         ("light", "test", "Middle", bedroom.id, {}),
         ("light", "test", "Bottom", bedroom.id, {}),
@@ -90,6 +99,7 @@ async def everyday(hass):
 
     for domain, services in {
         "light": ["turn_on", "turn_off"],
+        "fan": ["turn_on", "turn_off", "set_percentage", "oscillate", "set_preset_mode"],
         "media_player": ["turn_on", "turn_off", "volume_mute"],
         "wake_on_lan": ["send_magic_packet"],
         "androidtv": ["adb_command"],
@@ -120,6 +130,39 @@ async def say(hass, text, device=None):
     "text,domain,service,data",
     [
         ("top on", "light", "turn_on", {"entity_id": "light.top"}),
+        ("turn on the fan", "fan", "turn_on", {"entity_id": "fan.bedroom_fan"}),
+        ("I want some fresh air", "fan", "turn_on", {"entity_id": "fan.bedroom_fan"}),
+        ("turn the bedroom fan off", "fan", "turn_off", {"entity_id": "fan.bedroom_fan"}),
+        (
+            "set fan speed to medium",
+            "fan",
+            "set_percentage",
+            {"entity_id": "fan.bedroom_fan", "percentage": 67},
+        ),
+        (
+            "make the fan swing",
+            "fan",
+            "oscillate",
+            {"entity_id": "fan.bedroom_fan", "oscillating": True},
+        ),
+        (
+            "stop fan swinging",
+            "fan",
+            "oscillate",
+            {"entity_id": "fan.bedroom_fan", "oscillating": False},
+        ),
+        (
+            "set fan timer for two hours",
+            "fan",
+            "set_preset_mode",
+            {"entity_id": "fan.bedroom_fan", "preset_mode": "2 hours"},
+        ),
+        (
+            "cancel fan timer",
+            "fan",
+            "set_preset_mode",
+            {"entity_id": "fan.bedroom_fan", "preset_mode": "Timer off"},
+        ),
         (
             "middle to 30 percent",
             "light",
@@ -214,6 +257,9 @@ async def test_starters_reach_the_exact_device_service(
     "text",
     [
         "don't turn on top",
+        "don't turn on the fan",
+        "set fan speed to high tomorrow",
+        "set fan timer to 20 hours",
         "No turn on top.",
         "нет включи TV",
         "не включай TV",
@@ -229,6 +275,16 @@ async def test_negation_future_and_pronouns_never_dispatch(hass, everyday, aiocl
     await say(hass, text)
     assert everyday[3] == []
     assert aioclient_mock.call_count == 0
+
+
+async def test_fan_commands_respect_exposure_and_available_timer_presets(hass, everyday):
+    _, ids, satellite, calls = everyday
+    result = await say(hass, "set fan timer for four hours", satellite)
+    assert "does not support" in result.response.speech["plain"]["speech"]
+    assert calls == []
+    async_expose_entity(hass, "conversation", ids["Bedroom Fan"], False)
+    await say(hass, "turn on the fan", satellite)
+    assert calls == []
 
 
 async def test_second_room_prefers_its_tv_and_ambiguity_never_broadcasts(

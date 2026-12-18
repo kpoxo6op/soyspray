@@ -1,7 +1,8 @@
 # GI voice agents
 
-GI Everyday adds exact local sentences for lights, Android TV, catalog channels and
-Dreame room cleaning. Its device catalog comes from current Assist exposure and
+GI Everyday adds exact local sentences for lights, fans, Android TV, catalog channels and
+Dreame room cleaning. Fan commands resolve an exposed fan by name or room and support
+power, low/medium/high speed, oscillation and advertised timer presets. Its device catalog comes from current Assist exposure and
 HA areas. It chooses one matching device in the satellite room, or the only
 matching exposed device elsewhere. Ambiguity asks for a name or room and never
 broadcasts. App launch packages are fixed; device IDs are not. Vacuum segment

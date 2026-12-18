@@ -27,7 +27,7 @@ _TURN = ("turn", "switch")
 _ACTION_WORDS = {
     "turn", "switch", "set", "put", "dim", "on", "off", "open", "launch", "watch", "pause",
     "resume", "mute", "louder", "quieter", "volume", "channel", "vacuum", "clean", "stop",
-    "send", "tv", "television", "light", "lights", "lamp", "youtube", "jellyfin", "twitch",
+    "send", "fan", "swing", "oscillate", "timer", "speed", "fresh", "air", "tv", "television", "light", "lights", "lamp", "youtube", "jellyfin", "twitch",
 }  # fmt: skip
 _CYRILLIC = re.compile(r"[Ѐ-ӿ]")
 # A repaired name must be this close to one light and clearly closer than any other.
@@ -69,11 +69,20 @@ def light_names(devices):
 
 def match_command(text, sentences, devices):
     names = [name for values in light_names(devices).values() for name in values]
+    fan_names = [
+        name
+        for device in devices.values()
+        if device["domain"] == "fan"
+        for name in [device["name"], *device["aliases"]]
+        if normalize(name) != "fan"
+    ]
     return recognize(
         normalize(text),
         sentences,
         slot_lists={
             "name": TextSlotList.from_strings(names, allow_template=False),
+            "fan_name": TextSlotList.from_strings(fan_names, allow_template=False),
+            "fan_hours": RangeSlotList("fan_hours", 1, 10, words_language="en"),
             "area": TextSlotList.from_strings(
                 sorted({d.get("area", "") for d in devices.values() if d.get("area")}),
                 allow_template=False,
