@@ -80,3 +80,18 @@ test('the TV can request the film for every chapter and original lesson insert',
     assert.equal(bytes.toString('ascii', 4, 8), 'ftyp', path);
   }
 });
+
+// The main player does not request any of the alternate packaging files.
+// Check the published worksheet itself so a missing dummy or video is caught.
+test('every local bench download and the cutaway player have a built asset', () => {
+  const page = readFileSync(resolve(dist, 'bench.html'), 'utf8');
+  for (const [, path] of page.matchAll(/(?:src|href|poster)="([^"#]+)"/g)) {
+    const file = resolve(dist, path);
+    assert.ok(statSync(file).isFile(), path);
+    if (path.endsWith('.mp4')) assert.equal(readFileSync(file).toString('ascii', 4, 8), 'ftyp');
+    if (path.endsWith('.stl')) {
+      const bytes = readFileSync(file);
+      assert.equal(bytes.length, 84 + 50 * bytes.readUInt32LE(80), path);
+    }
+  }
+});
