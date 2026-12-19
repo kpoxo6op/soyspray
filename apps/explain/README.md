@@ -224,3 +224,25 @@ The solar package experiment is separate at `/prius/solar.html`. Keep the
 drive key with the operator. Check the supervised dock demo, wrong codes
 and expiry. Rebuild the layout in `app/prius/kit/` with
 `openscad --export-format binstl -o dock.stl dock.scad`.
+
+## Posture
+
+The image also carries an isolated recording app for the existing single-user
+Authentik route at https://gi.soyspray.vip/posture/. Only the posture process
+serves these assets. The catalog's nginx document root excludes them.
+Use Chrome and a camera exposed to the browser. Check the speaker, framing
+and floor marks in Draft. Capture a Baseline before using Follow-up. There
+is no automatic form scoring. Frame labels follow the prompts, so review
+each take before relying on it. Use History to compare, log, or explicitly
+export files. Browser capture has no persistent client store. Closing the
+tab before save confirmation can lose the take. Requests are limited to
+512 MiB. Retry after an ambiguous response can create a second entry.
+
+Build and test with the catalog commands. Rebuild spoken cues with
+`cd app/posture && sh voice.sh` (espeak-ng and ffmpeg). For a smoke check,
+verify anonymous requests enter sign-in. In an authenticated browser record
+a draft, reload, replay the video and check all four frames. The server
+requires the ingress identity header and same-origin writes. Keep its port
+restricted to ingress-nginx. Each successful request appends a directory
+under /archive with entry.json and any media. Protect the claim on rollback.
+Cluster persistence alone does not provide a verified backup.
