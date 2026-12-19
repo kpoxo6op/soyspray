@@ -45,7 +45,7 @@ for (const prefix of ['', 'en', 'ru']) {
   writeFileSync(resolve(folder, 'index.html'), html);
 }
 
-for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius']) {
+for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius', 'posture']) {
   const destination = resolve(out, guide);
   mkdirSync(destination, { recursive: true });
   await build({
@@ -55,6 +55,7 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'priu
     },
     outdir: destination,
     bundle: true,
+    loader: { '.txt': 'text', '.mp3': 'dataurl' },
     format: 'iife',
     platform: 'browser',
     target: ['es2020', 'safari15'],
