@@ -88,6 +88,15 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
       chapters.title,
       `<p class="lede">${esc(chapters.lede)}</p><ol class="chaps">${items}</ol>`,
     );
+    if(files){
+      const mode=document.createElement('label');
+      mode.className='tick';
+      mode.innerHTML='<input type="checkbox"> Repeat selected chapter';
+      const repeat=mode.firstChild;
+      repeat.checked=player.repeatChapter;
+      repeat.addEventListener('change',()=>player.repeatChapter=repeat.checked);
+      dialogs.chapters.querySelector('.lede').after(mode);
+    }
     dialogs.chapters.querySelectorAll('[data-go]').forEach((b) =>
       b.addEventListener('click', () => {
         player.goToChapter(Number(b.dataset.go));
@@ -166,19 +175,8 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
 
   // ---------------------------------------------------------- files
   function renderFiles() {
-    const rows = files.parts.map(
-      (f) => `<li class="item"><div class="item-main"><span class="item-name">${esc(f.name)}${f.qty > 1 ? ` × ${f.qty}` : ''}</span><span class="item-why">${esc(f.note)} About ${f.grams} g each.</span></div>
-        <div class="item-side"><a href="files/${esc(f.file)}" download>${esc(f.file)}</a></div></li>`,
-    ).join('');
-    const settings = files.settings.map(([k, v]) => `<div class="setting"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
-    shell(
-      dialogs.files,
-      files.title,
-      `<p class="lede">${esc(files.lede)}</p>
-       ${files.bench ? '<a style="color:#e8ae62;display:block;padding:12px 0" href="bench.html">Bench sheet · choose a duct and record measurements</a>' : ''}
-       <section class="kgroup"><h3>${esc(files.partsTitle)}</h3><ul class="items">${rows}</ul></section>
-       <section class="kgroup"><h3>${esc(files.settingsTitle)}</h3><dl class="settings">${settings}</dl></section>`,
-    );
+    shell(dialogs.files,files.title,'<div id="bench"></div>');
+    files.render(dialogs.files.querySelector('#bench'));
   }
 
   renderChapters();
@@ -212,6 +210,10 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
   const open = (name) => {
     if (!dialogs[name]) return;
     for (const d of Object.values(dialogs)) if (d.open) d.close();
+    if(name==='files'){
+      const id=timeline.chapters[player.chapterIndex].id;
+      for(const d of dialogs.files.querySelectorAll('details')) d.open=d.dataset.for.split(' ').includes(id);
+    }
     dialogs[name].showModal();
     dialogs[name].querySelector('.sheet-body').scrollTop = 0;
     onOpen?.(true);

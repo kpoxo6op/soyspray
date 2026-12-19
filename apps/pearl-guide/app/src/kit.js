@@ -84,11 +84,20 @@ export function totals() {
 export const money = (n) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
 
 export const KIT = {
-  title: 'Kit for Stage 0',
+  title: 'Assembly kit',
   lede: 'Start with the meter, two 10 kΩ resistors and scrap wire. Keep the battery disconnected.',
   groups: GROUPS.map(group => ({
     ...group,
-    items: group.items.filter(item => !['practice', 'arms', 'switch'].includes(item.id))
-      .map(({price, ...item}) => item),
+    items: group.items.filter(item => !['practice', 'arms', 'switch', 'filament'].includes(item.id))
+      .map(({id,name,why,code}) => id==='station'?
+        {id:'adjustable',name:'Temperature-controlled soldering iron',why:'Match the tip and temperature to the solder and the iron manual.'}:
+        {id,name:code?name+' · '+code:name,why:({
+          multimeter:'Black COM and red INPUT. Use automatic resistance on disconnected parts.',
+          wire:'Measure each path with the hatch open. Test the stripper on scrap.',
+          resistors:'Use two for the isolated divider.',
+          sleeve:'Check the fit over a cold sample. Keep sleeves outside the arm.',
+          motors:'Three positions and one spare. Verify can, shaft, lead reach and limits.',
+          balloons:'Use one orb. Measure its actual width and net lift.',
+        })[id] || why}),
   })),
 };

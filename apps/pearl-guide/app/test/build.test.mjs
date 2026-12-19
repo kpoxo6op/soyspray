@@ -30,7 +30,11 @@ test('models, decoder and print files ship with the page', () => {
     assert.ok(digest(`data/${m}.glb`).startsWith(ref[1]), `${m}.glb revision matches`);
   }
   for (const f of ['draco/draco_decoder.wasm', 'draco/draco_wasm_wrapper.js', ...STL.map((s) => `files/${s.file}`)]) {
-    assert.ok(existsSync(resolve(dist, f)) && statSync(resolve(dist, f)).size > 1000, `${f} is in the build`);
+    const bytes = readFileSync(resolve(dist,f));
+    if (f.endsWith('.stl')) {
+      const triangles = bytes.readUInt32LE(80);
+      assert.ok(triangles > 0 && 84 + 50 * triangles === bytes.length, f);
+    } else assert.ok(bytes.length > 1000, f);
   }
 });
 
@@ -81,17 +85,8 @@ test('the TV can request the film for every chapter and original lesson insert',
   }
 });
 
-// The main player does not request any of the alternate packaging files.
-// Check the published worksheet itself so a missing dummy or video is caught.
-test('every local bench download and the cutaway player have a built asset', () => {
-  const page = readFileSync(resolve(dist, 'bench.html'), 'utf8');
-  for (const [, path] of page.matchAll(/(?:src|href|poster)="([^"#]+)"/g)) {
-    const file = resolve(dist, path);
-    assert.ok(statSync(file).isFile(), path);
-    if (path.endsWith('.mp4')) assert.equal(readFileSync(file).toString('ascii', 4, 8), 'ftyp');
-    if (path.endsWith('.stl')) {
-      const bytes = readFileSync(file);
-      assert.equal(bytes.length, 84 + 50 * bytes.readUInt32LE(80), path);
-    }
+test('each motor gauge result supplies both duct shapes', () => {
+  for(const kind of ['side','lift']) for(const name of ['pearl_v3_1_'+kind+'_duct','bench_'+kind+'_62','bench_'+kind+'_64']){
+    assert.ok(statSync(resolve(dist,'files',name+'.stl')).size>1000);
   }
 });
