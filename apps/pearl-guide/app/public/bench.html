@@ -15,7 +15,7 @@ button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}output{display:block;margin-top:12px;font-weight:600}
 @media print{body,*{background:white!important;color:black!important}nav,button{display:none}section{break-inside:avoid}}
 </style>
-<nav><a href="./#solder">← Divider film</a><a href="./#spin">Dry fit</a><a href="./#files">Print files</a></nav>
+<nav><a href="./#solder">← Divider film</a><a href="./#spin">Dry fit</a><a href="./#files">Print files</a><a href="#cutaway">Cutaway film</a></nav>
 <small>PEARL &nbsp; / &nbsp; BENCH EDITION</small>
 <h1>Build the pod cold</h1>
 <p>Leave the LiPo, USB and all four pairs of props off the bench. Today’s finish line is a tested divider and a pod you can take apart. No helium, switch or new boards required.</p>
@@ -67,6 +67,26 @@ button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px
 <p>Support the shell open side down. Align the tab at the rear and the two lip reliefs with the front board stops. Check that the hatch seats without bending. Leave the switch recess empty. The 21.2 mm pocket cannot take a 26.5 mm two-dollar coin. Never leave loose metal inside.</p>
 <label><input type="checkbox" id="seat">Arms and hatch come out again without cracks or trapped leads.</label>
 </section>
+<section id="cutaway">
+<small>OPTIONAL &nbsp; / &nbsp; SEPARATE SHELL</small>
+<h2>See inside the pod</h2>
+<p>The original driver boards occupy the same space as the arm sockets. This 66-second cutaway moves two board dummies above a cell dummy. The near wall disappears so you can see the clearances.</p>
+<video id="film" controls playsinline preload="none" poster="fit.jpg" src="fit.mp4" aria-label="Pearl mechanical fit study with on-screen instructions" style="width:100%;aspect-ratio:16/9"></video>
+<nav aria-label="Jump to a shot" id="shots"><button data-time="6">Socket clash</button><button data-time="18">Bridge</button><button data-time="42">Insertion</button><button data-time="54">Hatch</button></nav>
+<p id="shot" aria-live="polite">Use full screen for the small details. The film has captions and no sound.</p>
+<a href="fit.mp4" download>Save the film · MP4</a>
+<details><summary style="cursor:pointer;padding:12px 0;color:#f0ba75">Print the separate mock-up</summary>
+<p>Start with the four small files. Use the open shell only for this experiment. Leave the standard shell intact. Use the relieved hatch from step 3.</p>
+<ol>
+<li><a href="files/mock_bridge.stl" download>Bridge</a> · windows flat on the bed, feet up. Inspect all four corners after cooling.</li>
+<li><a href="files/mock_board_dummy_print_twice.stl" download>Board dummy × 2</a> · turn the bridge feet down. Lay one block over each window.</li>
+<li><a href="files/mock_cell_dummy.stl" download>Cell dummy</a> · raised connector towards the bridge. The model leaves only 0.4 mm above it.</li>
+<li><a href="files/mock_floor.stl" download>Floor grid</a> · check all four feet sit flat. These blocks model size only. Exclude them from the lift budget.</li>
+<li><a href="files/mock_open_shell.stl" download>Open shell</a> · support the dome and check access for removing supports. Hold it inverted and offer the pieces through the opening. Check the wire exits. Keep hold of the stack while trying the hatch.</li>
+</ol>
+<p>Remove everything and inspect for rub marks. Nothing retains this stack. Do not substitute a real cell or powered electronics.</p>
+</details>
+</section>
 <section>
 <small>04 &nbsp; / &nbsp; OPTIONAL LIFT TEST</small>
 <h2>How much can this orb carry?</h2>
@@ -79,6 +99,13 @@ button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px
 </section>
 <script>
 const el=id=>document.getElementById(id);
+const film=el('film');
+const shots=['Use only printed dummies. Keep electronics away.','The vertical driver collides with the arm socket.','The alternate shell has a wider opening.','Inspect the four bridge feet.','Lay one dummy over each window.','Check the raised connector clears the bridge.','Look for rocking or bowing on the grid.','Support the entire stack through the opening.','Check the lead exits remain clear.','Align the lip reliefs with the two stops.','Remove the dummies and inspect for scuffs.'];
+film.addEventListener('timeupdate',()=>{const line=shots[Math.min(shots.length-1,Math.floor(film.currentTime/6))];if(el('shot').textContent!==line) el('shot').textContent=line});
+for(const button of el('shots').querySelectorAll('button')) button.onclick=()=>{
+  film.currentTime=Number(button.dataset.time);
+  film.play().catch(()=>{el('shot').textContent='Press play or download the film.'});
+};
 const names=['Shell','Hatch','Pole cap','Left duct','Right duct','Lift duct','Other mass','Net lift'];
 names.forEach((name,i)=>el('masses').insertAdjacentHTML('beforeend','<label>'+name+' · g<input type="number" step="any" min="0" id="g'+i+'"></label>'));
 const fields=[...document.querySelectorAll('input,textarea,select')];
