@@ -1,0 +1,170 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: posture-archive
+  labels:
+    app.kubernetes.io/name: posture
+    app.kubernetes.io/part-of: explain
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: posture
+  labels:
+    app.kubernetes.io/name: posture
+    app.kubernetes.io/part-of: explain
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: posture
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: posture
+        app.kubernetes.io/part-of: explain
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 101
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+      - name: web
+        image: replaced-by-kustomize
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: http
+          containerPort: 8080
+        startupProbe:
+          httpGet:
+            path: /ready
+            port: http
+          periodSeconds: 2
+          failureThreshold: 30
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          periodSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /ready
+            port: http
+          periodSeconds: 15
+        resources:
+          requests:
+            cpu: 10m
+            memory: 16Mi
+          limits:
+            cpu: 500m
+            memory: 192Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: archive
+          mountPath: /archive
+        command:
+        - python3
+        - -B
+        - /opt/posture.py
+      volumes:
+      - name: archive
+        persistentVolumeClaim:
+          claimName: posture-archive
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: posture
+  labels:
+    app.kubernetes.io/name: posture
+    app.kubernetes.io/part-of: explain
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: posture
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: posture
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: posture
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: ingress-nginx
+    ports:
+    - protocol: TCP
+      port: 8080
+  egress: []
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: posture-forward
+data:
+  X-Forwarded-Host: $http_host
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: posture
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: http://authentik-server.authentik.svc.cluster.local/outpost.goauthentik.io/auth/nginx
+    nginx.ingress.kubernetes.io/auth-signin: https://gi.soyspray.vip/outpost.goauthentik.io/start?rd=$scheme://$http_host$escaped_request_uri
+    nginx.ingress.kubernetes.io/auth-response-headers: Set-Cookie,X-authentik-username,X-authentik-groups,X-authentik-entitlements,X-authentik-email,X-authentik-name,X-authentik-uid
+    nginx.ingress.kubernetes.io/auth-proxy-set-headers: explain/posture-forward
+    nginx.ingress.kubernetes.io/proxy-body-size: 512m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: '120'
+    nginx.ingress.kubernetes.io/proxy-send-timeout: '120'
+    nginx.ingress.kubernetes.io/proxy-request-buffering: 'off'
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: gi.soyspray.vip
+    http:
+      paths:
+      - path: /posture
+        pathType: Prefix
+        backend:
+          service:
+            name: posture
+            port:
+              name: http

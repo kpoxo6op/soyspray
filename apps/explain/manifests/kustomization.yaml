@@ -8,6 +8,7 @@ resources:
   - ingress.yaml
   - networkpolicy.yaml
   - fieldwork-grafana.yaml
+  - posture.yaml
 labels:
   - pairs:
       app.kubernetes.io/instance: explain
@@ -19,3 +20,5 @@ replacements:
     targets:
       - select: {kind: Deployment, name: fieldwork-grafana}
         fieldPaths: [spec.template.spec.initContainers.0.image]
+      - select: {kind: Deployment, name: posture}
+        fieldPaths: [spec.template.spec.containers.0.image]

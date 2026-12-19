@@ -15,4 +15,4 @@ smoke:
 	@printf 'unknown: open https://explain.soyspray.vip from a tailnet device, then one chapter link per guide.\n'; exit 2
 
 restore-check:
-	@printf 'not-required: explain has no persistent state.\n'
+	@printf 'unknown: verify an isolated restore of posture-archive before relying on recovery.\n'; exit 2
