@@ -172,8 +172,23 @@ function record() {
         elapsed = () => Math.round(performance.now() - zero)
     const parts = {}
     const video = $('video')
+    // Reparenting the preview pauses playback in Chromium. Pull each still
+    // directly from the track, independent of the hidden preview.
+    const camera = window.ImageCapture ? new ImageCapture(track) : null
     video.hidden = true
-    main.replaceChildren(video)
+    for (const child of [...main.children]) {
+        if (!child.contains(video)) child.remove()
+        else child.hidden = true
+    }
+    async function still() {
+        const frame = camera ? await camera.grabFrame() : video
+        const canvas = document.createElement('canvas')
+        canvas.width = frame.videoWidth || frame.width
+        canvas.height = frame.videoHeight || frame.height
+        canvas.getContext('2d').drawImage(frame, 0, 0)
+        if (camera) frame.close()
+        return new Promise((resolve) => canvas.toBlob(resolve))
+    }
     main.insertAdjacentHTML(
         'beforeend',
         '<section class="stage"><small>● Recording</small><h1 aria-live="polite"></h1><button class="primary" id="stop">Stop &amp; save</button></section>',
@@ -221,17 +236,13 @@ function record() {
         speak(i)
         timer = setTimeout(
             () => {
-                if (view !== undefined && video.readyState >= 2) {
-                    const canvas = document.createElement('canvas')
-                    canvas.width = video.videoWidth
-                    canvas.height = video.videoHeight
-                    canvas.getContext('2d').drawImage(video, 0, 0)
+                if (view !== undefined) {
                     const ms = elapsed()
                     const file = view + '.png'
-                    parts[file] = new Promise((resolve) =>
-                        canvas.toBlob(resolve),
-                    )
-                    info.frames.push({ ms, file, view: views[view] })
+                    parts[file] = still().then((blob) => {
+                        if (blob) info.frames.push({ ms, file, view: views[view] })
+                        return blob
+                    }).catch(() => null)
                 }
                 timer = setTimeout(next, 1000)
             },
@@ -365,6 +376,9 @@ async function historyPage(current) {
                     video.playbackRate === 1 ? 'Half speed' : 'Normal speed'
             }
             root.append(slow)
+        }
+        if (movie && item.frames?.length !== 4) {
+            root.append('Incomplete stills. Check the original video before comparing.')
         }
         if (item.frames?.length) {
             root.insertAdjacentHTML(
