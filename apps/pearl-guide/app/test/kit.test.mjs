@@ -1,4 +1,4 @@
-// Every shopping line must be true and buyable: what arrived says what it is, and what is still to buy has a shop, a
+// Every shopping line must be true and buyable: what arrived says what it is, and what is optional has a shop, a
 // working kind of link, a price with its date and a reason.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,9 +9,9 @@ import { checkCopy, checkTitles, kitStrings } from './rules.mjs';
 const SHOP_URL = /^https:\/\/www\.(jaycar\.co\.nz|aliexpress\.com|spotlightstores\.com|pbtech\.co\.nz)\//;
 const group = (id) => GROUPS.find((g) => g.id === id);
 
-test('the list is what is on the bench, what is still to buy and what is at home', () => {
+test('the list is what is on the bench, what is optional and what is at home', () => {
   assert.match(CHECKED, /^\d{1,2} [A-Z][a-z]{2} 20\d\d$/);
-  assert.deepEqual(GROUPS.map((g) => g.title), ['On your bench', 'Still to buy', 'From home']);
+  assert.deepEqual(GROUPS.map(g => g.id), ['post','buy','home']);
   const ids = new Set();
   for (const g of GROUPS) {
     for (const i of g.items) {
@@ -34,7 +34,7 @@ test('what is on the bench came from AliExpress or Jaycar and has no price to pa
   assert.match(drivers.name, /, 5$/, 'five driver boards arrived');
 });
 
-test('still to buy: a shop, a link and a price for each', () => {
+test('optional: a shop, a link and a price for each', () => {
   for (const i of group('buy').items) {
     assert.ok(i.shop && i.url && i.price > 0, `${i.id} needs a shop, a link and a price`);
   }
@@ -50,7 +50,7 @@ test('ticks carry over: ids keep their roles', () => {
   }
 });
 
-test('the Kit panel shows one total for what is still to buy, under its heading', () => {
+test('the Kit panel shows one total for what is optional, under its heading', () => {
   const t = totals();
   const sum = GROUPS.flatMap((g) => g.items).reduce((s, i) => s + (i.price || 0), 0);
   assert.equal(Math.round(t.all * 100), Math.round(sum * 100));

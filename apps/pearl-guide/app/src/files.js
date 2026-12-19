@@ -3,16 +3,17 @@
 // Grams are a slicer estimate for PLA Matte without supports; weigh yours and compare.
 
 export const STL = [
+  { file: 'bench_gauge.stl', name: 'Fit gauge', qty: 1, grams: 2.5, note: 'Print first, flat without supports. Use the bench sheet to select the bore. Exclude from pod mass.' },
   { file: 'pearl_v3_1_shell.stl', name: 'Pod shell', qty: 1, grams: 6.3, note: 'Prints dome up with supports inside.' },
-  { file: 'pearl_v3_1_pole_cap.stl', name: 'Pole cap', qty: 1, grams: 4.1, note: 'Prints dish down with supports under it.' },
-  { file: 'pearl_v3_1_hatch.stl', name: 'Hatch', qty: 1, grams: 2.6, note: 'Prints flat. Before printing, check your switch fits the 8.5 × 3.7 mm cradle.' },
-  { file: 'pearl_v3_1_side_duct.stl', name: 'Side duct', qty: 2, grams: 1.2, note: 'Print two.' },
-  { file: 'pearl_v3_1_lift_duct.stl', name: 'Lift duct', qty: 1, grams: 1.2, note: 'Prints flat.' },
+  { file: 'pearl_v3_1_pole_cap.stl', name: 'Pole cap', qty: 1, grams: 4.1, note: 'Socket down, dish up. Support the dish. Keep both slots clear.' },
+  { file: 'bench_hatch.stl', name: 'Hatch', qty: 1, grams: 2.6, note: 'Relieved lip. Print flat. Leave the 8.9 × 4.1 mm recess empty.' },
+  { file: 'pearl_v3_1_side_duct.stl', name: 'Side duct', qty: 2, grams: 1.2, note: '6 mm bore. Print one first. Larger bores on the bench sheet.' },
+  { file: 'pearl_v3_1_lift_duct.stl', name: 'Lift duct', qty: 1, grams: 1.2, note: '6 mm bore. Larger bores on the bench sheet.' },
 ];
 
 export const SETTINGS = [
   ['Printer', 'Bambu Lab P1S, 0.4 mm nozzle, textured PEI plate'],
-  ['Filament', 'Bambu PLA Matte, loaded as chapter 3 shows'],
+  ['Filament', 'Use the preset for your spool. Reference masses use PLA Matte.'],
   ['Process', '0.12 mm Fine'],
   ['Wall generator', 'Arachne'],
   ['Supports', 'On, tree (auto), build plate only'],
@@ -20,4 +21,4 @@ export const SETTINGS = [
   ['Door', 'Open while it prints, so the extruder stays cool'],
 ];
 
-export const PLATE_NOTE = 'All six fit one plate: about 4 hours and 40 g of filament, most of it support (slicer estimate).';
+export const PLATE_NOTE = 'Six pod parts plus a separate test gauge. Weights are estimates. Slice with your actual material.';

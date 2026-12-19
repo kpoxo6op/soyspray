@@ -13,18 +13,14 @@ old path is a 301 to the same path under `/pearl/`, except `/soldering/`,
 which redirects to `https://explain.soyspray.vip/soldering/`. Keep `manifests/ingress.yaml`
 and its certificate so old links keep landing on the redirect.
 
-Stage 0 is a 3D player in seven chapters: meet Pearl, buy the kit, load the
-printer (about 2 m of leftover PETG through Boris's Bambu Lab P1S, and a first
-side duct), print the pod, solder the switched lead (it points to the soldering
-page first, then solders Pearl's power switch and its 2 × 10 kΩ battery divider
-into a battery lead, checked on the meter, once those parts arrive),
-float the first orb (lift test, with the pod's margin) and spin a fan (thrust
-test). It follows the Pearl repository's v3.1 design as of its 9 Nov 2026 design
-check: switch cradle on the hatch, 10 kΩ divider on D10, slicer print weight in
-the sums. Its staged path follows `docs/SIMULATION_AND_BUILD_PATH.md` there. Kit lists every part with its shop, link and price;
-Files serves the printable STLs with the slicer settings. `#files`, `#kit` or
-`#chapters` in the address opens that panel. Ticks in Kit and Chapters stay in
-the reader's browser. The app stores nothing and needs no backup.
+The Pearl page plays seven interactive 3D chapters. Chapters repeat for hands-on work.
+Use `?loop=0` for continuous playback. Old solder and spin links now open disconnected
+divider practice and mechanical fit. Start at `/pearl/bench.html` for the local
+resistance and lift worksheet, gauge and slip-fit samples. Data stays in localStorage.
+The fit strip and relieved hatch shown in the player load directly from the downloadable
+STLs. The larger bores are unpowered samples with no retention claim. The opening model
+is a concept. Powered tests await measured fit, electrical limits and independent stopping.
+Kit prices are historical. Keep the traffic-light lesson separate.
 
 ## Traffic light on the bench
 
@@ -103,7 +99,7 @@ disables automatic repeats.
   in Bambu Studio 2.8.2.
 - `app/data/*.glb`, `app/files/*.stl`: exported from the Pearl repository with
   `pearl-v3/scripts/export_web_v3.py`. Re-export there and copy here when the
-  design changes; never edit the models here.
+  design changes. Regenerate bench_*.stl with Pearl’s bench_fit.py from app/. Do not edit meshes by hand.
 - `STANDARDS.md`: the visual, writing and teaching rules for every stage.
 
 ## Performance

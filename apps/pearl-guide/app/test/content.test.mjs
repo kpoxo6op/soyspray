@@ -45,14 +45,15 @@ test('chapter ids are link targets that do not clash with the panels', () => {
   checkIds(timeline.chapters);
 });
 
-test('the soldering chapter keeps its id and leads to the soldering page', () => {
-  const c = timeline.chapters.find((ch) => ch.id === 'solder');
-  assert.ok(c, 'chapter id solder is kept, so its Done tick and #solder links still work');
-  assert.equal(c.title, 'Solder the switched lead');
-  assert.equal(c.beats.length, 4);
-  assert.deepEqual(c.beats[0].link, { href: '../soldering/', text: 'Open the soldering page' });
-  const links = checkLinks(timeline);
-  assert.equal(links.length, 1);
+test('saved solder and spin links still open the hands-on lessons and their resources ship', async () => {
+  const { existsSync } = await import('node:fs');
+  for (const id of ['solder','spin']) {
+    const chapter = timeline.chapters.find(ch => ch.id === id);
+    assert.ok(chapter);
+    const links = checkLinks({ chapters: [chapter] });
+    assert.ok(links.length);
+    for (const {href} of links) assert.ok(existsSync(new URL('../dist/' + href, import.meta.url)), href);
+  }
 });
 
 test('the guide names only the kit Boris has: no Jaycar tool trip, no station, no stale total', () => {

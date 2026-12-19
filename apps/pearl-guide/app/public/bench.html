@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en-NZ">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pearl · Bench sheet</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:24px 18px 72px;max-width:840px;background:#161411;color:#f7f1e9;font:17px/1.5 system-ui}
+a,output,b,small{color:#f0ba75}a{padding:10px 0;display:inline-block;text-underline-offset:4px}nav{display:flex;gap:20px;flex-wrap:wrap}
+h1{font-size:clamp(34px,7vw,58px);line-height:1.06;margin:.45em 0}h2{font-size:25px;margin:.4em 0}p,li{color:#dad3c8}
+section{border-top:1px solid #625343;margin-top:28px;padding-top:24px}small{letter-spacing:.12em;font-weight:700;font-size:13px}
+svg{width:100%;max-height:245px}svg text{font:16px system-ui;fill:currentColor;text-anchor:middle}
+input,select,textarea,button{background:#28241f;color:inherit;border:1px solid #827462;border-radius:6px;font:inherit;padding:10px;width:100%;min-height:46px}
+button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px}input[type=checkbox]{width:22px;min-height:22px;vertical-align:middle;accent-color:#edb364;margin-right:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px}output{display:block;margin-top:12px;font-weight:600}
+@media print{body,*{background:white!important;color:black!important}nav,button{display:none}section{break-inside:avoid}}
+</style>
+<nav><a href="./#solder">← Divider film</a><a href="./#spin">Dry fit</a><a href="./#files">Print files</a></nav>
+<small>PEARL &nbsp; / &nbsp; BENCH EDITION</small>
+<h1>Build the pod cold</h1>
+<p>Leave the LiPo, USB and all four pairs of props off the bench. Today’s finish line is a tested divider and a pod you can take apart. No helium, switch or new boards required.</p>
+<div id="status"></div>
+<section>
+<small>01 &nbsp; / &nbsp; FIVE DRIVER BOARDS</small>
+<h2>Give one board a practice job</h2>
+<p>Keep four untouched. Photograph both faces of the fifth. Mark one edge pad on the photo. Record its resistance to each neighbour before soldering. Some pads may already be connected. Never transfer a Pololu pin map to an unverified module.</p>
+<label><input type="checkbox" id="safe">No power. Safety glasses, metal stand and fume extraction ready.</label>
+<p>If anything is missing, skip the hot work. For a cold check, measure the two loose resistors below. Otherwise hold the board in the TH1981. Strip 2 mm of a 28 AWG offcut, twist and lightly tin it. Heat pad and wire together, feed a little solder, withdraw solder then iron. Stop after two seconds and let it cool before retrying.</p>
+<label><input type="checkbox" id="pad">Wire to pad reads like shorted probes. No new bridge on either side.</label>
+<p>If there’s a bridge, lay braid on it, heat through the braid, then lift both together when the solder flows. Let it cool. Never pull stuck braid. Wash hands after handling solder.</p>
+</section>
+<section>
+<small>02 &nbsp; / &nbsp; JAYCAR RR0596</small>
+<h2>Three points, three readings</h2>
+<svg viewBox="0 0 348 148" role="img" aria-label="Two resistors in series from A to C. B is the shared wire tap.">
+<g stroke="#c9c1b5" stroke-width="3" fill="none"><path d="M23 65H325M174 65V120"/><path stroke="#ec7756" stroke-width="7" d="M174 85V120"/></g>
+<g fill="#d1b792" stroke="#96785e"><rect x="62" y="53" width="76" height="24" rx="10"/><rect x="210" y="53" width="76" height="24" rx="10"/></g>
+<g fill="#f0ba75"><circle cx="23" cy="65" r="6"/><circle cx="174" cy="65" r="6"/><circle cx="325" cy="65" r="6"/></g>
+<text x="23" y="41">A</text><text x="174" y="41">B</text><text x="325" y="41">C</text>
+<text x="100" y="101">10 kΩ</text><text x="248" y="101">10 kΩ</text><text x="174" y="141">tap</text></svg>
+<p>Black in COM, red in V/Ω. Select Ω. Read the unit on the display. Check each resistor separately first. Join only the two inner legs and a short wire at B. Leave A and C free. Probe the copper, without holding both metal tips in your hands.</p>
+<div class="grid">
+<label>A to B · kΩ<input id="ab" type="number" step="any" min="0"></label>
+<label>B to C · kΩ<input id="bc" type="number" step="any" min="0"></label>
+<label>A to C · kΩ<input id="ac" type="number" step="any" min="0"></label>
+</div>
+<output id="ohms"></output>
+<p>Open circuit means check contact or a broken joint. Near zero across a resistor suggests a bypass. Keep this sample disconnected. The camera board can change the tap voltage.</p>
+</section>
+<section>
+<small>03 &nbsp; / &nbsp; FOUR MOTORS</small>
+<h2>Find the fit before printing three ducts</h2>
+<a href="files/bench_gauge.stl" download>Download the 50 × 10 mm gauge</a>
+<p>Use the same spool and settings as the duct. Lay the large holes flat on the plate, 0.12 mm layers, no supports. Let it cool and clear loose strands. Test one spare 0610, shaft clear below the strip. Keep its leads slack.</p>
+<svg viewBox="0 0 348 146" role="img" aria-label="Gauge top view with three motor holes and front view with three wire tunnels in millimetres">
+<g fill="#ddd7cc"><rect x="19" y="25" width="310" height="62"/><rect x="19" y="93" width="310" height="31"/></g>
+<g fill="#292520"><circle cx="56" cy="56" r="18.6"/><circle cx="118" cy="56" r="19.22"/><circle cx="180" cy="56" r="19.84"/><circle cx="236" cy="108.5" r="8.06"/><circle cx="273" cy="108.5" r="8.68"/><circle cx="310" cy="108.5" r="9.3"/></g>
+<text x="56" y="18">6.0</text><text x="118" y="18">6.2</text><text x="180" y="18">6.4</text><text x="236" y="142">2.6</text><text x="273" y="142">2.8</text><text x="310" y="142">3.0</text>
+</svg>
+<label>Smallest hole the can slides through freely
+<select id="bore"><option value="">Try 6.4 mm first</option><option value="60">6.0 mm</option><option value="62">6.2 mm</option><option value="64">6.4 mm</option><option value="stop">None</option></select></label>
+<output id="duct"></output>
+<p>Use the two small tunnels on the left of the tunnel group to try the pair of leads together. The side arm has a 2.6 mm bore and the rear arm 2.8 mm. The 3 mm tunnel only helps diagnose a tight fit. Do not strip insulation to make wires fit.</p>
+<label><input type="checkbox" id="wire">Both leads pass without scraping. No splice or sleeve inside.</label>
+<p>Print one side duct with accessible supports. Check the real bore again. Feed from the spoke side towards the shell before inserting the arm. Leave full lead length. A sliding fit cannot retain a running motor.</p>
+<a href="files/bench_hatch.stl" download>Download the relieved hatch</a>
+<p>Support the shell open side down. Align the tab at the rear and the two lip reliefs with the front board stops. Check that the hatch seats without bending. Leave the switch recess empty. The 21.2 mm pocket cannot take a 26.5 mm two-dollar coin. Never leave loose metal inside.</p>
+<label><input type="checkbox" id="seat">Arms and hatch come out again without cracks or trapped leads.</label>
+</section>
+<section>
+<small>04 &nbsp; / &nbsp; OPTIONAL LIFT TEST</small>
+<h2>How much can this orb carry?</h2>
+<p>Use a secured orb indoors away from fans. Keep the safety line slack at balance. Weigh the entire hanging load, including thread, separately. Repeat with the smallest addition that makes it sink. Record the lower value. Use grams throughout.</p>
+<div class="grid" id="masses"></div>
+<output id="mass"></output>
+<p>Other mass includes all motors, props, boards, battery, connector, wiring, retention and attachment materials. Weigh them separately as a group without connecting anything. Exclude trim. Leave unknown fields blank. A 10 g reserve is a design target before ballast, never flight clearance.</p>
+<label>Bench notes · date, pad labels, wire lengths, room temperature and daily lift<textarea id="notes" rows="5"></textarea></label>
+<button type="button" onclick="window.print()">Print bench sheet</button>
+</section>
+<script>
+const el=id=>document.getElementById(id);
+const names=['Shell','Hatch','Pole cap','Left duct','Right duct','Lift duct','Other mass','Net lift'];
+names.forEach((name,i)=>el('masses').insertAdjacentHTML('beforeend','<label>'+name+' · g<input type="number" step="any" min="0" id="g'+i+'"></label>'));
+const fields=[...document.querySelectorAll('input,textarea,select')];
+const key='pearl.bench.1';
+function refresh(){
+  const [a,b,c]=['ab','bc','ac'].map(id=>el(id).valueAsNumber);
+  el('ohms').textContent=![a,b,c].every(Number.isFinite)?'Enter three readings in kΩ.':Math.min(a,b)<9.5||Math.max(a,b)>10.5||Math.abs(a+b-c)>.3?'Recheck units, probe contact and joints. Rough screen uses ±5% per half and 0.3 kΩ on the sum.':'Sum agrees within 0.3 kΩ. Unloaded tap ≈ '+(100*b/(a+b)).toFixed(1)+'% of A relative to C.';
+  const bore=el('bore').value;
+  el('duct').replaceChildren();
+  if(!bore||bore==='stop') el('duct').textContent=bore?'Stop. Check burrs, can diameter and printer calibration.':'Choose a bore to get the matching files.';
+  else for(const kind of ['side','lift']){
+    const link=document.createElement('a');
+    link.href='files/'+(bore==='60'?'pearl_v3_1_'+kind+'_duct':'bench_'+kind+'_'+bore)+'.stl';
+    link.download='';link.textContent=kind==='side'?'Side duct × 2':'Lift duct × 1';el('duct').append(link,'　');
+  }
+  const g=names.map((_,i)=>el('g'+i).valueAsNumber);
+  const prints=g.slice(0,6).reduce((s,x)=>s+x);
+  const spare=g[7]-prints-g[6];
+  el('mass').textContent=g.some(x=>x<=0)?'Use positive masses.':!Number.isFinite(prints)?'Enter the six print masses.':'Prints '+prints.toFixed(2)+' g. '+(!Number.isFinite(spare)?'Add other mass and lift to estimate reserve.':'Reserve '+spare.toFixed(2)+' g. '+(spare<10?'Below target. Revisit mass and lift.':'Meets the planning target. Keep tethered.'));
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(key)||'{}');
+  for(const f of fields) if(f.id in saved) f[f.type==='checkbox'?'checked':'value']=saved[f.id];
+  el('status').textContent='Readings stay in this browser.';
+}catch{el('status').textContent='Storage unavailable. Keep a paper copy.'}
+document.addEventListener('input',()=>{
+  refresh();
+  try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(fields.map(f=>[f.id,f.type==='checkbox'?f.checked:f.value]))))}
+  catch{el('status').textContent='Could not save. Keep a paper copy.'}
+});
+refresh();
+</script>
+</html>

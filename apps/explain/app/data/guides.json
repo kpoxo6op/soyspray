@@ -281,7 +281,7 @@
  {
   "slug": "pearl",
   "title": "Pearl, stage 0",
-  "summary": "Buy the kit, print the pod, learn to solder and float the first orb of the indoor helium camera robot.",
+  "summary": "Practise on a spare driver, check a divider and dry-fit the camera blimp without power. Helium is optional.",
   "path": "/pearl/",
   "store": "pearl.stage0.done",
   "link": "id",
@@ -291,56 +291,56 @@
     "title": "Meet Pearl",
     "section": "Stage 0",
     "start": 0,
-    "length": 52,
-    "goal": "What you are building, in half a minute."
+    "length": 53,
+    "goal": "The single-orb design and what you can test without power."
    },
    {
     "id": "buy",
-    "title": "Buy the kit",
+    "title": "Sort the kit",
     "section": "Stage 0",
-    "start": 52,
-    "length": 36,
-    "goal": "Everything came by post except a few things still to buy."
+    "start": 53,
+    "length": 38,
+    "goal": "Separate practice parts from the future flight hardware."
    },
    {
     "id": "load",
     "title": "Load the printer",
     "section": "Stage 0",
-    "start": 88,
-    "length": 104,
+    "start": 91,
+    "length": 105,
     "goal": "Feed the leftover PETG into your P1S and print one side duct."
    },
    {
     "id": "print",
     "title": "Print the pod",
     "section": "Stage 0",
-    "start": 192,
-    "length": 63,
+    "start": 196,
+    "length": 64,
     "goal": "Six parts on your P1S, weighed and test-fitted."
    },
    {
     "id": "solder",
-    "title": "Solder the switched lead",
+    "title": "Make a battery divider",
     "section": "Stage 0",
-    "start": 255,
-    "length": 38,
-    "goal": "Put a switch in a spare battery lead, add a divider, and check both with the meter."
+    "start": 260,
+    "length": 120,
+    "goal": "Practise one driver pad and test two resistors with no power connected."
    },
    {
     "id": "float",
-    "title": "Float the orb",
+    "title": "Measure lift if you have helium",
     "section": "Stage 0",
-    "start": 293,
+    "start": 380,
     "length": 67,
-    "goal": "Fill one balloon and measure what it can lift. This decides the pod."
+    "goal": "Optional. Skip to the dry fit if you have no tank."
    },
    {
     "id": "spin",
-    "title": "Spin a fan",
+    "title": "Dry-fit the pod",
     "section": "Stage 0",
-    "start": 360,
-    "length": 52,
-    "goal": "Solder a motor, fit it in a printed duct and weigh its push."
+    "start": 447,
+    "length": 80,
+    "goal": "Match a motor to a duct, route the leads and check the hatch without power."
    }
   ]
  },

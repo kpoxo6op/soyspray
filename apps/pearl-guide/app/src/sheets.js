@@ -175,6 +175,7 @@ export function createSheets({ root, timeline, player, onOpen, keys, chapters, k
       dialogs.files,
       files.title,
       `<p class="lede">${esc(files.lede)}</p>
+       ${files.bench ? '<a style="color:#e8ae62;display:block;padding:12px 0" href="bench.html">Bench sheet · choose a duct and record measurements</a>' : ''}
        <section class="kgroup"><h3>${esc(files.partsTitle)}</h3><ul class="items">${rows}</ul></section>
        <section class="kgroup"><h3>${esc(files.settingsTitle)}</h3><dl class="settings">${settings}</dl></section>`,
     );

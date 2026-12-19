@@ -2,6 +2,9 @@
 // through (S.a, S.node, S.clip, S.glow).
 
 import { Box3, BoxGeometry, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import gauge from '../files/bench_gauge.stl';
+import hatch from '../files/bench_hatch.stl';
 import { Cast } from './cast.js';
 import * as P from './props.js';
 import { penIron } from './soldering/props.js';
@@ -64,6 +67,11 @@ export function buildScene(stage, assets) {
   cast.add('iron', pen);
   const twins = (src, names) => names.forEach((n) => cast.add(n, bench(src).clone(true)));
   twins('coin_2', ['coin1', 'coin2', 'coin3', 'coin4', 'coin5', 'coin6']);
+  for (const n of ['coin1','coin2','coin3','coin4','coin5','coin6']) {
+    cast.get(n).obj.traverse(o => {
+      if (o.isMesh) o.scale.set(26.5/20.5,1,26.5/20.5);
+    });
+  }
   twins('coin_10c', ['coin7', 'coin8']);
   twins('motor', ['motor1', 'motor2', 'motor_rig']);
   twins('prop', ['prop1', 'prop2', 'prop3', 'prop4', 'prop_rig']);
@@ -76,7 +84,14 @@ export function buildScene(stage, assets) {
   const ductTwin = prints('print_duct').clone(true);
   const testDuct = prints('print_duct').clone(true);
   const petgDuct = prints('print_duct').clone(true);
-  for (const n of printNames) cast.add(n, prints(n));
+  const fromPlate = (bytes) => {
+    const geometry = new STLLoader().parse(bytes.buffer);
+    geometry.scale(MM,MM,MM).rotateX(-Math.PI/2);
+    return new Mesh(geometry, new MeshStandardMaterial({color:0xf5f2e9,roughness:.7,side:DoubleSide}));
+  };
+  for (const n of printNames) cast.add(n, n === 'print_hatch' ? fromPlate(hatch) : prints(n));
+  cast.add('gauge',fromPlate(gauge));
+  cast.add('feed',P.solderWire());
   cast.add('print_duct2', ductTwin);
   cast.add('test_duct', testDuct);
   for (const n of [...printNames, 'print_duct2']) cast.get(n).mats.forEach((m) => patchClip(m, clip));
