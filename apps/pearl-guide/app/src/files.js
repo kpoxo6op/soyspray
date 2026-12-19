@@ -6,7 +6,7 @@ export const STL = [
   { file: 'bench_gauge.stl', name: 'Fit gauge', qty: 1, grams: 2.5, note: 'Print first, flat without supports. Use the bench sheet to select the bore. Exclude from pod mass.' },
   { file: 'pearl_v3_1_shell.stl', name: 'Pod shell', qty: 1, grams: 6.3, note: 'Prints dome up with supports inside.' },
   { file: 'pearl_v3_1_pole_cap.stl', name: 'Pole cap', qty: 1, grams: 4.1, note: 'Socket down, dish up. Support the dish. Keep both slots clear.' },
-  { file: 'bench_hatch.stl', name: 'Hatch', qty: 1, grams: 2.6, note: 'Relieved lip. Print flat. Leave the 8.9 × 4.1 mm recess empty.' },
+  { file: 'bench_hatch.stl', name: 'Hatch', qty: 1, grams: 2.6, note: 'Print flat with the lip up. Leave the 8.9 × 4.1 mm recess empty.' },
   { file: 'pearl_v3_1_side_duct.stl', name: 'Side duct', qty: 2, grams: 1.2, note: '6 mm bore. Print one first. Larger bores on the bench sheet.' },
   { file: 'pearl_v3_1_lift_duct.stl', name: 'Lift duct', qty: 1, grams: 1.2, note: '6 mm bore. Larger bores on the bench sheet.' },
 ];

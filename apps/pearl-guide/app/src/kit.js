@@ -1,6 +1,6 @@
 // Stage 0 shopping list. Everything in "On your bench" came from AliExpress, except the Jaycar resistors and white
 // heatshrink (bought by 21 November 2026, filmed on Boris's table). AliExpress items came (orders of 1 November 2026, all arrived
-// by 20 November); it carries no price, and its links are searches for buying another. In "Later options", the Jaycar
+// by 20 November); it carries no price, and its links are searches for buying another. In "Supplies", the Jaycar
 // and PB Tech prices were read on their NZ sites on 20 November 2026 (the switch moved from AliExpress to Jaycar that
 // day so it does not take two more weeks), the Spotlight helium price on 31 October 2026, the TH1981 third hand on 1 November 2026.
 // Item ids are the keys of the Kit ticks (pearl.stage0.kit), shared with the soldering page: keep an id when the role
@@ -16,7 +16,7 @@ export const GROUPS = [
   {
     id: 'post',
     title: 'On your bench',
-    when: 'Arrived from AliExpress, plus the resistors and white heatshrink from Jaycar. Tick each one as you unpack it.',
+    when: 'Tick each item you have.',
     items: [
       ['station', 'CXG E60WT pen-style soldering iron, 60 W', 'Set 330 °C with the buttons on the handle. Park it in the metal stand.', 'cxg e60wt soldering iron'],
       ['solder', 'JCD solder, 0.8 mm, 50 g', 'Check alloy on the reel. Treat it as leaded, extract fumes and wash hands after.', 'jcd 60 40 rosin core solder 0.8mm 50g'],
@@ -46,8 +46,8 @@ export const GROUPS = [
   },
   {
     id: 'buy',
-    title: 'Later options',
-    when: 'Historical options only. Use existing eye protection and filament. Skip the tank and switch for the bench build.',
+    title: 'Supplies',
+    when: 'Wear eye protection for soldering and cutting. Helium is optional.',
     items: [
       { id: 'glasses', name: 'Wrap-around clear safety glasses', code: 'TH3002', why: 'Solder and cut legs can flick. Wear them whenever the iron is hot.', shop: 'Jaycar', url: jaycar('TH3002'), price: 5.9 },
       { id: 'switch', name: 'SPDT micro slide switches, 2', code: 'SS0834', why: 'Skip. Listed width 10 mm exceeds the 8.9 mm recess. No motor-load approval.', shop: 'Jaycar', url: jaycar('SS0834'), price: 6 },
@@ -58,7 +58,7 @@ export const GROUPS = [
   {
     id: 'home',
     title: 'From home',
-    when: 'Nothing to buy.',
+    when: 'For support, cleaning and measurement.',
     items: [
       { id: 'coins', name: 'Coins: six $2 and four 10c', why: '$2 weighs 10 g and 10c weighs 3.3 g: handy test weights.' },
       { id: 'cup', name: 'A paper cup and sewing thread', why: 'For the lift test.' },
@@ -85,7 +85,10 @@ export const money = (n) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
 
 export const KIT = {
   title: 'Kit for Stage 0',
-  lede: `No shopping needed for cold checks. Compare the recorded kit with your bench. Historical prices as of ${CHECKED}.`,
-  checked: CHECKED,
-  groups: GROUPS,
+  lede: 'Start with the meter, two 10 kΩ resistors and scrap wire. Keep the battery disconnected.',
+  groups: GROUPS.map(group => ({
+    ...group,
+    items: group.items.filter(item => !['practice', 'arms', 'switch'].includes(item.id))
+      .map(({price, ...item}) => item),
+  })),
 };

@@ -63,20 +63,20 @@ button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px
 <p>Use the two small tunnels on the left of the tunnel group to try the pair of leads together. The side arm has a 2.6 mm bore and the rear arm 2.8 mm. The 3 mm tunnel only helps diagnose a tight fit. Do not strip insulation to make wires fit.</p>
 <label><input type="checkbox" id="wire">Both leads pass without scraping. No splice or sleeve inside.</label>
 <p>Print one side duct with accessible supports. Check the real bore again. Feed from the spoke side towards the shell before inserting the arm. Leave full lead length. A sliding fit cannot retain a running motor.</p>
-<a href="files/bench_hatch.stl" download>Download the relieved hatch</a>
-<p>Support the shell open side down. Align the tab at the rear and the two lip reliefs with the front board stops. Check that the hatch seats without bending. Leave the switch recess empty. The 21.2 mm pocket cannot take a 26.5 mm two-dollar coin. Never leave loose metal inside.</p>
+<a href="files/bench_hatch.stl" download>Download the hatch</a>
+<p>Support the shell open side down. Align the tab at the rear and the two lip reliefs with the front board stops. Check that the hatch seats without bending. Leave the switch recess empty. Keep the trim pocket empty.</p>
 <label><input type="checkbox" id="seat">Arms and hatch come out again without cracks or trapped leads.</label>
 </section>
 <section id="cutaway">
 <small>OPTIONAL &nbsp; / &nbsp; SEPARATE SHELL</small>
 <h2>See inside the pod</h2>
-<p>The original driver boards occupy the same space as the arm sockets. This 66-second cutaway moves two board dummies above a cell dummy. The near wall disappears so you can see the clearances.</p>
+<p>The bridge holds two printed board dummies above the cell dummy. Check the connector gap and wire exits.</p>
 <video id="film" controls playsinline preload="none" poster="fit.jpg" src="fit.mp4" aria-label="Pearl mechanical fit study with on-screen instructions" style="width:100%;aspect-ratio:16/9"></video>
-<nav aria-label="Jump to a shot" id="shots"><button data-time="6">Socket clash</button><button data-time="18">Bridge</button><button data-time="42">Insertion</button><button data-time="54">Hatch</button></nav>
-<p id="shot" aria-live="polite">Use full screen for the small details. The film has captions and no sound.</p>
+<nav aria-label="Jump to a shot" id="shots"><button data-time="6">Opening</button><button data-time="12">Bridge</button><button data-time="36">Insertion</button><button data-time="48">Hatch</button></nav>
+<p id="shot" aria-live="polite">One minute · silent with captions</p>
 <a href="fit.mp4" download>Save the film · MP4</a>
-<details><summary style="cursor:pointer;padding:12px 0;color:#f0ba75">Print the separate mock-up</summary>
-<p>Start with the four small files. Use the open shell only for this experiment. Leave the standard shell intact. Use the relieved hatch from step 3.</p>
+<details><summary style="cursor:pointer;padding:12px 0;color:#f0ba75">Print the mock-up</summary>
+<p>Use the open shell, the four small parts below and the hatch from step 3.</p>
 <ol>
 <li><a href="files/mock_bridge.stl" download>Bridge</a> · windows flat on the bed, feet up. Inspect all four corners after cooling.</li>
 <li><a href="files/mock_board_dummy_print_twice.stl" download>Board dummy × 2</a> · turn the bridge feet down. Lay one block over each window.</li>
@@ -100,7 +100,7 @@ button{width:auto;cursor:pointer}label{display:block;margin:8px 0;font-size:15px
 <script>
 const el=id=>document.getElementById(id);
 const film=el('film');
-const shots=['Use only printed dummies. Keep electronics away.','The vertical driver collides with the arm socket.','The alternate shell has a wider opening.','Inspect the four bridge feet.','Lay one dummy over each window.','Check the raised connector clears the bridge.','Look for rocking or bowing on the grid.','Support the entire stack through the opening.','Check the lead exits remain clear.','Align the lip reliefs with the two stops.','Remove the dummies and inspect for scuffs.'];
+const shots=['Use only printed dummies. Keep electronics away.','Keep the central opening clear for the stack.','Inspect the four bridge feet.','Lay one dummy over each window.','Check the raised connector clears the bridge.','Look for rocking or bowing on the grid.','Support the entire stack through the opening.','Check the lead exits remain clear.','Align the lip reliefs with the two stops.','Remove the dummies and inspect for scuffs.'];
 film.addEventListener('timeupdate',()=>{const line=shots[Math.min(shots.length-1,Math.floor(film.currentTime/6))];if(el('shot').textContent!==line) el('shot').textContent=line});
 for(const button of el('shots').querySelectorAll('button')) button.onclick=()=>{
   film.currentTime=Number(button.dataset.time);

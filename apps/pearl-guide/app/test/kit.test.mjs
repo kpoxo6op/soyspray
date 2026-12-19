@@ -56,7 +56,7 @@ test('the Kit panel shows one total for what is optional, under its heading', ()
   assert.equal(Math.round(t.all * 100), Math.round(sum * 100));
   // the panel adds each group up under its heading; a second, rounded figure in the lede would disagree with it
   assert.ok(!/\$\d/.test(KIT.lede), KIT.lede);
-  assert.ok(KIT.lede.includes(CHECKED));
+  assert.ok(KIT.groups.every(g => g.items.every(item => item.price == null)));
   checkCopy([KIT.title, KIT.lede, ...kitStrings(GROUPS)]);
   checkTitles([KIT.title, ...GROUPS.map((g) => g.title)]);
 });

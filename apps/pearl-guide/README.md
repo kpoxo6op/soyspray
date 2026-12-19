@@ -14,13 +14,13 @@ which redirects to `https://explain.soyspray.vip/soldering/`. Keep `manifests/in
 and its certificate so old links keep landing on the redirect.
 
 The Pearl page plays seven interactive 3D chapters. Chapters repeat for hands-on work.
-Use `?loop=0` for continuous playback. Old solder and spin links now open disconnected
+Use `?loop=0` for continuous playback. The solder and spin chapters cover disconnected
 divider practice and mechanical fit. Start at `/pearl/bench.html` for the local
 resistance and lift worksheet, gauge and slip-fit samples. Data stays in localStorage.
 The fit strip and relieved hatch shown in the player load directly from the downloadable
 STLs. The larger bores are unpowered samples with no retention claim. The opening model
 is a concept. Powered tests await measured fit, electrical limits and independent stopping.
-Kit prices are historical. Keep the traffic-light lesson separate.
+The cutaway and printable mock-up are at `/pearl/bench.html#cutaway`.
 
 ## Traffic light on the bench
 
