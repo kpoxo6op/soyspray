@@ -26,11 +26,6 @@ const PRINT_AT = {
   print_duct: [0.0, 0.055],
   print_duct2: [0.05, 0.055],
 };
-const STAND = [0.0, -0.19];
-const BOARD = { x: 0.0, y: 0.0046, z: 0.02 }; // practice board resting on its resistor
-const PAD_TOP = BOARD.y + 1.65 * MM;
-const J1 = [BOARD.x - 3.81 * MM, PAD_TOP, BOARD.z - 1.27 * MM];
-const J2 = [BOARD.x + 6.35 * MM, PAD_TOP, BOARD.z - 1.27 * MM];
 const TANK = [0.4, -0.12];
 const NOZZLE = [TANK[0] + 0.078, 0.428, TANK[1]];
 const SCALE_AT = [-0.16, 0.06];
@@ -47,11 +42,12 @@ function cupOnThread(S, top, cupY) {
 const meet = {
   id: 'meet',
   title: 'Meet Pearl',
-  goal: 'What you are building, in half a minute.',
+  goal: 'The single-orb design and what you can test without power.',
   work: '1 min',
   bench: false,
   setup(S, k) {
     S.internals(false);
+    S.a('coins').show(0);
     const yaw = 0.42 + 0.22 * Math.sin(k * 0.21);
     S.a('pearl').show().at(0, FLOAT_Y + 0.006 * Math.sin(k * 1.1), 0).turn(yaw);
     for (const p of ['propL', 'propR', 'propT']) S.a(p).spin(spin(S.t));
@@ -59,14 +55,14 @@ const meet = {
   beats: [
     {
       d: 9,
-      text: 'This is Pearl: a white helium orb 56 cm across, with a camera pod about the size of a computer mouse.',
+      text: 'Pearl is a design for an indoor camera blimp. The white orb should inflate to about 56 cm across.',
       cam: { p: [1.1, 0.74, 1.3], t: [0, 1.13, 0], fov: 32 },
       cam2: { p: [0.98, 0.8, 1.38], t: [0, 1.13, 0], fov: 32 },
     },
     {
       d: 9,
-      text: 'Two side fans steer it, a lift fan holds its height and the camera looks straight ahead.',
-      cam: { p: [0.21, 0.865, 0.2], t: [-0.004, 0.918, 0], fov: 30 },
+      text: 'Find the forward camera, two steering fans and rear lift fan. This is a model. Flight is untested.',
+      cam: { minAspect: 1.25, p: [0.21, 0.865, 0.2], t: [-0.004, 0.918, 0], fov: 30 },
       labels: (S) => [
         { id: 'cam', text: 'camera', at: S.node('pearl', 'A pod camera'), side: 'r' },
         { id: 'fanR', text: 'side fan', at: S.node('pearl', 'A pod side fan R'), side: 'b' },
@@ -77,31 +73,31 @@ const meet = {
     },
     {
       d: 8,
-      text: 'Coins in the hatch trim it to sink very slowly. If anything stops, Pearl drifts gently down.',
-      cam: { p: [0.13, 0.82, 0.21], t: [-0.012, 0.904, 0], fov: 30 },
+      text: 'Leave the trim pocket empty. A stopped fan cannot guarantee descent. Keep the orb tethered.',
+      cam: { minAspect: 1.23, p: [0.13, 0.82, 0.21], t: [-0.012, 0.904, 0], fov: 30 },
       act(S, u) {
         const o = smooth(span(u, 0.1, 0.4)) * (1 - smooth(span(u, 0.86, 1))); // opens, then shuts again
         S.a('hatch').at(0, -0.016 * o, 0);
-        S.a('coins').at(0, -0.016 * o, 0);
         if (u < 1) S.internals(o > 0);
       },
-      labels: (S, u) => (u > 0.35 && u < 0.86 ? [{ id: 'coins', text: 'trim coins', at: S.node('coins'), side: 'l' }] : []),
+      labels: (S, u) => (u > 0.35 && u < 0.86 ? [{ id: 'coins', text: 'trim pocket', at: S.node('coins'), side: 'l' }] : []),
     },
     {
       d: 9,
-      text: 'A slide switch on the hatch turns Pearl off. Its lever pokes through the floor, so the hatch stays shut.',
+      text: 'This is the proposed switch position. Leave it empty until the body, travel and motor current are checked.',
       cam: { p: [0.1, 0.8, 0.16], t: [-0.006, 0.9, 0], fov: 28 },
       labels: (S, u) => (u > 0.25 ? [{ id: 'sw', text: 'power switch', at: S.node('hatch', null, SWITCH_LEVER), side: 'b', strong: true }] : []),
     },
     {
-      d: 8,
-      text: 'Stage 0 gets you ready: buy the tools, print the pod, learn to solder and float your first orb.',
+      d: 9,
+      link: {href: 'bench.html', text: 'Open the bench sheet'},
+      text: 'Start with loose wire and two resistors in chapter 5. Leave the battery unplugged and the props in the bag.',
       cam: { p: [-0.95, 0.86, 1.42], t: [0, 1.12, 0], fov: 32 },
       cam2: { p: [-0.82, 0.9, 1.5], t: [0, 1.12, 0], fov: 32 },
     },
     {
       d: 9,
-      text: "Stage 1 puts the same parts on a breadboard with Pearl's code, and checks the battery pin with the meter.",
+      text: "Next, dry-fit the pod. The camera, sensor and powered controls are later work. Helium is optional.",
       cam: { p: [-0.82, 0.9, 1.5], t: [0, 1.12, 0], fov: 32 },
       cam2: { p: [-0.7, 0.95, 1.58], t: [0, 1.12, 0], fov: 32 },
     },
@@ -165,9 +161,9 @@ function lay(S, list, u, stagger = 0.045) {
 
 const buy = {
   id: 'buy',
-  title: 'Buy the kit',
-  goal: 'Everything came by post except a few things still to buy.',
-  work: '30 minutes to unpack and order the rest',
+  title: 'Sort the kit',
+  goal: 'Separate practice parts from the future flight hardware.',
+  work: '10 minutes',
   bench: true,
   setup(S) {
     S.a('mat').show(0);
@@ -175,15 +171,15 @@ const buy = {
   beats: [
     {
       d: 9,
-      text: 'These came by post: a 0.01 g scale, balloons, motors, props, a small battery, leads and fine wire.',
-      cam: { p: [-0.42, 0.62, 0.42], t: [-0.43, 0, -0.01], fov: 32 },
+      text: 'Set aside one of five driver boards and one of four 0610 motors. Only a sample is shown.',
+      cam: { minAspect: 1.35, p: [-0.42, 0.62, 0.42], t: [-0.43, 0, -0.01], fov: 32 },
       act(S, u) {
         lay(S, ONLINE, u * 1.15, 0.04);
       },
       labels: (S, u) =>
         u > 0.7
           ? [
-              { id: 'b', text: 'white 32-inch balloon', at: S.node('balloon_flat'), side: 'l' },
+              { id: 'b', text: 'practice board', at: S.node('driver1'), side: 'l' },
               { id: 's', text: '0.01 g scale', at: S.node('scale'), side: 't' },
               { id: 'm', text: 'motors and props', at: S.node('motor2'), side: 'r' },
               { id: 'bat', text: '1S battery', at: S.node('battery'), side: 'r' },
@@ -191,9 +187,9 @@ const buy = {
           : [],
     },
     {
-      d: 9,
-      text: 'The soldering tools came by post: a pen iron, solder, flux, a meter, hand tools and a practice kit.',
-      cam: { p: [0.03, 0.74, 0.62], t: [0.04, 0, -0.06], fov: 32 },
+      d: 10,
+      text: 'Find the pen iron, stable metal stand, meter, 28 AWG wire and Jaycar holder. Leave the loose magnetic arms aside.',
+      cam: { minAspect: 1.3, p: [0.03, 0.74, 0.62], t: [0.04, 0, -0.06], fov: 32 },
       act(S, u) {
         lay(S, ONLINE, 1);
         S.a('mat').show(smooth(u * 3));
@@ -204,14 +200,14 @@ const buy = {
           ? [
               { id: 'pen', text: 'pen iron', at: S.node('iron'), side: 't' },
               { id: 'mm', text: 'multimeter', at: S.node('multimeter'), side: 'l' },
-              { id: 'kit', text: 'practice kit', at: S.node('practice_board'), side: 'r' },
-              { id: 'th', text: 'helping hands', at: S.node('third_hand'), side: 't' },
+              { id: 'kit', text: '28 AWG', at: S.node('wires'), side: 'r' },
+              { id: 'th', text: 'holder', at: S.node('third_hand'), side: 't' },
             ]
           : [],
     },
     {
       d: 10,
-      text: 'Still to buy: a helium tank from Spotlight, matte white PLA, glasses, switches and resistors. The rest is from home.',
+      text: 'Save the tank for the optional lift test. Use existing filament for fit checks. No switch needed for practice.',
       cam: { p: [0.56, 0.86, 0.98], t: [0.42, 0.12, -0.03], fov: 32 },
       act(S, u) {
         lay(S, ONLINE, 1);
@@ -228,9 +224,9 @@ const buy = {
           : [],
     },
     {
-      d: 8,
-      text: 'All of Stage 0 on one mat. Open Kit to tick what you have and to see what is still to buy.',
-      cam: { p: [0.02, 1.3, 1.18], t: [0.02, 0.06, -0.06], fov: 34 },
+      d: 9,
+      text: 'Check off your parts in Kit. Two 10 kΩ resistors, scrap wire and a meter are enough for the first cold test.',
+      cam: { minAspect: 1.5, p: [0.02, 1.3, 1.18], t: [0.02, 0.06, -0.06], fov: 34 },
       act(S) {
         lay(S, ONLINE, 1);
         S.a('mat').show();
@@ -285,8 +281,8 @@ const loadPrinter = {
   },
   beats: [
     {
-      d: 9,
-      text: 'Your P1S has no AMS. Filament goes in by hand, through the PTFE tube at the back, to the toolhead.',
+      d: 10,
+      text: 'Use the external spool on the P1S. Filament goes in by hand, through the PTFE tube at the back, to the toolhead.',
       cam: { p: [-0.74, 1.06, -0.84], t: [-0.03, 0.29, -0.06], fov: 32 },
       cam2: { p: [-0.66, 1.1, -0.9], t: [-0.03, 0.29, -0.06], fov: 32 },
       labels: (S) => {
@@ -300,7 +296,7 @@ const loadPrinter = {
     },
     {
       d: 9,
-      text: 'Measure your PETG and write it down. About 2 m is enough for one side duct, with plenty to spare.',
+      text: 'Check the length needed for the slice and purge. Keep the PETG free to feed without tangling.',
       cam: { p: [-0.5, 0.44, -1.02], t: [-0.09, 0.05, -0.33], fov: 32 },
       act(S, u) {
         S.L.coil = drop(clamp(u / 0.35), 0.08);
@@ -339,7 +335,7 @@ const loadPrinter = {
     },
     {
       d: 9,
-      text: 'Choose Load on the screen. The nozzle heats to 250 °C, so keep your fingers out of the printer.',
+      text: 'Choose Load and follow the P1S prompts. Keep clear of the hot nozzle and moving parts.',
       cam: { p: [-0.05, 0.47, 0.52], t: [-0.09, 0.415, 0.2], fov: 26 },
       act(S, u) {
         const heat = span(u, 0.25, 0.9);
@@ -352,7 +348,7 @@ const loadPrinter = {
     },
     {
       d: 9,
-      text: 'At 250 °C push again. The extruder grips the PETG and pulls it down to the nozzle.',
+      text: 'When prompted, feed from the back. The extruder grips the PETG and pulls it down to the nozzle.',
       cam: { p: [0.06, 0.8, 0.22], t: [-0.13, 0.35, -0.15], fov: 28 },
       act(S, u) {
         S.L.feed = 1 + easeInOut(span(u, 0.15, 0.85));
@@ -398,7 +394,7 @@ const loadPrinter = {
     },
     {
       d: 11,
-      text: 'Open the door and print one side duct: about 0.55 m of PETG and 18 minutes, plus 14 cm to start.',
+      text: 'Slice the fit gauge first. Only print this sample duct once you know which bore suits your motor.',
       cam: { p: [0.26, 0.5, 0.66], t: [0.0, 0.285, 0.0], fov: 30 },
       act(S, u, k) {
         S.L.door = easeInOut(span(u, 0.0, 0.2));
@@ -436,7 +432,7 @@ const loadPrinter = {
     },
     {
       d: 9,
-      text: 'Choose Unload and pull the rest out at the back. One PETG side duct: good place to stop.',
+      text: 'Choose Unload. Wait for the prompt before pulling from the back. Check the cooled duct for split walls.',
       cam: { p: [0.78, 0.82, 0.95], t: [0.0, 0.2, 0.15], fov: 32 },
       act(S, u) {
         S.L.bed = BED_PRINT - DUCT_H / MM;
@@ -476,7 +472,7 @@ const print = {
     {
       d: 10,
       text: 'In Bambu Studio choose PLA Matte, the 0.12 mm Fine preset, Arachne walls and tree supports. The files are under Files.',
-      cam: { p: [0.2, 0.3, 0.33], t: [0.01, 0.01, 0.0], fov: 30 },
+      cam: { minAspect: 1.44, p: [0.2, 0.3, 0.33], t: [0.01, 0.01, 0.0], fov: 30 },
       act(S, u) {
         placePrints(S, 0.22 + 0.18 * smooth(u * 2));
       },
@@ -490,9 +486,9 @@ const print = {
     },
     {
       d: 10,
-      text: 'Print all six on one plate with the door open. It takes about four hours and 40 g of filament, most of it support.',
-      cam: { p: [0.17, 0.16, 0.24], t: [0.0, 0.015, -0.005], fov: 30 },
-      cam2: { p: [0.22, 0.2, 0.2], t: [0.0, 0.015, -0.005], fov: 30 },
+      text: 'Preview all layers. Check the thin shell, arm bores and support access. Print one duct before duplicating it.',
+      cam: { minAspect: 1.52, p: [0.17, 0.16, 0.24], t: [0.0, 0.015, -0.005], fov: 30 },
+      cam2: { minAspect: 1.52, p: [0.22, 0.2, 0.2], t: [0.0, 0.015, -0.005], fov: 30 },
       act(S, u, k) {
         placePrints(S);
         const h = 0.0372 * easeInOut(span(u, 0.05, 0.92));
@@ -511,7 +507,7 @@ const print = {
     {
       d: 9,
       text: 'Let the plate cool, then flex it and the parts pop off. Pull the supports out of the shell and the cap.',
-      cam: { p: [0.18, 0.2, 0.26], t: [0.0, 0.02, 0.0], fov: 30 },
+      cam: { minAspect: 1.52, p: [0.18, 0.2, 0.26], t: [0.0, 0.02, 0.0], fov: 30 },
       act(S, u) {
         placePrints(S);
         const flex = Math.sin(span(u, 0.08, 0.4) * Math.PI);
@@ -539,11 +535,11 @@ const print = {
         sc.setReading(u > 0.45 ? '6.31' : '0.00');
         for (const n of PRINTS) if (n !== 'print_shell') S.a(n).show(1 - smooth(u * 3));
       },
-      labels: (S, u) => (u > 0.5 ? [{ id: 'w', text: '6.31 g', at: S.node('scale'), side: 'r', strong: true }] : []),
+      labels: (S, u) => (u > 0.5 ? [{ id: 'w', text: 'example 6.31 g', at: S.node('scale'), side: 'r', strong: true }] : []),
     },
     {
       d: 9,
-      text: 'Hold the shell up to a lamp. An even glow is fine. If you can see your fingers through it, tell Claude.',
+      text: 'Backlight the shell. Look for gaps around the arm sockets and roof. Reprint split or missing walls.',
       cam: { p: [0.0, 0.16, 0.34], t: [0.0, 0.14, 0.0], fov: 30 },
       act(S, u) {
         S.a('lamp').show(smooth(u * 3)).at(0, 0.15, -0.16);
@@ -553,29 +549,30 @@ const print = {
     },
     {
       d: 9,
-      text: "Push the shell's spigot into the cap and turn it until it clicks. The lock should hold the shell's weight.",
+      text: "Line up the two lugs with the slots. Lower the cap and turn it 25° anticlockwise from above. Stop if it binds.",
       cam: { p: [0.1, 0.15, 0.19], t: [0.0, 0.035, 0.0], fov: 30 },
       act(S, u) {
         const down = easeInOut(span(u, 0.08, 0.45));
         const twist = easeInOut(span(u, 0.5, 0.7));
         const lift = easeInOut(span(u, 0.78, 1));
         // as on Pearl: the shell hangs from the cap, so the cap goes on top, socket down over the spigot
+        S.a('plate').show(0);
         S.a('print_shell').show().at(0, 0.03 * lift, 0);
-        S.a('print_collar').show().at(0, lerp(0.1, 0.0425, down) + 0.03 * lift, 0).turn(0.44 * twist, Math.PI, 0);
+        S.a('print_collar').show().at(0, lerp(0.1, 0.0305, down) + 0.03 * lift, 0).turn(Math.PI / 7.2 * twist);
       },
-      labels: (S, u) => (u > 0.66 && u < 0.85 ? [{ id: 'click', text: 'click', at: v3(0.0, 0.045, 0.036), side: 'r', strong: true }] : []),
+      labels: (S, u) => (u > 0.66 && u < 0.95 ? [{ id: 'click', text: '25°', at: v3(0.0, 0.045, 0.036), side: 'r', strong: true }] : []),
     },
     {
-      d: 8,
-      text: 'Six white parts, weighed, and a twist lock that clicks and holds. Good place to stop.',
-      cam: { p: [0.06, 0.3, 0.36], t: [0.02, 0.02, 0.03], fov: 30 },
+      d: 9,
+      text: 'Record six masses. Over the mat, check the empty shell stays engaged. A twist alone has no positive catch.',
+      cam: { minAspect: 1.14, p: [0.06, 0.3, 0.36], t: [0.02, 0.02, 0.03], fov: 30 },
       act(S) {
         S.a('scale').show().at(SCALE_AT[0], 0, SCALE_AT[1]);
         const layout = { print_hatch: [0.1, -0.01], print_duct: [-0.02, 0.085], print_duct2: [0.035, 0.085], print_tail: [0.1, 0.075] };
         for (const [n, [x, z]] of Object.entries(layout)) S.a(n).show().at(x, 0, z);
         S.a('print_shell').show().at(0, 0, 0);
-        S.a('print_collar').show().at(0, 0.0425, 0).turn(0.44, Math.PI, 0);
-        S.a('scale').obj.userData.setReading('16.48');
+        S.a('print_collar').show().at(0, 0.0305, 0).turn(Math.PI / 7.2);
+        S.a('scale').show(0);
       },
       check: true,
     },
@@ -583,65 +580,7 @@ const print = {
 };
 
 // ---------------------------------------------------------------- chapter 5
-function ironAt(S, p, yaw = -0.5, tilt = 0.72) {
-  S.a('iron').show().at(p[0], p[1], p[2]).turn(yaw, 0, tilt);
-}
-const IRON_REST = [STAND[0] + 0.004, 0.034, STAND[1]];
-const SPONGE = [STAND[0] - 0.025, 0.024, STAND[1]];
-
-// The switched battery lead, laid along +x from its plug: the lead's red wire ends at a switch pin and a new red
-// wire leaves from the next pin, as in Pearl's pod. The two free ends splay apart so the divider spans them.
-const LEAD = { x: -0.175, z: 0.098 }; // lead3's plug end; its wires run 70 mm towards +x
-const WIRE_Y = MAT_Y + 0.0022; // the lead's wires above the mat
-const RED_Z = LEAD.z + 0.00175; // the lead's red wire (black is the mirror image)
-const BLACK_Z = LEAD.z - 0.00175;
-const TAIL = 0.03; // new wires, metres
-const SPLAY = 0.284; // radians each side: the ends land two resistor spans (20.3 mm) apart
-const SW = { x: LEAD.x + 0.0725, z: RED_Z + 0.00385 }; // pins face the red wire
-const METER = [-0.12, MAT_Y, -0.06];
-
-function switchedLead(S, a = 1) {
-  S.a('lead3').show(a).at(LEAD.x, WIRE_Y, LEAD.z).turn(Math.PI);
-  S.a('switch').show(a).at(SW.x, WIRE_Y - 0.00175, SW.z).turn(Math.PI);
-  const redStart = [SW.x, WIRE_Y, RED_Z];
-  const blackStart = [LEAD.x + 0.07, WIRE_Y, BLACK_Z];
-  S.a('swRed').show(a).at(...redStart).turn(-SPLAY);
-  S.a('swBlack').show(a).at(...blackStart).turn(SPLAY);
-  const end = (p, yaw) => [p[0] + TAIL * Math.cos(yaw), p[1], p[2] - TAIL * Math.sin(yaw)];
-  const redEnd = end(redStart, -SPLAY);
-  const blackEnd = end(blackStart, SPLAY);
-  if (a > 0.5) {
-    S.a('jS1').show().at(SW.x - 0.0025, WIRE_Y - 0.0003, RED_Z);
-    S.a('jS2').show().at(SW.x, WIRE_Y - 0.0003, RED_Z);
-    S.a('jS3').show().at(blackStart[0], WIRE_Y - 0.0003, BLACK_Z);
-  }
-  return {
-    redLead: [LEAD.x + 0.06, WIRE_Y, RED_Z],
-    redOut: end(redStart, -SPLAY).map((v, i) => lerp(redStart[i], v, 0.45)),
-    redEnd,
-    blackEnd,
-    mid: mix3(redEnd, blackEnd, 0.5),
-  };
-}
-
-function divider(S, L, a) {
-  if (a <= 0) return;
-  // each resistor stands on its legs, 10.16 mm apart, across one half of the gap
-  const yaw = Math.atan2(-(L.blackEnd[2] - L.redEnd[2]), L.blackEnd[0] - L.redEnd[0]);
-  const lift = (1 - a) * 0.03;
-  for (const [n, f] of [['resA', 0.25], ['resB', 0.75]]) {
-    const p = mix3(L.redEnd, L.blackEnd, f);
-    S.a(n).show(Math.min(1, a * 2)).at(p[0], p[1] + 0.0035 + lift, p[2]).turn(yaw);
-  }
-  if (a >= 1) for (const [n, p] of [['jS4', L.redEnd], ['jS5', L.blackEnd], ['jS6', L.mid]]) S.a(n).show().at(p[0], p[1] - 0.0003, p[2]);
-}
-
-function battery(S, a) {
-  // the battery's plug (bench.glb anchor at its +x end) pushes into the lead's socket
-  const plug = S.node('battery', 'A battery plug').position;
-  S.a('battery').show().at(LEAD.x - 0.006 - plug.x - 0.012 * (1 - a), MAT_Y, LEAD.z - plug.z);
-}
-
+const METER = [-0.08, MAT_Y, -0.1];
 function probes(S, a, red, black) {
   S.a('multimeter').show().at(...METER);
   const up = 0.03 * (1 - a);
@@ -652,93 +591,143 @@ function probes(S, a, red, black) {
     // the handle's top, 80 mm up the probe after the roll (rz) and the lean back (-0.35)
     tops.push(v3(x - 0.08 * Math.sin(rz), y + 0.08 * Math.cos(rz) * Math.cos(0.35), z - 0.08 * Math.cos(rz) * Math.sin(0.35)));
   }
-  const jack = (dx) => v3(METER[0] + dx, MAT_Y + 0.041, METER[2] + 0.035); // V and COM sockets on the meter's face
+  const jack = (dx) => v3(METER[0] + dx, METER[1] + 0.036, METER[2] + 0.058); // V and COM sockets on the meter's face
   S.a('cordR').show().obj.userData.setEnds(tops[0], jack(0.0));
-  S.a('cordB').show().obj.userData.setEnds(tops[1], jack(-0.028));
+  S.a('cordB').show().obj.userData.setEnds(tops[1], jack(-0.018));
 }
 
-// The practice driver board from the soldering page's last chapter: one red wire soldered to its VIN pad.
-function practiceDriver(S) {
-  const d = S.a('driver1').show().at(-0.1, MAT_Y, 0.03).turn(Math.PI / 2);
-  d.obj.updateMatrixWorld(true);
-  const pad = S.node('driver1', 'A driver VIN').getWorldPosition(new Vector3());
-  S.a('wireP').show().at(pad.x + 0.029, pad.y + 0.0004, pad.z).turn(Math.PI);
-  S.a('jointP').show().at(pad.x, pad.y - 0.0002, pad.z);
+const points = [-10.16, 0, 10.16].map(x => [x * MM, MAT_Y + .0005, .04]);
+const close = { minAspect:1.18,p: [0,.062,.099], t: [0,.006,.04], fov: 32 };
+const macro = { p: [.006,.033,.071], t: [0,.005,.04], fov: 32 };
+const tag = (text, at, side = 't') => ({ id: text, text, at, side });
+
+function pair(S, gap = 0, joined = false) {
+  for (const sign of [-1,1]) {
+    S.a(sign < 0 ? 'resA' : 'resB').show().at(sign * (.00508 + gap), MAT_Y + .004, .04);
+  }
+  if (joined) {
+    S.a('wireP').show().at(0, MAT_Y + .0005, .069).turn(Math.PI / 2);
+    S.a('jointP').show().at(...points[1]);
+  }
+}
+
+function heat(S, u, [x,y,z]) {
+  const tip = smooth(span(u,.20,.39)) - smooth(span(u,.58,.73));
+  const feed = smooth(span(u,.36,.45)) - smooth(span(u,.51,.58));
+  if (tip) S.a('iron').show().at(x+.0004+.012*(1-tip),y+.0002+.012*(1-tip),z).turn(-.42,0,.77);
+  if (feed) S.a('feed').show().at(x-.0004-.008*(1-feed),y+.0004+.004*(1-feed),z).turn(Math.PI,0,.3);
+  const amount = smooth(span(u,.45,.52));
+  if (amount) S.a('jointP').show().at(x,y,z).size(amount);
+}
+
+function readPair(text, left, right, reading, check = false) {
+  return {
+    d: 10, text, cam: close, check,
+    pose(S,u) {
+      pair(S,0,true);
+      probes(S,smooth(span(u,.08,.34)),points[left],points[right]);
+    },
+    labels: (S,u) => u > .35 ? [tag(reading,v3(...points[1]),'b')] : [],
+  };
 }
 
 const solder = {
   id: 'solder',
-  title: 'Solder the switched lead',
-  goal: 'Put a switch in a spare battery lead, add a divider, and check both with the meter.',
-  work: 'After a Jaycar trip for the switches and 10 kΩ resistors',
+  title: 'Make a battery divider',
+  goal: 'Practise one driver pad and test two resistors with no power connected.',
+  work: 'Start here · no switch or helium',
   bench: true,
-  setup(S) {
-    S.a('stand').show().at(STAND[0], 0, STAND[1]);
-    S.a('practice_board').show().at(BOARD.x, BOARD.y, BOARD.z);
-    S.a('resistor').show().at(BOARD.x + 1.27 * MM, 0.00645, BOARD.z - 1.27 * MM).turn(0, Math.PI, 0);
-    S.a('jointA').show().at(J1[0], PAD_TOP - 0.0001, J1[2]);
-    S.a('jointA2').show().at(J2[0], PAD_TOP - 0.0001, J2[2]);
-    S.a('solder_tube').show().at(0.1, MAT_Y + 0.0075, -0.07).turn(0.4);
-    S.a('flux_pen').show().at(0.11, MAT_Y + 0.007, -0.045).turn(0.4);
-    S.a('braid').show().at(0.15, MAT_Y, 0.095);
-    ironAt(S, IRON_REST, 0, 0.47);
-    practiceDriver(S);
-  },
   beats: [
     {
-      d: 8,
-      text: 'Learn on the soldering page first: 39 short steps that end with wires on a spare driver board.',
-      link: { href: '../soldering/', text: 'Open the soldering page' },
-      cam: { p: [0.06, 0.34, 0.44], t: [-0.03, 0.02, -0.07], fov: 32 },
-      labels: (S) => [
-        { id: 'pen', text: 'pen iron', at: S.a('iron').obj.userData.grip, side: 'b' },
-        { id: 'drv', text: 'spare driver board', at: S.node('driver1'), side: 'l' },
-      ],
+      d: 10, text: 'Set the LiPo and USB cable aside. Use only loose parts. If you lack eye protection or a stand, do cold checks only.',
+      cam: {minAspect:1.4,p:[.04,.28,.36],t:[0,.01,0],fov:34},
+      pose(S) {
+        S.a('multimeter').show().at(...METER);
+        S.a('wires').show().at(.04,MAT_Y,.04);
+        S.a('driver1').show().at(.04,MAT_Y,0);
+        pair(S,.006);
+      },
+      link: { href: 'bench.html', text: 'Open the bench sheet' },
     },
     {
-      d: 10,
-      text: 'Solder a slide switch into the red wire of a spare lead. The meter beeps through it only when the switch is on.',
-      cam: { p: [SW.x + 0.02, 0.085, LEAD.z + 0.1], t: [SW.x - 0.004, 0.004, LEAD.z], fov: 28 },
-      act(S, u) {
-        const L = switchedLead(S, easeInOut(span(u, 0.0, 0.3)));
-        const on = u > 0.62 && u < 1;
-        S.a('switch').obj.userData.lever.position.x = (on ? 1 : -1) * MM;
-        if (u >= 1) return;
-        const p = easeInOut(span(u, 0.32, 0.5));
-        probes(S, p, L.redLead, L.redOut);
+      d: 10, text: 'Follow jack labels on your meter. Black COM, red V/Ω. Select Ω. Touch tips for near zero, separate for open.',
+      cam: {p:[-.08,.35,.09],t:[-.08,.025,-.076],fov:36},
+      pose(S,u) {
+        const gap = .014*smooth(span(u,.42,.61));
+        probes(S,1,[-.08-gap,.006,.005],[-.08+gap,.006,.005]);
       },
-      labels: (S, u) => (u > 0.66 && u < 0.97 ? [{ id: 'beep', text: 'on: beep', at: S.node('switch', null, [0, 0.006, 0]), side: 't', strong: true }] : u > 0.36 && u < 0.6 ? [{ id: 'off', text: 'off: silent', at: S.node('switch', null, [0, 0.006, 0]), side: 't' }] : []),
+      labels: (S,u) => [tag(u<.5?'near 0 Ω':'open circuit',v3(-.08,.006,.005))],
     },
     {
-      d: 11,
-      text: 'Solder two 10 kΩ resistors in a row from red to black. With the battery in, the middle reads half its voltage.',
-      cam: { p: [-0.05, 0.3, 0.3], t: [-0.11, 0.0, -0.005], fov: 34 },
-      act(S, u) {
-        const L = switchedLead(S, 1);
-        S.a('switch').obj.userData.lever.position.x = MM;
-        divider(S, L, easeInOut(span(u, 0.0, 0.3)));
-        if (u >= 1) return; // unplugged and put away before the checkpoint
-        battery(S, easeInOut(span(u, 0.3, 0.45)));
-        probes(S, easeInOut(span(u, 0.45, 0.6)), L.mid, L.blackEnd);
+      d: 10, text: 'Measure each loose resistor across its legs. Both should be near 10 kΩ. Check the meter prefix before continuing.',
+      cam: close,
+      pose(S,u) {
+        pair(S,.004);
+        const x = u < .5 ? -.00908 : .00908;
+        probes(S,smooth(span(Math.abs(u-.5),0,.12)),[x-.00508,.003,.04],[x+.00508,.003,.04]);
       },
-      labels: (S, u) =>
-        u > 0.62 && u < 0.97
-          ? [
-              { id: 'v', text: '1.90 V: half of 3.80 V', at: S.node('multimeter', null, [0.02, 0.042, -0.05]), side: 'r', strong: true },
-              { id: 'r', text: 'two 10 kΩ', at: S.node('resA', null, [0, 0.005, 0]), side: 't' },
-            ]
-          : [],
+      labels: (S,u) => [tag('≈ 10 kΩ',v3(u<.5?-.009:.009,.004,.04),'b')],
     },
     {
-      d: 9,
-      text: 'A lead that beeps only when switched on, and a divider that reads half the battery. Good place to stop.',
-      cam: { p: [-0.05, 0.16, 0.25], t: [-0.1, 0.0, 0.07], fov: 32 },
-      act(S) {
-        divider(S, switchedLead(S, 1), 1);
-        S.a('switch').obj.userData.lever.position.x = -MM;
-      },
-      check: true,
+      d: 10, text: 'Use one spare DRV8833. Record adjacent pad readings first. This example board has a different layout.',
+      cam: {p:[.02,.062,.057],t:[0,.004,0],fov:32},
+      pose(S) { S.a('driver1').show().at(0,MAT_Y,0); },
+      labels: S => [tag('example pad',S.node('driver1','A driver VIN'))],
     },
+    {
+      d: 10, text: 'Glasses on, fumes drawn away, iron in its stand. Clip the board by bare edges. Strip 2 mm of scrap wire and tin it.',
+      cam: {p:[.03,.088,.103],t:[0,.006,0],fov:33},
+      pose(S) {
+        S.a('driver1').show().at(-.02,MAT_Y,0);
+        S.a('wireP').show().at(.034,.0025,.005).turn(Math.PI);
+      },
+      labels: S => [tag('2 mm',S.a('wireP').obj.userData.copper)],
+    },
+    {
+      d: 10, text: 'Heat pad and wire together. Feed solder to the joint. Remove solder, then iron. Let it cool if it takes over 2 s.',
+      cam: {p:[.017,.052,.062],t:[0,.005,0],fov:31},
+      pose(S,u) {
+        const d = S.a('driver1').show().at(0,MAT_Y,0);
+        d.obj.updateMatrixWorld(true);
+        const pad = S.node('driver1','A driver VIN').getWorldPosition(new Vector3());
+        d.at(-pad.x,MAT_Y,-pad.z);
+        S.a('wireP').show().at(.029,pad.y+.0003,0).turn(Math.PI);
+        heat(S,u,[0,pad.y,0]);
+      },
+    },
+    {
+      d: 10, text: 'Inspect both sides for bridges. Check wire to pad for continuity. Compare adjacent pads with their pre-work readings.',
+      cam: {p:[.017,.052,.062],t:[0,.005,0],fov:30},
+      pose(S) {
+        const d = S.a('driver1').show().at(0,MAT_Y,0);
+        d.obj.updateMatrixWorld(true);
+        const pad = S.node('driver1','A driver VIN').getWorldPosition(new Vector3());
+        d.at(-pad.x,MAT_Y,-pad.z);
+        S.a('wireP').show().at(.029,pad.y+.0003,0).turn(Math.PI);
+        S.a('jointP').show().at(0,pad.y,0);
+      },
+    },
+    {
+      d: 10, text: 'Set the board aside. Bring the two inner resistor legs together. Wrap them around a stripped scrap wire as a tap.',
+      cam: close,
+      pose(S,u) {
+        pair(S,.005*(1-smooth(span(u,0,.36))));
+        S.a('wireP').show().at(0,.0025,.069+.018*(1-smooth(span(u,.36,.62)))).turn(Math.PI/2);
+      },
+      labels: () => [tag('tap',v3(...points[1]),'b')],
+    },
+    {
+      d: 10, text: 'Hold the three ends still in the clips. Solder only the centre. Park the iron, let the joint cool and wash hands.',
+      cam: macro,
+      pose(S,u) {
+        pair(S);
+        S.a('wireP').show().at(0,.0025,.069).turn(Math.PI/2);
+        heat(S,u,points[1]);
+      },
+    },
+    readPair('With power still out, touch one outside leg and the tap. Expect the first resistor value.',0,1,'≈ 10 kΩ'),
+    readPair('Move across to the other half. Near zero means a bypass. Open means a broken path or poor probe contact.',1,2,'≈ 10 kΩ'),
+    readPair('Measure end to end. Expect the two readings added together. Label this practice piece and keep it disconnected.',0,2,'≈ 20 kΩ',true),
   ],
 };
 
@@ -748,8 +737,8 @@ const ORB_LIFT = 0.8; // orb centre while the cup hangs below it
 
 const float = {
   id: 'float',
-  title: 'Float the orb',
-  goal: 'Fill one balloon and measure what it can lift. This decides the pod.',
+  title: 'Measure lift if you have helium',
+  goal: 'Optional. Skip to the dry fit if you have no tank.',
   work: '30 min, then a minute a day',
   bench: true,
   setup(S) {
@@ -759,7 +748,7 @@ const float = {
   beats: [
     {
       d: 8,
-      text: "Unfold a balloon. Push the tank's nozzle into its fill tab and hold the two together.",
+      text: "Secure the tank in a ventilated room. Never inhale helium. Follow its foil nozzle instructions.",
       cam: { p: [0.0, 0.62, 1.3], t: [0.22, 0.22, -0.05], fov: 32 },
       act(S) {
         S.a('balloon_flat').show().at(0.05, 0.0006, 0.02).turn(-Math.PI / 2);
@@ -774,7 +763,7 @@ const float = {
     },
     {
       d: 10,
-      text: 'Open the valve gently. Stop when it is round and the creases are gone, before it feels drum-tight.',
+      text: 'Keep hold of the tab. Fill slowly to the maker’s limit. Leave seam wrinkles and stop before the foil feels tight.',
       cam: { p: [0.0, 0.7, 1.75], t: [0.3, 0.55, -0.1], fov: 34 },
       act(S, u) {
         const f = easeOut(span(u, 0.05, 0.85));
@@ -786,7 +775,7 @@ const float = {
     },
     {
       d: 9,
-      text: 'Pull the nozzle out and the tab seals itself. Measure the orb across the middle and write it down.',
+      text: 'Close the valve per the tank label. Remove the nozzle, tether the orb and measure its widest point.',
       cam: { p: [0.0, 0.62, 1.7], t: [0.0, 0.58, -0.05], fov: 32 },
       act(S, u) {
         const m = easeInOut(span(u, 0.0, 0.35));
@@ -798,12 +787,12 @@ const float = {
     },
     {
       d: 12,
-      text: 'Tie thread to the tab, hang a paper cup and add coins until it floats level, neither rising nor sinking.',
+      text: 'Hang a paper cup from the tie point. Add coins then paper scraps until it hangs still with the safety line slack.',
       cam: { p: [0.5, 0.62, 1.62], t: [0.0, 0.52, -0.05], fov: 34 },
       act(S, u, k) {
-        // five $2 coins and two 10c coins go in; each one slows the climb until it hangs still
-        const coins = ['coin1', 'coin2', 'coin3', 'coin4', 'coin5', 'coin7', 'coin8'];
-        const times = [0.18, 0.3, 0.42, 0.54, 0.66, 0.76, 0.84];
+        // four $2 coins and two 10c coins go in; each one slows the climb until it hangs still
+        const coins = ['coin1', 'coin2', 'coin3', 'coin4', 'coin7', 'coin8'];
+        const times = [0.18, 0.3, 0.42, 0.54, 0.66, 0.84];
         let rise = 0;
         let vel = 0.012;
         let last = 0;
@@ -832,7 +821,7 @@ const float = {
     },
     {
       d: 9,
-      text: "Weigh the cup, coins and thread together. That is the orb's lift: 48 g or more is a pass.",
+      text: "Secure the orb. Zero the empty scale. Weigh everything it carried, including thread. This is net lift.",
       cam: { p: [-0.1, 0.22, 0.36], t: [SCALE_AT[0] + 0.03, 0.04, SCALE_AT[1] - 0.03], fov: 32 },
       act(S, u) {
         S.a('scale').show().at(SCALE_AT[0], 0, SCALE_AT[1]);
@@ -842,29 +831,29 @@ const float = {
         const pz = SCALE_AT[1] + sc.panZ;
         const cupY = lerp(0.1, sc.panTop, w);
         S.a('cup').show().at(px, cupY, pz);
-        ['coin1', 'coin2', 'coin3', 'coin4', 'coin5', 'coin7', 'coin8'].forEach((c, i) => S.a(c).show().at(px + (i % 2 ? 0.004 : -0.004), cupY + 0.002 + i * 0.0026, pz + (i % 3) * 0.003));
+        ['coin1', 'coin2', 'coin3', 'coin4', 'coin7', 'coin8'].forEach((c, i) => S.a(c).show().at(px + (i % 2 ? 0.004 : -0.004), cupY + 0.002 + i * 0.0026, pz + (i % 3) * 0.003));
         sc.setReading(u > 0.45 ? '52.40' : '0.00');
         S.a('orb').show(1 - smooth(u * 4)).at(ORB_MID[0], ORB_LIFT + 0.2 * u, ORB_MID[2]);
         S.a('thread').show(0);
       },
-      labels: (S, u) => (u > 0.5 ? [{ id: 'r', text: '52.40 g: a pass', at: S.node('scale'), side: 'r', strong: true }] : []),
+      labels: (S, u) => (u > 0.5 ? [{ id: 'r', text: 'example 52.40 g', at: S.node('scale'), side: 'r', strong: true }] : []),
     },
     {
       d: 10,
-      text: 'The pod weighs about 38 g, so 48 g leaves 10 g of trim. The sums expect about 15 g spare and at worst 1 g.',
+      text: 'Subtract the complete pod and attachment mass from lift. Below 10 g spare, revisit weight before proceeding.',
       cam: { p: [-0.12, 0.2, 0.3], t: [SCALE_AT[0] + 0.02, 0.03, SCALE_AT[1] - 0.02], fov: 32 },
       labels: (S) => [
         { id: 'r', text: '52.40 g lift', at: S.node('scale'), side: 'r', strong: true },
-        { id: 'p', text: 'a 38 g pod leaves 14 g', at: S.node('cup'), side: 'l' },
+        { id: 'p', text: '38 g estimate · 14.4 g spare', at: S.node('cup'), side: 'l' },
       ],
     },
     {
       d: 9,
-      text: 'Write down the width, the lift and the room temperature. Weigh the lift again each day for two weeks.',
+      text: 'Log width, lift and room temperature daily for two weeks. Keep the orb secured. No flight test yet.',
       cam: { p: [0.0, 0.66, 1.75], t: [0.0, 0.55, -0.05], fov: 32 },
       act(S, u, k) {
         S.a('scale').show(0);
-        for (const c of ['coin1', 'coin2', 'coin3', 'coin4', 'coin5', 'coin7', 'coin8']) S.a(c).show(0);
+        for (const c of ['coin1', 'coin2', 'coin3', 'coin4', 'coin7', 'coin8']) S.a(c).show(0);
         S.a('orb').show().at(ORB_MID[0], ORB_LIFT + 0.004 * Math.sin(k), ORB_MID[2]);
         const tab = v3(ORB_MID[0], ORB_LIFT - BAL_R - 0.012, ORB_MID[2]);
         cupOnThread(S, tab, tab.y - 0.3);
@@ -875,105 +864,89 @@ const float = {
 };
 
 // ---------------------------------------------------------------- chapter 7
-const RIG = [0.06, 0.03]; // scale position for the thrust test
 
+
+const wide = {minAspect:1.13,p:[.13,.168,.31],t:[-.014,.044,0],fov:36};
+function dryFit(S, side, rear, hatch) {
+  S.a('mat').show(0);
+  // STL centres sit 8.1 and 3.6 mm from their duct axes. Undo
+  // print-bed centring before inserting along the three socket axes.
+  const y = .044;
+  S.a('print_shell').show().at(0,y,0);
+  for (const sign of [1,-1]) {
+    const arm = S.a(sign===1?'print_duct':'print_duct2');
+    arm.show().at(-.008,y+.013,-sign*(.0439+.019*(1-side))).turn(sign===1?0:Math.PI,0,-sign*Math.PI/2);
+
+  }
+  S.a('print_tail').show().at(-.0606-.018*(1-rear),y+.007,0);
+  S.a('print_hatch').show().at(-.0015,y-.0005-.026*(1-hatch),0);
+}
 const spinFan = {
   id: 'spin',
-  title: 'Spin a fan',
-  goal: 'Solder a motor, fit it in a printed duct and weigh its push.',
-  work: '1 evening',
+  title: 'Dry-fit the pod',
+  goal: 'Match a motor to a duct, route the leads and check the hatch without power.',
+  work: 'No battery, glue or props',
   bench: true,
-  setup(S) {
-    S.a('braid').show().at(-0.15, MAT_Y, -0.08);
-  },
   beats: [
     {
-      d: 9,
-      text: 'Solder the motor to a battery lead, red to red and blue to black, then cover both joints with heatshrink.',
-      cam: { p: [-0.05, 0.14, 0.2], t: [-0.06, 0.003, 0.04], fov: 30 },
-      act(S, u) {
-        S.a('motor1').show().at(-0.13, MAT_Y + 0.003, 0.04).turn(0, 0, Math.PI / 2);
-        const join = easeInOut(span(u, 0.05, 0.3));
-        S.a('lead1').show().at(lerp(0.045, 0.0125, join), MAT_Y + 0.0022, 0.04);
-        const slide = easeInOut(span(u, 0.55, 0.85));
-        S.a('sleeve1').show().at(lerp(-0.035, -0.058, slide), MAT_Y + 0.0013, 0.041).turn(0, 0, Math.PI / 2);
-        S.a('sleeve2').show().at(lerp(-0.035, -0.058, slide), MAT_Y + 0.0013, 0.039).turn(0, 0, Math.PI / 2);
+      d: 10, text: 'Print the gauge flat without supports in your duct material. Start at the largest round hole. Never force a motor.',
+      cam: {minAspect:1.15,p:[.006,.094,.066],t:[0,.003,0],fov:34},
+      pose(S) { S.a('gauge').show().at(0,MAT_Y,0); },
+      labels: () => [-19,-9,1].map((x,i)=>tag(['6.0','6.2','6.4 mm'][i],v3(x*MM,.007,0),['l','b','t'][i])),
+      link: {href:'bench.html',text:'Choose a fit and download parts'},
+    },
+    {
+      d: 10, text: 'Slide the can in by hand. Choose the smallest free fit. If 6.4 mm binds, stop and check print size and burrs.',
+      cam: {minAspect:1.2,p:[.02,.05,.064],t:[0,.01,0],fov:35},
+      pose(S,u) {
+        S.a('gauge').show().at(0,.012,0);
+        S.a('motor_rig').show().at(.001,.025+.010*(1-smooth(span(u,.08,.52))),0).turn(0,Math.PI,0);
       },
     },
     {
-      d: 8,
-      text: 'Push the motor into a printed side duct and press a prop onto the shaft.',
-      cam: { p: [0.12, 0.12, 0.17], t: [RIG[0], 0.02, RIG[1]], fov: 28 },
-      act(S, u) {
-        S.a('test_duct').show().at(RIG[0], MAT_Y, RIG[1]);
-        const m = easeInOut(span(u, 0.05, 0.4));
-        // the motor clip sits at the centre of the ring, shaft up
-        S.a('motor_rig').show().at(RIG[0], lerp(0.06, 0.0035, m) + MAT_Y, RIG[1]);
-        const p = easeInOut(span(u, 0.5, 0.85));
-        S.a('prop_rig').show().at(RIG[0], lerp(0.07, 0.0185, p) + MAT_Y, RIG[1]);
+      d: 10, text: 'Try both insulated leads together through the 2.6 mm tunnel. If they snag, stop. Keep sleeves outside the arm.',
+      cam: {minAspect:1.2,p:[.026,.018,.052],t:[.015,.005,0],fov:30},
+      pose(S,u) {
+        S.a('gauge').show().at(0,MAT_Y,0);
+        for (const [i,n] of ['swRed','swBlack'].entries()) S.a(n).show().at(.0095+.001*i,.0045,.038-.022*smooth(span(u,.08,.68))).turn(Math.PI/2);
       },
+      labels: () => [tag('2.6 mm',v3(.010,.0045,.005),'l'),tag('2.8 mm',v3(.016,.0045,.005),'b')],
     },
     {
-      d: 8,
-      text: 'Tape the duct to a small block on the scale, prop on top. Press zero so the scale reads 0.00.',
-      cam: { p: [0.16, 0.16, 0.26], t: [RIG[0], 0.05, RIG[1]], fov: 30 },
-      act(S, u) {
-        rig(S, 0, 0);
-        S.a('scale').obj.userData.setReading(u > 0.55 ? '0.00' : '31.62');
+      d: 10, text: 'Pass scrap wires in from the shell end to check the bore. Feed the real leads from the motor end later.',
+      cam: {p:[.028,.085,.084],t:[0,.009,.007],fov:35},
+      pose(S,u) {
+        S.a('test_duct').show().at(0,MAT_Y,0);
+        for (const [i,n] of ['swRed','swBlack'].entries()) S.a(n).show().at(-.0005+.001*i,.006,.060-.023*smooth(span(u,.1,.66))).turn(Math.PI/2);
       },
-      labels: (S, u) => (u > 0.6 ? [{ id: 'z', text: 'zeroed', at: S.node('scale'), side: 'r' }] : []),
+      labels: () => [tag('arm bore',v3(0,.006,.0278),'r')],
     },
     {
-      d: 10,
-      text: 'Plug in the battery for five seconds, fingers clear. The fan blows upwards, so the scale shows how hard it pushes down.',
-      cam: { p: [0.2, 0.15, 0.24], t: [RIG[0], 0.06, RIG[1]], fov: 30 },
-      act(S, u, k) {
-        const on = smooth(span(u, 0.2, 0.3)) * (1 - smooth(span(u, 0.85, 0.95)));
-        rig(S, on, k);
-        S.a('scale').obj.userData.setReading((4.1 * on).toFixed(2));
-        const plug = easeInOut(span(u, 0.05, 0.2));
-        S.a('battery').show().at(RIG[0] + 0.1, 0, RIG[1] + 0.07).turn(Math.PI * 0.8);
-        S.a('lead2').show().at(lerp(RIG[0] + 0.07, RIG[0] + 0.06, plug), 0.0022, RIG[1] + 0.06).turn(Math.PI * 0.8);
-      },
-      labels: (S, u) => (u > 0.35 && u < 0.85 ? [{ id: 'th', text: '4.1 g of thrust', at: S.node('scale'), side: 'r', strong: true }] : []),
+      d: 10, text: 'Support the shell by hand. Align the side arms, both wide rims facing the camera opening. Feed wires before seating.',
+      cam: wide,
+      pose(S,u) { dryFit(S,smooth(span(u,.12,.78)),0,0); },
+      labels: () => [tag('camera',v3(.036,.048,0),'t'),tag('arm',v3(-.004,.057,.027),'b')],
     },
     {
-      d: 8,
-      text: "Pearl's lift fan needs about 1.5 g. If the reading drops instead, swap the two motor wires.",
-      cam: { p: [0.22, 0.2, 0.3], t: [RIG[0], 0.05, RIG[1]], fov: 30 },
-      act(S) {
-        rig(S, 0, 0);
-        S.a('scale').obj.userData.setReading('4.10');
-      },
+      d: 10, text: 'Slide the lift duct into the rear socket with the wide rim up. Stop at resistance. Check all three joins for cracks.',
+      cam: {minAspect:1.35,p:[-.165,.172,.197],t:[-.034,.048,0],fov:36},
+      pose(S,u) { dryFit(S,1,smooth(span(u,.12,.72)),0); },
+      labels: () => [tag('lift duct',v3(-.057,.063,0))],
     },
     {
-      d: 9,
-      text: "One fan's thrust, written down. Unplug the battery and keep it away from keys and coins. Stage 0 done.",
-      cam: { p: [0.3, 0.28, 0.4], t: [0.0, 0.04, 0.0], fov: 32 },
-      act(S) {
-        rig(S, 0, 0);
-        S.a('scale').obj.userData.setReading('0.00');
-      },
-      check: true,
+      d: 10, text: 'Point the pull tab towards the lift duct. Align the two lip cut-outs with the board stops. Lift the empty hatch.',
+      cam: {minAspect:1.3,p:[.096,.03,.137],t:[0,.047,0],fov:37},
+      pose(S,u) { dryFit(S,1,1,smooth(span(u,.28,.85))); },
+      labels: () => [tag('pull tab',v3(-.038,.043,0),'l')],
+    },
+    {
+      d: 10, text: 'Support the hatch and reopen it. Check for pinched wires. Record the fit. Do not hang the pod or power the motors.',
+      cam: wide, check:true,
+      pose(S,u) { dryFit(S,1,1,1-smooth(span(u,.24,.7))); },
+      link:{href:'bench.html',text:'Record the fit'},
     },
   ],
 };
-
-function rig(S, on, k) {
-  const sc = S.a('scale').show().at(RIG[0] - 0.0, 0, RIG[1] + 0.016);
-  const top = sc.obj.userData.panTop;
-  const z = RIG[1] + 0.016 + sc.obj.userData.panZ;
-  S.a('block').show().at(RIG[0], top, z);
-  const y = top + 0.03;
-  S.a('test_duct').show().at(RIG[0], y, z);
-  S.a('motor_rig').show().at(RIG[0], y + 0.0035, z);
-  S.a('prop_rig').show().at(RIG[0], y + 0.0185, z).spin(on > 0.01 ? (k * 40) % TAU : 0.4);
-  S.a('tape').show().at(RIG[0] - 0.012, y + 0.0004, z + 0.01);
-  if (on > 0.01) {
-    S.a('air').show().at(RIG[0], y + 0.024, z);
-    S.a('air').obj.userData.setFlow((k * 1.6) % 1, on);
-  }
-}
 
 export const CHAPTERS = [meet, buy, loadPrinter, print, solder, float, spinFan];
 
@@ -981,5 +954,5 @@ export const buildTimeline = (chapters = CHAPTERS) => timelineOf(chapters);
 
 export const GUIDE = {
   title: 'Stage 0: before the pod',
-  lede: 'Check the kit, print Pearl’s pod, solder the switched lead and float your first orb. About four evenings of work.',
+  lede: 'Start at chapter 5 with a meter and scrap wire. Chapter 7 fits the pod. Skip helium if you have none.',
 };

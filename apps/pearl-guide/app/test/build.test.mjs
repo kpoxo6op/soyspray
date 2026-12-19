@@ -56,7 +56,7 @@ test('soldering ships only its revisioned runtime, bench, table photo and decode
     assert.ok(statSync(resolve(dist, 'soldering/draco', file)).size > 1000);
     assert.equal(digest(`soldering/draco/${file}`), digest(`draco/${file}`));
   }
-  for (const pearlOnly of ['Stage 0 gets you ready', 'purge chute']) {
+  for (const pearlOnly of ['data/pearl.glb', 'data/prints.glb']) {
     assert.ok(readFileSync(resolve(dist, 'app.js'), 'utf8').includes(pearlOnly), `Pearl bundle has "${pearlOnly}"`);
     assert.equal(bundle.includes(pearlOnly), false, `Pearl story and printer stay out of soldering ("${pearlOnly}")`);
   }

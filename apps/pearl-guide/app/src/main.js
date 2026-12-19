@@ -8,14 +8,16 @@ startGuide({
   chapters: CHAPTERS,
   buildScene,
   canvasLabel: 'Pearl, 3D view. Drag to turn, scroll or pinch to zoom.',
-  loop: false,
+  loop: true,
+  chapterLoop: true,
   sheets: {
     keys: { done: 'pearl.stage0.done', kit: 'pearl.stage0.kit' },
     chapters: { title: GUIDE.title, lede: GUIDE.lede },
     kit: KIT,
     files: {
+      bench: true,
       title: 'Files to print',
-      lede: `Pearl v3.1’s printed parts, straight from the design model. ${PLATE_NOTE}`,
+      lede: `Pearl v3.1 with a revised bench hatch. ${PLATE_NOTE}`,
       partsTitle: 'Parts',
       parts: STL,
       settingsTitle: 'Bambu Studio',

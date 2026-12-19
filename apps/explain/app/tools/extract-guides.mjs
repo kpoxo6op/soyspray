@@ -66,7 +66,7 @@ export async function extractGuides() {
     {
       slug: 'pearl',
       title: 'Pearl, stage 0',
-      summary: 'Buy the kit, print the pod, learn to solder and float the first orb of the indoor helium camera robot.',
+      summary: 'Practise on a spare driver, check a divider and dry-fit the camera blimp without power. Helium is optional.',
       path: '/pearl/',
       store: 'pearl.stage0.done',
       link: 'id',
