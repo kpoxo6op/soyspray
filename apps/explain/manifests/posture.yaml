@@ -1,3 +1,4 @@
+# Unscheduled initial claim. Keep protected pending explicit retirement.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -14,6 +15,23 @@ spec:
   resources:
     requests:
       storage: 20Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: posture-sessions
+  labels:
+    app.kubernetes.io/name: posture
+    app.kubernetes.io/part-of: explain
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: longhorn
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -92,7 +110,7 @@ spec:
       volumes:
       - name: archive
         persistentVolumeClaim:
-          claimName: posture-archive
+          claimName: posture-sessions
 ---
 apiVersion: v1
 kind: Service
