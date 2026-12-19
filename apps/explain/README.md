@@ -246,3 +246,8 @@ requires the ingress identity header and same-origin writes. Keep its port
 restricted to ingress-nginx. Each successful request appends a directory
 under /archive with entry.json and any media. Protect the claim on rollback.
 Cluster persistence alone does not provide a verified backup.
+
+The live claim is posture-sessions (1 GiB for draft use). Check free space
+before a series. Expand through review when scheduling capacity permits.
+The initial posture-archive claim never mounted and remains protected.
+Do not change cluster reservations or retire either claim during rollout.
