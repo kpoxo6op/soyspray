@@ -17,7 +17,7 @@ startGuide({
     files: {
       bench: true,
       title: 'Files to print',
-      lede: `Pearl v3.1 with a revised bench hatch. ${PLATE_NOTE}`,
+      lede: PLATE_NOTE,
       partsTitle: 'Parts',
       parts: STL,
       settingsTitle: 'Bambu Studio',
