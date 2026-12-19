@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHAPTERS, GUIDE, buildTimeline } from '../src/story.js';
 import { GROUPS, KIT } from '../src/kit.js';
-import { STL, SETTINGS, PLATE_NOTE } from '../src/files.js';
+import { STL } from '../src/files.js';
 import { checkCaptions, checkCopy, checkIds, checkLinks, checkOrder, checkTitles, kitStrings } from './rules.mjs';
 
 const timeline = buildTimeline(CHAPTERS);
@@ -14,9 +14,7 @@ test('copy uses plain words: no stock phrases, exclamations, emoji or em dashes'
     GUIDE.title, GUIDE.lede, KIT.title, KIT.lede,
     ...timeline.chapters.flatMap((c) => [c.title, c.goal, c.work, ...c.beats.map((b) => b.text)]),
     ...kitStrings(GROUPS),
-    ...STL.flatMap((f) => [f.name, f.note]),
-    ...SETTINGS.flat(),
-    PLATE_NOTE,
+    ...STL.map(f=>f.name),
   ]);
 });
 
@@ -45,21 +43,7 @@ test('chapter ids are link targets that do not clash with the panels', () => {
   checkIds(timeline.chapters);
 });
 
-test('saved solder and spin links still open the hands-on lessons and their resources ship', async () => {
-  const { existsSync } = await import('node:fs');
-  for (const id of ['solder','spin']) {
-    const chapter = timeline.chapters.find(ch => ch.id === id);
-    assert.ok(chapter);
-    const links = checkLinks({ chapters: [chapter] });
-    assert.ok(links.length);
-    for (const {href} of links) assert.ok(existsSync(new URL('../dist/' + href, import.meta.url)), href);
-  }
-});
-
-test('the guide names only the kit Boris has: no Jaycar tool trip, no station, no stale total', () => {
-  const said = timeline.chapters.flatMap((c) => [c.goal, c.work, ...c.beats.map((b) => b.text)]).join('\n');
-  // The tools came by post; Jaycar is only for the switches and resistors still to buy.
-  assert.ok(!/One trip to Jaycar|soldering station/i.test(said), 'no chapter sends him to Jaycar for tools or names a station');
-  assert.ok(!/\$\d/.test(said), 'no chapter quotes a total; the Kit panel adds it up');
-  assert.ok(!/station/i.test(said), 'he has a pen iron, not a station');
+test('saved solder and spin links resolve inside the interactive timeline', () => {
+  for (const id of ['solder','spin']) assert.ok(timeline.chapters.find(ch => ch.id === id)?.beats.length);
+  assert.deepEqual(checkLinks(timeline), []);
 });

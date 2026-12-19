@@ -36,7 +36,7 @@ export async function extractGuides() {
   const pearl = buildTimeline().chapters.map((c) => ({
     id: c.id,
     title: c.title,
-    section: 'Stage 0',
+    section: 'Assembly',
     start: round(c.start),
     length: round(c.end - c.start),
     goal: c.goal,
@@ -65,8 +65,8 @@ export async function extractGuides() {
     },
     {
       slug: 'pearl',
-      title: 'Pearl, stage 0',
-      summary: 'Practise on a spare driver, check a divider and dry-fit the camera blimp without power. Helium is optional.',
+      title: 'Pearl assembly',
+      summary: 'Build the indoor blimp step by step. Check the meter, fit the pod, trace the wiring and measure lift.',
       path: '/pearl/',
       store: 'pearl.stage0.done',
       link: 'id',

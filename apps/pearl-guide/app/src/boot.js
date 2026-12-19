@@ -186,6 +186,15 @@ export function startGuide({ chapters, buildScene, canvasLabel, cinemaOnly = fal
     schedule();
     loading.hidden = true;
     root.classList.add('ready');
+    for (const [id,delta] of [["stepBack",-1],["stepAhead",1]]) {
+      document.getElementById(id)?.addEventListener("click",()=>{
+        const steps=timeline.chapters.flatMap(c=>c.beats);
+        const current=steps.findLastIndex(b=>player.time>=b.start);
+        const next=steps[Math.max(0,Math.min(steps.length-1,current+delta))];
+        player.pause();
+        player.seek(next.start+next.d*.5);
+      });
+    }
     window.__pearl = { player, timeline, stage, S, sheets };
     autoplay(player, target, looping, reducedMotion, () => sheets.anyOpen() || !!document.querySelector('.intro'));
   }

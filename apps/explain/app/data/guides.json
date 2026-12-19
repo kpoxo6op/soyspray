@@ -280,8 +280,8 @@
  },
  {
   "slug": "pearl",
-  "title": "Pearl, stage 0",
-  "summary": "Practise on a spare driver, check a divider and dry-fit the camera blimp without power. Helium is optional.",
+  "title": "Pearl assembly",
+  "summary": "Build the indoor blimp step by step. Check the meter, fit the pod, trace the wiring and measure lift.",
   "path": "/pearl/",
   "store": "pearl.stage0.done",
   "link": "id",
@@ -289,58 +289,130 @@
    {
     "id": "meet",
     "title": "Meet Pearl",
-    "section": "Stage 0",
+    "section": "Assembly",
     "start": 0,
-    "length": 53,
-    "goal": "The single-orb design and what you can test without power."
+    "length": 18,
+    "goal": "One orb, two steering motors and a lift motor."
    },
    {
     "id": "buy",
-    "title": "Sort the kit",
-    "section": "Stage 0",
-    "start": 53,
-    "length": 38,
-    "goal": "Separate practice parts from the future flight hardware."
+    "title": "Lay out the tools",
+    "section": "Assembly",
+    "start": 18,
+    "length": 50,
+    "goal": "Keep the battery, USB cable and propellers away from the work area."
    },
    {
-    "id": "load",
-    "title": "Load the printer",
-    "section": "Stage 0",
-    "start": 91,
-    "length": 105,
-    "goal": "Feed the leftover PETG into your P1S and print one side duct."
+    "id": "meter",
+    "title": "Read the meter",
+    "section": "Assembly",
+    "start": 68,
+    "length": 39,
+    "goal": "Learn the idle display and the difference between ohms and kilohms."
    },
    {
-    "id": "print",
-    "title": "Print the pod",
-    "section": "Stage 0",
-    "start": 196,
-    "length": 64,
-    "goal": "Six parts on your P1S, weighed and test-fitted."
+    "id": "wire",
+    "title": "Prepare a wire",
+    "section": "Assembly",
+    "start": 107,
+    "length": 51,
+    "goal": "Cut and strip a scrap of 28 AWG silicone wire before using any motor leads."
    },
    {
     "id": "solder",
-    "title": "Make a battery divider",
-    "section": "Stage 0",
-    "start": 260,
-    "length": 120,
-    "goal": "Practise one driver pad and test two resistors with no power connected."
+    "title": "Solder a practice pad",
+    "section": "Assembly",
+    "start": 158,
+    "length": 80,
+    "goal": "Use one spare driver. Keep the other four untouched."
+   },
+   {
+    "id": "divider",
+    "title": "Join two resistors",
+    "section": "Assembly",
+    "start": 238,
+    "length": 50,
+    "goal": "A and C are the free ends. B is the midpoint. Keep this sample isolated."
+   },
+   {
+    "id": "print",
+    "title": "Dry-fit the pod",
+    "section": "Assembly",
+    "start": 288,
+    "length": 80,
+    "goal": "Match a motor to a duct, route the leads and check the hatch without power."
+   },
+   {
+    "id": "motors",
+    "title": "Seat the motors",
+    "section": "Assembly",
+    "start": 368,
+    "length": 50,
+    "goal": "Check each can and lead pair separately. Leave shafts bare."
+   },
+   {
+    "id": "spin",
+    "title": "Fit the electronics tray",
+    "section": "Assembly",
+    "start": 418,
+    "length": 66,
+    "goal": "Use two board blanks and the orange cell blank. Support the loose parts."
+   },
+   {
+    "id": "lock",
+    "title": "Check the cap",
+    "section": "Assembly",
+    "start": 484,
+    "length": 27,
+    "goal": "Test the empty shell over the mat. Keep the balloon separate."
+   },
+   {
+    "id": "routes",
+    "title": "Trace the motor pairs",
+    "section": "Assembly",
+    "start": 511,
+    "length": 48,
+    "goal": "Use the layout as a circuit diagram. Lines show functions only. Leave the iron off."
+   },
+   {
+    "id": "control",
+    "title": "Plan the control stack",
+    "section": "Assembly",
+    "start": 559,
+    "length": 50,
+    "goal": "Check the controller, camera, antenna and downward sensor against the available space."
+   },
+   {
+    "id": "power",
+    "title": "Check the power path",
+    "section": "Assembly",
+    "start": 609,
+    "length": 50,
+    "goal": "Verify ratings with all sources disconnected."
+   },
+   {
+    "id": "verify",
+    "title": "Check the assembled circuits",
+    "section": "Assembly",
+    "start": 659,
+    "length": 50,
+    "goal": "Release criteria for the wired pod. Power tests need verified hardware and controls."
    },
    {
     "id": "float",
     "title": "Measure lift if you have helium",
-    "section": "Stage 0",
-    "start": 380,
+    "section": "Assembly",
+    "start": 709,
     "length": 67,
-    "goal": "Optional. Skip to the dry fit if you have no tank."
+    "goal": "Optional. Use measured lift to check the mass budget."
    },
    {
-    "id": "spin",
-    "title": "Dry-fit the pod",
-    "section": "Stage 0",
-    "start": 447,
-    "length": 80,
-    "goal": "Match a motor to a duct, route the leads and check the hatch without power."
+    "id": "finish",
+    "title": "Check the complete blimp",
+    "section": "Assembly",
+    "start": 776,
+    "length": 88,
+    "goal": "Review the proposed assembly and restrained tests. Leave this build unpowered."
    }
   ]
  },

@@ -128,7 +128,7 @@ export function createUI({ root, player, timeline, stage, reducedMotion, onActiv
     chapterNo.textContent = String(c.index + 1);
     chapterTitle.textContent = c.title;
     stepText.textContent = b.text;
-    stepNo.textContent = `Step ${c.beats.indexOf(b) + 1} of ${c.beats.length}`;
+    stepNo.textContent = `${c.preview ? "Preview · " : ""}Step ${c.beats.indexOf(b) + 1} of ${c.beats.length}`;
     for (const s of segs) s.el.classList.toggle('is-current', s.c === c);
     stepLink.hidden = !b.link;
     stepLink.textContent = b.link?.text || '';

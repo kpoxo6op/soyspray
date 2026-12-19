@@ -13,14 +13,13 @@ old path is a 301 to the same path under `/pearl/`, except `/soldering/`,
 which redirects to `https://explain.soyspray.vip/soldering/`. Keep `manifests/ingress.yaml`
 and its certificate so old links keep landing on the redirect.
 
-The Pearl page plays seven interactive 3D chapters. Chapters repeat for hands-on work.
-Use `?loop=0` for continuous playback. The solder and spin chapters cover disconnected
-divider practice and mechanical fit. Start at `/pearl/bench.html` for the local
-resistance and lift worksheet, gauge and slip-fit samples. Data stays in localStorage.
-The fit strip and relieved hatch shown in the player load directly from the downloadable
-STLs. The larger bores are unpowered samples with no retention claim. The opening model
-is a concept. Powered tests await measured fit, electrical limits and independent stopping.
-The cutaway and printable mock-up are at `/pearl/bench.html#cutaway`.
+Open `/pearl/` for the interactive assembly. Choose a chapter to repeat it or
+clear the repeat checkbox for continuous playback. Step controls pause at the
+middle of the selected action. Bench includes the resistance and lift checks,
+bore selection, fit models, proposed wiring and notes. Readings stay in localStorage.
+The gauge, open shell, loose tray, blanks and hatch use the same meshes as the downloads.
+The controller, tools and routes are illustrations. Validate physical dimensions,
+retention, pinouts, protection, current and independent stopping before power.
 
 ## Traffic light on the bench
 
@@ -71,7 +70,7 @@ On the soldering page the film fills the player, with step captions over the pic
 Both pages accept `#<chapter-id>`, `#t=<seconds>`, `#chapters`, `#kit` and
 `#t=<seconds>&kit` on load and when the hash changes. Pearl also accepts `#files`.
 Playback writes `#t=` so a reload restores that position. Looping pages start playing
-from restored times and chapter links; Pearl keeps restored positions paused by default.
+from restored times and chapter links.
 Panel links and reduced motion suppress autoplay. Beat links appear below the caption.
 Soldering Done ticks use `explain.soldering.done`; Pearl keeps `pearl.stage0.done`.
 Both Kit panels use `pearl.stage0.kit`. Only Pearl adopts carried old-host ticks.
@@ -84,19 +83,14 @@ TrackPrevious, FastForward (+10 seconds) and Rewind (−10 seconds).
 
 Soldering repeats the current chapter from its first frame. Choose another chapter
 or seek into it to switch the repeat target. `?loop=0` plays through the guide.
-Pearl only repeats the full timeline when opened with `?loop=1`. Reduced motion
+Pearl repeats the selected chapter by default. Reduced motion
 disables automatic repeats.
 
 ## Source
 
 - `app/src/story.js`: chapters, beats, captions, camera and animation.
-- `app/src/kit.js`, `app/src/files.js`: shopping list and print files. Prices
-  were read on the shops' NZ sites on the date in `kit.js`; recheck before buying.
-- `app/src/p1s.js`: the P1S drawn in code at its real size, with what the
-  loading chapter moves (door, toolhead, bed, screen, PTFE tube, the PETG coil).
-  The layout follows Bambu's P1S photos; the steps follow Bambu's P1 wiki;
-  temperatures are Bambu Studio presets; lengths come from slicing the real STL
-  in Bambu Studio 2.8.2.
+- `app/src/kit.js`, `app/src/files.js`: parts and measurements.
+- `app/src/workshop.js`: tools and component illustrations in millimetres.
 - `app/data/*.glb`, `app/files/*.stl`: exported from the Pearl repository with
   `pearl-v3/scripts/export_web_v3.py`. Re-export there and copy here when the
   design changes. Regenerate bench_*.stl with Pearl’s bench_fit.py from app/. Do not edit meshes by hand.

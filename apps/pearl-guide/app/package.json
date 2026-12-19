@@ -2,7 +2,7 @@
   "name": "pearl-guide",
   "private": true,
   "version": "1.0.0",
-  "description": "Pearl Stage 0 guide: a 3D player for buying, printing, soldering and the first float test",
+  "description": "Interactive assembly guide for the Pearl indoor camera blimp",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
