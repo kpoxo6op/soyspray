@@ -85,12 +85,12 @@ export const money = (n) => `$${n.toFixed(2).replace(/\.00$/, '')}`;
 
 export const KIT = {
   title: 'Assembly kit',
-  lede: 'Start with the meter, two 10 kΩ resistors and scrap wire. Keep the battery disconnected.',
+  lede: 'Start with the gauge and one bare motor. Keep the battery disconnected.',
   groups: GROUPS.map(group => ({
     ...group,
     items: group.items.filter(item => !['practice', 'arms', 'switch', 'filament'].includes(item.id))
       .map(({id,name,why,code}) => id==='station'?
-        {id:'adjustable',name:'Temperature-controlled soldering iron',why:'Match the tip and temperature to the solder and the iron manual.'}:
+        {id,name,why:'Use the fitted tip on loose leads. Check pad clearance cold before fine work.'}:
         {id,name:code?name+' · '+code:name,why:({
           multimeter:'Black COM and red INPUT. Use automatic resistance on disconnected parts.',
           wire:'Measure each path with the hatch open. Test the stripper on scrap.',

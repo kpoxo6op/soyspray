@@ -19,6 +19,8 @@ export function bench(root) {
   <div class="fields">${number('r1', 'Loose A–B')}${number('r2', 'Loose B–C')}${number('ab', 'A–B')}${number('bc', 'B–C')}${number('ac', 'A–C')}</div>
   <output id="ohms"></output></details>
   <details data-for="print motors spin lock"><summary>Pod parts and motor fit</summary>
+  <p>Allow about 5 g of PETG for the gauge and one side duct. Use the same material for both.</p>
+  <p>The full fit set uses about 45 g including supports in a sample slice with 6.2 mm ducts. Set aside 60 g for retries.</p>
   <p>Choose the smallest hole that accepts the can by hand. Check all three motors. Retention is a separate check.</p>
   <select aria-label="Free fit" id="bore"><option value="">Select a bore</option><option value="64">6.4 mm</option><option value="62">6.2 mm</option><option value="60">6.0 mm</option><option value="stop">All bind</option></select>
   <div id="duct"></div>
