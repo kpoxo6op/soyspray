@@ -251,3 +251,11 @@ The live claim is posture-sessions (1 GiB for draft use). Check free space
 before a series. Expand through review when scheduling capacity permits.
 The initial posture-archive claim never mounted and remains protected.
 Do not change cluster reservations or retire either claim during rollout.
+
+The optional camera host uses a separate client identity. The recorder
+checks ingress-nginx's successful TLS verification and matches the client
+certificate to the mounted public leaf. The GI route continues to require
+Authentik. Each host accepts writes only from its own origin. Keep the
+NetworkPolicy limited to ingress-nginx and never publish the backend port.
+Run `python -m pytest tests/test_posture_identity.py` from the repository
+root to check identity separation, missing trust inputs and archive writes.

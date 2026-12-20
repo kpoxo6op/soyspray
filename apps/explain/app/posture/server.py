@@ -8,8 +8,10 @@ import tempfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import unquote
 from uuid import uuid4
 
+CLIENT = Path("/etc/posture/client.crt")
 ROOT = Path("/archive")
 SITE = Path("/opt/posture")
 LIMIT = 512 * 1024**2
@@ -39,14 +41,29 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.wfile.write(data)
 
+    def authenticated(self):
+        # Only ingress-nginx can connect. Each virtual host must use its
+        # own identity check. Never accept a forwarded GI header on the
+        # camera host or a certificate header on the GI host.
+        host = self.headers.get("Host")
+        if host == "gi.soyspray.vip":
+            return bool(self.headers.get("X-authentik-uid"))
+        if host != "posture.soyspray.vip" or self.headers.get("ssl-client-verify") != "SUCCESS":
+            return False
+        certificate = unquote(self.headers.get("ssl-client-cert", "")).strip()
+        try:
+            return bool(certificate) and certificate == CLIENT.read_text().strip()
+        except OSError:
+            return False
+
     def route(self):
         path = self.path.split("?")[0]
-        if not self.headers.get("X-authentik-uid") or not path.startswith("/posture/"):
+        if not self.authenticated() or not path.startswith("/posture/"):
             return ""
         return path[9:] or "index.html"
 
     def do_GET(self):
-        if self.path == "/posture" and self.headers.get("X-authentik-uid"):
+        if self.path == "/posture" and self.authenticated():
             self.send_response(302)
             self.send_header("Location", "/posture/")
             self.end_headers()
@@ -72,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if (
             self.route() != "entries"
-            or self.headers.get("Origin") != "https://gi.soyspray.vip"
+            or self.headers.get("Origin") != "https://" + self.headers["Host"]
             or self.headers.get("X-Posture") != "1"
         ):
             return self.reply(403)
