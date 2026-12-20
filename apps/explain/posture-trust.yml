@@ -1,0 +1,65 @@
+---
+- name: Register the public camera trust chain for the posture ingress
+  hosts: kube_control_plane[0]
+  become: true
+  gather_facts: false
+  vars:
+    posture_trust_dir: "{{ lookup('env', 'HOME') }}/.config/soyspray/private/posture"
+    posture_ca: "{{ lookup('file', posture_trust_dir + '/client-ca.crt') }}"
+    posture_leaf: "{{ lookup('file', posture_trust_dir + '/client.crt') }}"
+  tasks:
+    - name: Require public certificates without private material
+      ansible.builtin.assert:
+        that:
+          - posture_ca.startswith('-----BEGIN CERTIFICATE-----')
+          - posture_leaf.startswith('-----BEGIN CERTIFICATE-----')
+          - "'PRIVATE KEY' not in posture_leaf + posture_ca"
+
+    - name: Check client purpose and issuer on the controller
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - verify
+          - -purpose
+          - sslclient
+          - -CAfile
+          - "{{ posture_trust_dir }}/client-ca.crt"
+          - "{{ posture_trust_dir }}/client.crt"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      check_mode: false
+
+    - name: Read the current posture trust anchor
+      kubernetes.core.k8s_info:
+        kubeconfig: /etc/kubernetes/admin.conf
+        kind: Secret
+        namespace: explain
+        name: posture-client-trust
+      register: posture_existing
+      no_log: true
+
+    - name: Refuse implicit device replacement
+      ansible.builtin.assert:
+        that:
+          - >-
+            (posture_existing.resources | length == 0) or
+            (posture_existing.resources[0].data['ca.crt'] == (posture_ca | b64encode) and
+            posture_existing.resources[0].data['client.crt'] == (posture_leaf | b64encode))
+      no_log: true
+
+    - name: Supply only the public certificates
+      kubernetes.core.k8s:
+        kubeconfig: /etc/kubernetes/admin.conf
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: posture-client-trust
+            namespace: explain
+          type: Opaque
+          data:
+            ca.crt: "{{ posture_ca | b64encode }}"
+            client.crt: "{{ posture_leaf | b64encode }}"
+      no_log: true

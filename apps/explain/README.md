@@ -259,3 +259,19 @@ Authentik. Each host accepts writes only from its own origin. Keep the
 NetworkPolicy limited to ingress-nginx and never publish the backend port.
 Run `python -m pytest tests/test_posture_identity.py` from the repository
 root to check identity separation, missing trust inputs and archive writes.
+
+### Camera device access
+
+The private host https://posture.soyspray.vip/posture/ requires mutual TLS.
+Its service selects only recorder pods that support device verification.
+Keep the private client key in the camera browser profile. Do not trust
+the device issuer for server certificates. Place the dedicated issuer and
+leaf public PEM files in the controller's private posture directory as
+`client-ca.crt` and `client.crt`. With the repository environment active run
+`ansible-playbook -i inventory/soycluster/hosts.yml --become --become-user=root --user ubuntu apps/explain/posture-trust.yml`.
+The playbook refuses replacement of a different identity. Missing trust
+must deny device access and leave the GI entry usable. Verify both the
+signed-in GI path and a client-authenticated history read, plus rejection
+without a certificate. Revoke by removing the device ingress and service
+through Git before retiring or rotating the trust input. Roll back the
+device service and pod label together with the digest.
