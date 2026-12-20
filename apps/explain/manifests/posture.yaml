@@ -51,6 +51,7 @@ spec:
   template:
     metadata:
       labels:
+        posture-camera: mtls
         app.kubernetes.io/name: posture
         app.kubernetes.io/part-of: explain
     spec:
@@ -101,6 +102,9 @@ spec:
             drop:
             - ALL
         volumeMounts:
+        - name: client-trust
+          mountPath: /etc/posture
+          readOnly: true
         - name: archive
           mountPath: /archive
         command:
@@ -108,6 +112,13 @@ spec:
         - -B
         - /opt/posture.py
       volumes:
+      - name: client-trust
+        secret:
+          secretName: posture-client-trust
+          optional: true
+          items:
+          - key: client.crt
+            path: client.crt
       - name: archive
         persistentVolumeClaim:
           claimName: posture-sessions
@@ -186,3 +197,50 @@ spec:
             name: posture
             port:
               name: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: posture-device
+spec:
+  selector:
+    app.kubernetes.io/name: posture
+    posture-camera: mtls
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: posture-device
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    external-dns.alpha.kubernetes.io/ingress-hostname-source: annotation-only
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/auth-tls-secret: explain/posture-client-trust
+    nginx.ingress.kubernetes.io/auth-tls-verify-client: "on"
+    nginx.ingress.kubernetes.io/auth-tls-pass-certificate-to-upstream: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 512m
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "120"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - posture.soyspray.vip
+      secretName: posture-device-tls
+  rules:
+    - host: posture.soyspray.vip
+      http:
+        paths:
+          - path: /posture
+            pathType: Prefix
+            backend:
+              service:
+                name: posture-device
+                port:
+                  name: http
