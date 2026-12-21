@@ -13,6 +13,7 @@ import {
     Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { penIron } from './soldering/props.js';
 import { m126 } from './soldering/m126.js';
 
 const steel = 0x8493a1,
@@ -137,26 +138,14 @@ function jaws(strip) {
     tool.userData.open = (a) => halves.forEach((h, i) => (h.rotation.y = (i ? 1 : -1) * a));
     return tool;
 }
-function handpiece() {
-    const g = new Group();
-    // Axial sections run from a tinned chisel to a flexible strain relief.
-    for (const [a, b, r, t, c] of [
-        [2, 11, 0.72, 2, bright],
-        [11, 27, 2, 2.4, steel],
-        [27, 32, 3, 3, dark],
-        [32, 44, 3.3, 3.3, steel],
-        [44, 48, 6, 6, gold],
-        [48, 55, 8, 7, dark],
-        [55, 96, 7, 6, 0x174556],
-        [96, 134, 6, 5, dark],
-        [134, 154, 4, 2, 0x343943],
-        [154, 204, 1.6, 1.6, dark],
-    ]) {
-        pin(g, c, (a + b) / 2, 0, 0, t, b - a, r).rotation.z = -Math.PI / 2;
-    }
-    block(g, bright, 1, 0, 0, 2, 0.68, 1.6, 0.16);
-    for (let x = 56; x < 85; x += 2.4) pin(g, 0x123340, x, 0, 0, 7.15 - (x - 55) / 42, 0.95).rotation.z = Math.PI / 2;
-    for (let x = 135; x < 152; x += 3) pin(g, dark, x, 0, 0, 4.45 - (x - 135) / 10, 1.35).rotation.z = Math.PI / 2;
+// The CXG asset is in metres, unlike the millimetre-scale bench props.
+function cxg() {
+    const g = penIron();
+    const cord = new Group();
+    cord.scale.setScalar(0.001);
+    cord.position.copy(g.userData.back);
+    line(cord, dark, 1.65, [0, 0, 0], [13, 0, 0], [37, -4, -6], [65, -10, -22]);
+    g.add(cord);
     return g;
 }
 function board() {
@@ -173,6 +162,7 @@ function board() {
     return g;
 }
 export function workshop(cast) {
+    cast.add('iron', cxg());
     const meter = m126();
     meter.g.position.set(0, 0, 0);
     meter.g.userData.set = meter.set;
@@ -180,7 +170,6 @@ export function workshop(cast) {
         multimeter: meter.g,
         stripper: jaws(true),
         cutters: jaws(false),
-        iron: handpiece(),
         canL: motor(),
         canR: motor(),
         canT: motor(),

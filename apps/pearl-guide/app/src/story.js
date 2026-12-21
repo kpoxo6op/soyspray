@@ -111,12 +111,12 @@ const buy = lesson(
             () => [tag('example boards', v3(0, 0.006, 0), 'b')],
         ),
         step(
-            'Inspect the unplugged iron. Seat the tip cold. Check the stand holds the handle with the tip clear.',
-            { ...table, t: [0.072, 0.01, 0], p: [0.072, 0.31, 0.15] },
+            'Keep the CXG E60WT unplugged. Check the fitted tip is secure and the stand holds the hot end clear.',
+            { ...table, t: [0.11, 0.015, 0], p: [0.11, 0.43, 0.19], minAspect: 1.06 },
             (S) => {
-                S.a('iron').show().at(-0.012, 0.016, 0.028).turn(0.3);
+                S.a('iron').show().at(-0.012, 0.016, 0.045).turn(0.36);
             },
-            () => [tag('adjustable iron', v3(0.056, 0.016, 0.007))],
+            () => [tag('CXG E60WT', v3(0.137, 0.028, -0.011)), tag('fitted tip', v3(0.003, 0.016, 0.04), 'b')],
         ),
         step(
             'Clip a spare board by two bare edges. Check it stays still under light pressure. Keep metal off the pads.',
@@ -340,9 +340,9 @@ const wire = lesson(
 );
 const solder = {
     id: 'solder',
-    title: 'Solder a practice pad',
+    title: 'Fine soldering on a spare board',
     goal: 'Use one spare driver. Keep the other four untouched.',
-    work: 'No power on the board',
+    work: 'Fine work · check tip clearance first',
     bench: true,
     beats: [
         {
@@ -368,7 +368,25 @@ const solder = {
             labels: (S) => [tag('2 mm', S.a('wireP').obj.userData.copper)],
         },
         step(
-            'Set the iron for the solder alloy. Clean the tip and add a thin coat of solder. Return it to the stand.',
+            'With the CXG cold, check the tip reaches one pad and wire together. If it touches a neighbour, wait for a finer tip.',
+            { p: [0.012, 0.027, 0.029], t: [0, 0.005, 0], fov: 31 },
+            (S, u) => {
+                const board = S.a('driver1').show().at(0, MAT_Y, 0);
+                board.obj.updateMatrixWorld(true);
+                const pad = S.node('driver1', 'A driver VIN').getWorldPosition(new Vector3());
+                board.at(-pad.x, MAT_Y, -pad.z);
+                S.a('wireP')
+                    .show()
+                    .at(0.029, pad.y + 0.0003, 0)
+                    .turn(Math.PI);
+                S.a('iron')
+                    .show()
+                    .at(0.0004, pad.y + 0.00065 + 0.007 * (1 - action(u)), 0)
+                    .turn(-0.42, 0, 0.77);
+            },
+        ),
+        step(
+            'Keep the board unpowered. With the iron cold and unplugged, secure the chosen tip. Heat, clean and tin it.',
             detail,
             (S, u) => {
                 S.a('iron').show().at(0, 0.015, 0).turn(-0.4, 0, 0.4);
@@ -376,14 +394,6 @@ const solder = {
                     .show()
                     .at(-0.018 * (1 - action(u)), 0.015, 0)
                     .turn(Math.PI, 0, 0.28);
-            },
-        ),
-        step(
-            'Tin the wire. Touch the iron to the copper and feed a little solder from the side. Keep strands visible.',
-            { ...detail, p: [0.007, 0.041, 0.054] },
-            (S, u) => {
-                S.a('wireP').show().at(-0.029, 0.012, 0);
-                heat(S, u, [0, 0.012, 0]);
             },
         ),
         {
@@ -445,11 +455,36 @@ const divider = lesson(
     'divider',
     'Join two resistors',
     'A and C are the free ends. B is the midpoint. Keep this sample isolated.',
-    'Bench · kΩ',
+    'Current tip · loose leads only',
     [
+        step(
+            'Work on loose wire and resistors only. Use glasses, a stable stand and fume extraction. Keep USB and the cell away.',
+            close,
+            (S) => pair(S, 0.005),
+        ),
+        step(
+            'Set the CXG for your solder alloy. Clean the tip. Feed a little solder onto its working face and park it.',
+            detail,
+            (S, u) => {
+                S.a('iron').show().at(0, 0.015, 0).turn(-0.4, 0, 0.4);
+                S.a('feed')
+                    .show()
+                    .at(-0.018 * (1 - action(u)), 0.015, 0)
+                    .turn(Math.PI, 0, 0.28);
+            },
+        ),
+        step(
+            'Rest the side of the tip on bare copper. Feed solder to the strands. Lift the solder first, then the iron.',
+            { ...detail, p: [0.007, 0.041, 0.054] },
+            (S, u) => {
+                S.a('wireP').show().at(-0.029, 0.012, 0);
+                heat(S, u, [0, 0.012, 0]);
+            },
+        ),
+
         {
             d: 10,
-            text: 'Set the board aside. Bring the two inner resistor legs together. Hold them against the bare tap wire.',
+            text: 'Bring the two inner legs together against the tinned tap wire. Keep both outer legs clear.',
             cam: close,
             pose(S, u) {
                 pair(S, 0.005 * (1 - smooth(span(u, 0, 0.36))));
@@ -462,7 +497,7 @@ const divider = lesson(
         },
         {
             d: 10,
-            text: 'Hold the three ends still in the clips. Solder only the centre. Park the iron, let the joint cool and wash hands.',
+            text: 'Clip the three ends still. Heat the centre, feed solder, then lift solder and tip in order. Let the joint cool.',
             cam: macro,
             pose(S, u) {
                 pair(S);
@@ -473,6 +508,12 @@ const divider = lesson(
                 heat(S, u, points[1]);
             },
         },
+        step(
+            'Park and unplug the CXG. Wash hands. Check the cool joint surrounds both legs and the tap without stray strands.',
+            macro,
+            (S) => pair(S, 0, true),
+            () => [tag('B · tap', v3(...points[1]), 'b')],
+        ),
         readPair(
             'With power still out, touch one outside leg and the tap. Expect the first resistor value.',
             0,
@@ -709,7 +750,7 @@ const fit = {
     beats: [
         {
             d: 10,
-            text: 'Find the fit gauge in Bench. Start at the largest round hole. Never force a motor.',
+            text: 'Use spare PETG for the gauge and matching duct. Start at the largest hole. Never force a motor.',
             cam: { minAspect: 1.15, p: [0.006, 0.094, 0.066], t: [0, 0.003, 0], fov: 34 },
             pose(S) {
                 S.a('gauge').show().at(0, MAT_Y, 0);
@@ -1232,24 +1273,24 @@ const finish = lesson(
 export const CHAPTERS = [
     meet,
     buy,
-    meter,
-    wire,
-    solder,
-    divider,
     fit,
     cans,
     fitInside,
     cap,
+    meter,
+    wire,
+    divider,
     connections,
     electronics,
     power,
-    verify,
     float,
+    solder,
+    verify,
     finish,
 ];
 for (const c of [connections, electronics, power, verify, finish]) c.preview = true;
 export const buildTimeline = (chapters = CHAPTERS) => timelineOf(chapters);
 export const GUIDE = {
     title: 'Assemble Pearl',
-    lede: 'Drag to inspect. Pinch to zoom. Use Bench for readings, fit and wiring. Tick each chapter after its check.',
+    lede: 'Start with the pod and motors. Use the fitted CXG tip on loose leads. Fine board work starts in chapter 14.',
 };
