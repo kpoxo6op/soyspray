@@ -1,3 +1,4 @@
+import {annotate} from './src/annotate.mjs';
 import {createHash} from 'node:crypto';
 import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync,copyFileSync,rmSync} from 'node:fs';
 import {resolve,dirname,join,relative,sep} from 'node:path';
@@ -51,6 +52,13 @@ export function build({content=join(app,'content'),out=join(app,'dist'),art=join
  copyFileSync(join(app,'fonts/OFL.txt'),join(out,'assets/fonts/OFL.txt'));
  // Illustrations are cut once by tools/art.py and committed; the build only checks, copies and sizes them.
  // A chapter that declares art must have all six files: three widths, AVIF and WebP, one shape.
+ const engravings=join(app,'engravings');
+ for(const name of readdirSync(engravings)){
+  const body=readFileSync(join(engravings,name));
+  if(!/^handbook-[0-9]{3}\.[0-9a-f]{8}\.webp$/.test(name)||!name.endsWith('.'+hash(body).slice(0,8)+'.webp'))throw new Error('Invalid engraving: '+name);
+  mkdirSync(join(out,'assets/engravings'),{recursive:true});
+  writeFileSync(join(out,'assets/engravings',name),body);
+ }
  assets.art={};
  for(const {book,chapters} of books)for(const c of chapters.filter(c=>c.art)){
   const slug=[c.work,c.part,String(c.chapter).padStart(c.part===null?3:2,'0')].filter(x=>x!==null).join('-'),dir=join(art,book.id),set={avif:[],webp:[]};
@@ -65,9 +73,9 @@ export function build({content=join(app,'content'),out=join(app,'dist'),art=join
   assets.art[`${book.id}/${refOf(c)}`]=set;
  }
  const pages={'/':shelf(books,assets),'/404.html':notFound(assets)};
- for(const data of books){Object.assign(pages,otherPages({...data,assets}));for(const c of data.chapters)pages[`${data.book.base}${refOf(c)}/`]=chapterPage(c,data.book,data.glossary,data.chapters,assets);}
+ for(const data of books){const chapters=annotate(data.chapters,true);Object.assign(pages,otherPages({...data,assets}));for(const c of chapters)pages[`${data.book.base}${refOf(c)}/`]=chapterPage(c,data.book,data.glossary,chapters,assets);}
  if(books.every(b=>b.ru)){const T=strings.ru,rb=books.map(b=>b.ru);pages['/ru/']=shelf(rb,assets,T);
-  for(const data of rb){Object.assign(pages,otherPages({...data,assets,T}));for(const c of data.chapters)pages[`${data.book.base}${refOf(c)}/`]=chapterPage(c,data.book,data.glossary,data.chapters,assets,T);}}
+  for(const data of rb){const chapters=annotate(data.chapters,false);Object.assign(pages,otherPages({...data,assets,T}));for(const c of chapters)pages[`${data.book.base}${refOf(c)}/`]=chapterPage(c,data.book,data.glossary,chapters,assets,T);}}
  for(const [url,html] of Object.entries(pages)){const p=join(out,url.slice(1)+(url.endsWith('/')?'index.html':''));mkdirSync(dirname(p),{recursive:true});writeFileSync(p,html);}
  return {out,pages:Object.keys(pages).length};
 }

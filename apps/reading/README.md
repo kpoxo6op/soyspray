@@ -20,6 +20,13 @@ negations, connectors and numbers. Glossary links still open definitions.
 The choice follows the reader between chapters and languages in this browser.
 Press the same button again to return to the book layout.
 
+Glosses appear once per book in reading order, independently in each language.
+English vocabulary in `app/src/vocabulary.psv` groups related spellings on
+the left of the pipe and gives their meaning on the right. Authored glosses
+take precedence. The full Handbook uses additional transparent WebP prints
+in `app/engravings`. Their filenames include the first eight SHA-256 digits.
+Deploy the matching reader image and private page archive together.
+
 ## Adding a chapter
 
 Follow the JSON schema in the reader design spec, section 9. The executable
