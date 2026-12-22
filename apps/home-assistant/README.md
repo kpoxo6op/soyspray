@@ -86,6 +86,46 @@ same URL. Its last stored copy is kept privately on the laptop; delete the
 storage entry before a YAML dashboard takes over its URL, because removing a
 shadowed storage entry later also unregisters the YAML panel until restart.
 
+## RuView occupancy trial
+
+The two trial automations start disabled on every Home Assistant restart.
+The [RuView MQTT publisher](https://github.com/ruvnet/RuView/blob/main/docs/integrations/home-assistant.md)
+and CSI receivers are separate prerequisites. No receiver firmware or publisher
+is installed by these manifests. Never send a simulator to the household broker.
+
+1. Use real ESP32 CSI inputs, node 1 near the bed and node 2 in the living
+   room. Connect the publisher to the private MQTT broker with
+   `--source esp32 --mqtt --mqtt-client-id rooms --privacy-mode` and the
+   default discovery prefix. Keep credentials outside Git. Confirm that each
+   node reports its own classification and confidence. Missing node fields
+   can fall back to the room aggregate.
+2. In Home Assistant, listen to
+   `homeassistant/sensor/wifi_densepose_rooms-node1/presence_score/state`
+   and the corresponding `rooms-node2` topic. Verify fresh UTC `ts` and
+   numeric `score_pct` readings about once per second. The trial treats 70–100
+   as occupied, zero as vacant and other values as unknown. A sample must be
+   less than five seconds old. Ten seconds of silence makes the sensor
+   unavailable. Disconnect each receiver separately and stop the publisher
+   to verify this before enabling controls.
+3. Watch `binary_sensor.ruview_bedside` and
+   `binary_sensor.ruview_living_room` in History. Compare an empty room,
+   walking past, lying still, watching TV without moving and a second viewer
+   staying behind. Repeat with the fan running. Check for interference
+   between floors. These sensors cannot identify an individual. Bedside
+   presence alone cannot establish bed occupancy. If it responds to other
+   locations, use a dedicated bed sensor for the fan triggers.
+4. Only after validation, enable one trial at a time in Automations.
+   The fan follows 30 seconds of occupancy or two minutes of vacancy,
+   including after signal recovery. This can override manual control.
+   The TV turns off after five minutes of continuous vacancy following
+   occupancy. Only an automation-initiated shutdown followed by an observed
+   off state arms a 30-minute return window. Return for 15 seconds to wake
+   the TV. A manual power change during the wait or lost readings cancel
+   wake-up. Playback position depends on the TV app.
+
+Disable the trials to cancel pending actions and restore appliance settings
+manually. Expose only validated occupancy entities to Assist if needed.
+
 ## Bedroom fan
 
 The Home card gives direct access to off and the three attainable speeds.

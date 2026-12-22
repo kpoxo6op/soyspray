@@ -54,6 +54,35 @@ data:
       roles:
         admin: cluster-admins
 
+    # Only fresh, non-retained confidence samples. Never use retained presence
+    # as proof of occupancy after a disconnect.
+    mqtt:
+      binary_sensor:
+        - name: RuView bedside
+          unique_id: ruview_bedside_trial
+          device_class: occupancy
+          state_topic: homeassistant/sensor/wifi_densepose_rooms-node1/presence_score/state
+          expire_after: 10
+          value_template: &ruview_occupancy >-
+            {% set sample = value | from_json({}) %}
+            {% set score = sample.get('score_pct') if sample is mapping else none %}
+            {% set ts = as_timestamp(sample.get('ts'), 0) if sample is mapping else 0 %}
+            {% if score is not number or score is boolean or not 0 <= now().timestamp() - ts < 5 %}
+              None
+            {% elif score == 0 %}
+              OFF
+            {% elif 70 <= score <= 100 %}
+              ON
+            {% else %}
+              None
+            {% endif %}
+        - name: RuView living room
+          unique_id: ruview_living_room_trial
+          device_class: occupancy
+          state_topic: homeassistant/sensor/wifi_densepose_rooms-node2/presence_score/state
+          expire_after: 10
+          value_template: *ruview_occupancy
+
     input_boolean:
       irrigation_enabled_a:
         name: Garden irrigation A commissioned
@@ -132,6 +161,83 @@ data:
     script: !include scripts.yaml
     scene: !include scenes.yaml
   automations.yaml: |
+    - id: ruview_bedside_fan_trial
+      alias: RuView bedside fan trial
+      initial_state: false
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.ruview_bedside
+          to: "on"
+          for: "00:00:30"
+          id: occupied
+        - trigger: state
+          entity_id: binary_sensor.ruview_bedside
+          to: "off"
+          for: "00:02:00"
+          id: vacant
+      actions:
+        - if: "{{ trigger.id == 'occupied' }}"
+          then:
+            - condition: state
+              entity_id: fan.bedroom_fan
+              state: "off"
+            - action: fan.turn_on
+              target:
+                entity_id: fan.bedroom_fan
+          else:
+            - condition: state
+              entity_id: fan.bedroom_fan
+              state: "on"
+            - action: fan.turn_off
+              target:
+                entity_id: fan.bedroom_fan
+
+    - id: ruview_living_room_tv_trial
+      alias: RuView living room TV trial
+      initial_state: false
+      mode: single
+      triggers:
+        - trigger: state
+          entity_id: binary_sensor.ruview_living_room
+          from: "on"
+          to: "off"
+          for: "00:05:00"
+      conditions:
+        - condition: state
+          entity_id: media_player.living_room_tv
+          state: ["on", playing, paused, idle, buffering]
+      actions:
+        - action: media_player.turn_off
+          target:
+            entity_id: media_player.living_room_tv
+        - wait_template: "{{ is_state('media_player.living_room_tv', 'off') }}"
+          timeout: "00:00:30"
+          continue_on_timeout: false
+        # Restore only within the same absence. Cancel on manual use or
+        # loss of the sensor. A restart also discards this wait.
+        - condition: state
+          entity_id: binary_sensor.ruview_living_room
+          state: "off"
+        - wait_for_trigger:
+            - trigger: state
+              entity_id: binary_sensor.ruview_living_room
+              to: "on"
+              for: "00:00:15"
+              id: returned
+            - trigger: state
+              entity_id: binary_sensor.ruview_living_room
+              to: [unknown, unavailable]
+            - trigger: state
+              entity_id: media_player.living_room_tv
+              from: "off"
+          timeout: "00:30:00"
+          continue_on_timeout: false
+        - condition: template
+          value_template: "{{ wait.trigger.id == 'returned' }}"
+        - action: media_player.turn_on
+          target:
+            entity_id: media_player.living_room_tv
+
     - id: local_garden_irrigation
       alias: Garden irrigation
       use_blueprint:
