@@ -35,7 +35,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: unpack
-          image: &reader ghcr.io/kpoxo6op/reading@sha256:be60878477ebdea906f2e3504d058054d17f8144b3f5a775b05e3013dd0d60f4
+          image: &reader ghcr.io/kpoxo6op/reading@sha256:d8f528aa5bddb1392a833e0a12bab915b0bf95a66eca37bd74261d1b2d708cb2
           command: ["/bin/sh", "-ec"]
           args:
             - |
@@ -44,7 +44,7 @@ spec:
               cp -R /usr/share/nginx/html/assets /pages/assets
           env:
             - name: PAGES_SHA256
-              value: 4569b316c1fdca46773727d72dc2c55dc696a163c16e1b64dc528531ed1f3b9e
+              value: 4296df128125e1ac6be81fd43dc735fac969eb7bf30a3bf7302a54f7162e6431
           securityContext: &restricted
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -93,7 +93,7 @@ spec:
             sizeLimit: 16Mi
         - name: input
           secret:
-            secretName: reading-pages-4569b316c1fd
+            secretName: reading-pages-4296df128125
         - name: pages
           emptyDir:
             medium: Memory
