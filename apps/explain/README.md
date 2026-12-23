@@ -280,4 +280,4 @@ device service and pod label together with the digest.
 
 Open /balloons/ on a WebGL2 device. Select a tube group, rotate with a drag,
 pinch to zoom and use the slider to inspect each joint. The illustrated layout
-uses three six-socket hubs. Lengths are relative and colours identify parts.
+uses four six-socket hubs. Lengths are relative and colours identify parts.
