@@ -109,6 +109,7 @@ export async function extractGuides() {
         start: exhibits.slice(0,i).reduce((seconds, shape) => seconds + shape.length, 0), length: e.length,
       })),
     },
+    JSON.parse(readFileSync(resolve(here, '../balloons/guide.json'), 'utf8')),
   ];
 }
 

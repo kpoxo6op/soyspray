@@ -45,7 +45,7 @@ for (const prefix of ['', 'en', 'ru']) {
   writeFileSync(resolve(folder, 'index.html'), html);
 }
 
-for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius', 'posture']) {
+for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius', 'posture', 'balloons']) {
   const destination = resolve(out, guide);
   mkdirSync(destination, { recursive: true });
   await build({
