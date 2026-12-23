@@ -1035,5 +1035,61 @@
     "length": 96
    }
   ]
+ },
+ {
+  "slug": "balloons",
+  "title": "Стойка на 19 шаров",
+  "summary": "Разложи трубки по длине и собери три яруса в 3D.",
+  "path": "/balloons/",
+  "store": "explain.balloons.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "parts",
+    "title": "Какая трубка куда",
+    "section": "Детали"
+   },
+   {
+    "id": "stem",
+    "title": "Основание и три яруса",
+    "section": "Стойка"
+   },
+   {
+    "id": "pair",
+    "title": "Короткая + средняя",
+    "section": "Ветки"
+   },
+   {
+    "id": "socket",
+    "title": "Маленькое гнездо",
+    "section": "Ветки"
+   },
+   {
+    "id": "tier",
+    "title": "Шесть мест по кругу",
+    "section": "Ветки"
+   },
+   {
+    "id": "repeat",
+    "title": "Ещё два яруса",
+    "section": "Стойка"
+   },
+   {
+    "id": "top",
+    "title": "Две толстые на макушку",
+    "section": "Стойка"
+   },
+   {
+    "id": "cup",
+    "title": "Чашка и узел",
+    "section": "Шары"
+   },
+   {
+    "id": "finish",
+    "title": "Все 19 шаров",
+    "section": "Шары"
+   }
+  ]
  }
 ]

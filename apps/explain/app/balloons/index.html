@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>19 шаров · Сборка в 3D</title>
+<link rel="stylesheet" href="app.css">
+<body>
+<main>
+<header><a href="/ru/">‹ Все гайды</a><b>19 ШАРОВ</b><select id="steps" aria-label="Шаг"></select></header>
+<div id="track"></div>
+<h1 id="heading"></h1>
+<div id="stage"><canvas aria-label="Модель стойки. Вращай пальцем, приближай двумя."></canvas>
+<div id="views"><button id="above">Сверху</button><button id="reset">Сброс</button></div>
+<span id="hint">Вращай пальцем · Масштаб двумя</span></div>
+<section>
+<div id="choices"></div>
+<p id="note" aria-live="polite"></p>
+<div id="timeline"><button id="play">↻ Повтор</button><input aria-label="Ход сборки" type="range" min="0" max="100" value="100"></div>
+<nav><button id="back">← Назад</button><button id="next">Дальше →</button></nav>
+</section>
+</main>
+<script src="app.js"></script></body></html>
