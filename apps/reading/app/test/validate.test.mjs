@@ -36,7 +36,7 @@ const cases = [
  ['three dots',c=>c.carry='Pause...',/ASCII punctuation/],
  ['double space',c=>c.carry='Pause  first.',/double spaces/],
  ['HTML',c=>c.carry='<b>Pause</b>',/HTML tags/],
- ['length',c=>c.carry='word '.repeat(16)+'word',/exceeds 16/],
+ ['length',c=>c.carry='word '.repeat(75)+'word',/exceeds 75/],
  ['reference structure',c=>c.seeAlso[0].ref='handbook/54',/outside book/],
  ['inline reference structure',c=>c.questions[0]='Read ((handbook/54)).',/outside book/],
  ['unknown theme',c=>c.themes=['other'],/unknown theme/],
