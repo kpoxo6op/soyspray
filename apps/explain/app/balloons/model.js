@@ -66,7 +66,7 @@ function hub(g,empty){
 }
 
 // Each moving group starts one displacement away and seats at progress 1.
-export function model(root,step,choice){
+export function model(root,step,choice,tierIndex){
   const moves=[];
   function slide(g,distance,delay=0,end=1){
     const fixed=g.position.y;
@@ -77,9 +77,9 @@ export function model(root,step,choice){
   }
   let frame=[0,0,40,48,.24];
   if(step===0){
-    frame=[0,17,34,44,.18];
-    let x=-14;
-    [2,6,12,9].forEach((n,i)=>{
+    frame=[0,17,41,44,.18];
+    let x=-18;
+    [2,6,18,12].forEach((n,i)=>{
       for(let j=0;j<n;j++){
         const r=i===0?.72:.32;
         const tube=rod(root,0,[33,34,28.5,19.5][i],r,colors[i],x,0,true);
@@ -133,22 +133,22 @@ export function model(root,step,choice){
   }else{
     const single=step===4;
     const full=step===8;
-    frame=single?[0,22,44,64,.32]:full?[0,86,66,202,.12]:step===1?[0,48,33,126,.19]:[0,69,48,166,.17];
+    frame=single?[0,22,44,64,.32]:full?[0,105,66,244,.12]:step===1?[0,66,33,164,.19]:[0,83,48,200,.17];
     if(!single){
       rod(root,0,2,10,white);
       rod(root,2,2,1.6,white);
     }
-    for(let j=0;j<(single?1:3);j++){
+    for(let j=0;j<(single?1:4);j++){
       const tier=group(root,0,single?0:31+29*j);
       if(!single)rod(tier,-29,29,.98,white);
-      if(step===1)slide(tier,7*(j+1),j*.28,j*.28+.42);
-      hub(tier,j===2);
+      if(step===1)slide(tier,7*(j+1),j*.22,j*.22+.34);
+      hub(tier,j===3);
       for(let i=0;i<6;i++){
         const angle=i*turn/6;
         const slot=socket(tier,angle,false);
         if(step===1)continue;
         const arm=group(slot,0,.3);
-        const length=[48,34,48,28.5,48,34][i];
+        const length=i%2===0 ? 48 : ((single?tierIndex:j)<2 ? 34 : 28.5);
         arm.quaternion.setFromUnitVectors(yAxis,new T.Vector3(.32*Math.sin(angle),1,.32*Math.cos(angle)).normalize());
         if(length===48){
           rod(arm,0,19.5,.32,short);
@@ -157,22 +157,22 @@ export function model(root,step,choice){
         }else rod(arm,0,length,.32,length===34?long:medium);
         cup(arm,length);
         if(single || step===5){
-          const start=single?i*.13:j*.29;
+          const start=single?i*.13:j*.22;
           slide(arm,9,start,start+.34);
           moves.push(t=>arm.visible=t>=start);
         }
         if(full){
           const b=group(arm,0,length);
           balloon(b,1,7.8,i%2?'#ffb845':'#ff5187');
-          moves.push(t=>b.scale.setScalar(T.MathUtils.clamp((t*22-(j*6+i))/4,0,1)));
+          moves.push(t=>b.scale.setScalar(T.MathUtils.clamp((t*28-(j*6+i))/4,0,1)));
         }
       }
-      if(full && j===2){
+      if(full && j===3){
         rod(tier,0,66,.72,thick);
         cup(tier,66,true);
         const b=group(tier,0,68);
         balloon(b,0,10,'#ff5187');
-        moves.push(t=>b.scale.setScalar(T.MathUtils.clamp((t*22-18)/4,0,1)));
+        moves.push(t=>b.scale.setScalar(T.MathUtils.clamp((t*28-24)/4,0,1)));
       }
     }
   }
