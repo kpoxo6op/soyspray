@@ -10,6 +10,8 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
@@ -38,7 +40,7 @@ final class TileView extends View {
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint subtitlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint subtitlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
     private boolean lifted;
 
@@ -70,11 +72,9 @@ final class TileView extends View {
         ring.setColor(0xF2FFFFFF);
         mark.setColor(Color.WHITE);
         titlePaint.setColor(Color.WHITE);
-        titlePaint.setTextSize((shape == Shape.WIDE ? 21 : 15) * dp);
         titlePaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titlePaint.setTextAlign(shape == Shape.SQUARE ? Paint.Align.CENTER : Paint.Align.LEFT);
         subtitlePaint.setColor(0xD9FFFFFF);
-        subtitlePaint.setTextSize(13 * dp);
         subtitlePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -96,6 +96,12 @@ final class TileView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         box.set(0, 0, w, h);
+        if (shape == Shape.WIDE) {
+            titlePaint.setTextSize(Math.min(21 * dp, h * 0.25f));
+            subtitlePaint.setTextSize(Math.min(13 * dp, h * 0.17f));
+        } else {
+            titlePaint.setTextSize(Math.min(15 * dp, w * 0.19f));
+        }
         fill.setShader(new LinearGradient(0, 0, w, h, from, to, Shader.TileMode.CLAMP));
         gloss.setShader(new LinearGradient(0, 0, 0, h * 0.55f, 0x2EFFFFFF, 0x00FFFFFF,
                 Shader.TileMode.CLAMP));
@@ -117,11 +123,16 @@ final class TileView extends View {
         canvas.drawRoundRect(box, radius, radius, fill);
         canvas.drawRoundRect(box, radius, radius, gloss);
         if (shape == Shape.WIDE) {
-            float pad = 18 * dp;
-            glyphAt(canvas, pad, pad, 30 * dp);
-            canvas.drawText(title, pad, h - pad - (subtitle != null ? 19 * dp : 0), titlePaint);
+            // The row shrinks as apps are added. Reserve a separate column for the live icon.
+            float pad = 0.11f * h;
+            float icon = 0.28f * h;
+            float left = pad + icon + 0.08f * h;
+            glyphAt(canvas, pad, (h - icon) / 2, icon);
+            canvas.drawText(title, left, h * (subtitle == null ? 0.59f : 0.47f), titlePaint);
             if (subtitle != null) {
-                canvas.drawText(subtitle, pad, h - pad, subtitlePaint);
+                String channel = TextUtils.ellipsize(subtitle, subtitlePaint, w - left - pad,
+                        TextUtils.TruncateAt.END).toString();
+                canvas.drawText(channel, left, h * 0.73f, subtitlePaint);
             }
         } else {
             float size = w * 0.40f;
