@@ -2,8 +2,9 @@
 
 The living-room TV's home screen. ОТВ Прим plays live behind everything, muted,
 with what is on now (title, times and a progress line) and what is next. Below
-sit eight tiles: Watch live, Guide, Jellyfin, YouTube (SmartTube), Twitch
-(SmartTwitchTV), AI TV (fal.live) Crossover (`apps/crossover-tv`) and Explain (the explainer catalog in TV Bro). The row
+sit nine tiles. Watch live and Guide come first, followed by PEARL, Jellyfin,
+YouTube (SmartTube), Twitch (SmartTwitchTV), AI TV (fal.live), Crossover
+(`apps/crossover-tv`) and Explain (the explainer catalog in TV Bro). The row
 shrinks in proportion when its tiles would not fit between the margins. The Jellyfin tile opens Moonfin, a customizable client for the same server.
 The official Jellyfin app stays in Apps and handles the guide fallback. A
 clock and small Apps and Settings buttons sit top right. It replaces the Google home screen, which stays
@@ -31,6 +32,10 @@ MediaTek chip. The video stops while another app is open.
 
 Change the tiles in `Tiles.java` (`ROW`) and the featured channel in
 `Live.java` (`FEATURED`, a catalog slug). A missing app makes its tile shake.
+
+From Watch live, press Right twice and OK to open the separately installed
+PEARL chapter player (`studio.pearl.chapters`). The player owns its media
+session. The launcher stores no video, playback URL or credentials.
 
 Voice control can open a direct catalog channel full screen with sound:
 
