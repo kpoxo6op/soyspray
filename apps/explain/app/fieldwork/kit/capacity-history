@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Read historical CPU reservations and availability from Soyspray or the saved run."""
+import argparse
+from datetime import datetime, timedelta
+import json
+from pathlib import Path
+import subprocess
+from urllib.parse import urlencode
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--live', action='store_true', help='repeat the queries against the cluster')
+options = parser.parse_args()
+path = Path(__file__).parent / 'evidence/capacity-history.json'
+data = json.loads(path.read_text())
+
+def query(expression, at):
+    params = urlencode({'query': expression, 'time': at.isoformat()})
+    url = '/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy/api/v1/query?' + params
+    value = json.loads(subprocess.check_output(['kubectl', 'get', '--raw', url]))['data']['result']
+    return float(value[0]['value'][1]) if value else None
+
+print('AUCKLAND          CPU REQUEST     AVAILABLE COPIES')
+for row in data['points']:
+    stamp = datetime.fromisoformat(row['at'])
+    cpu, copies = (query(q, stamp) for q in data['queries']) if options.live else (row['cores'], row['copies'])
+    reservation = 'no sample' if cpu is None else f'{cpu * 1000:.0f}m'
+    available = 'no sample' if copies is None else f'{copies:.0f}'
+    print(f'{stamp:%d %b %H:%M}      {reservation:<15} {available}')

@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: install-gi-sentences
-          image: ghcr.io/kpoxo6op/gi-voice@sha256:d426f60337a7d369e8aa7259f1ae77a6e986ce0b1ea4a17877d5f09adb4435c9
+          image: ghcr.io/kpoxo6op/gi-voice@sha256:0fee06af7064a697ced0adeae45c355249cb4deac42f7622e6d3412f5698fcbb
           command: [python3, -c]
           args:
             - |

@@ -54,3 +54,10 @@ Do not merge or deploy automatically.
 Run `make check APP=domain-health` locally and review the image workflow result.
 Docker is needed only for the native image checks; GitHub runs them when it is
 unavailable locally. Roll back the digest and dependent configuration together.
+
+The domain-health namespace enforces the Kubernetes v1.35 restricted pod
+profile. Bootstrap reads the labels from `namespace.yaml`. To update an existing
+namespace from the control laptop, select the Soyspray kubeconfig and run
+`ansible-playbook apps/domain-health/namespace-policy.yml`. This updates the
+namespace labels without restarting the exporter. Check a server-side dry run
+of its current pod template before changing the policy version.

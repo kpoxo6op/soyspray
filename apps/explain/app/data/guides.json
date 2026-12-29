@@ -280,8 +280,8 @@
  },
  {
   "slug": "pearl",
-  "title": "Pearl, stage 0",
-  "summary": "Buy the kit, print the pod, learn to solder and float the first orb of the indoor helium camera robot.",
+  "title": "Pearl assembly",
+  "summary": "Build the indoor blimp step by step. Check the meter, fit the pod, trace the wiring and measure lift.",
   "path": "/pearl/",
   "store": "pearl.stage0.done",
   "link": "id",
@@ -289,58 +289,130 @@
    {
     "id": "meet",
     "title": "Meet Pearl",
-    "section": "Stage 0",
+    "section": "Assembly",
     "start": 0,
-    "length": 52,
-    "goal": "What you are building, in half a minute."
+    "length": 18,
+    "goal": "One orb, two steering motors and a lift motor."
    },
    {
     "id": "buy",
-    "title": "Buy the kit",
-    "section": "Stage 0",
-    "start": 52,
-    "length": 36,
-    "goal": "Everything came by post except a few things still to buy."
-   },
-   {
-    "id": "load",
-    "title": "Load the printer",
-    "section": "Stage 0",
-    "start": 88,
-    "length": 104,
-    "goal": "Feed the leftover PETG into your P1S and print one side duct."
+    "title": "Lay out the tools",
+    "section": "Assembly",
+    "start": 18,
+    "length": 50,
+    "goal": "Keep the battery, USB cable and propellers away from the work area."
    },
    {
     "id": "print",
-    "title": "Print the pod",
-    "section": "Stage 0",
-    "start": 192,
-    "length": 63,
-    "goal": "Six parts on your P1S, weighed and test-fitted."
+    "title": "Dry-fit the pod",
+    "section": "Assembly",
+    "start": 68,
+    "length": 80,
+    "goal": "Match a motor to a duct, route the leads and check the hatch without power."
    },
    {
-    "id": "solder",
-    "title": "Solder the switched lead",
-    "section": "Stage 0",
-    "start": 255,
-    "length": 38,
-    "goal": "Put a switch in a spare battery lead, add a divider, and check both with the meter."
-   },
-   {
-    "id": "float",
-    "title": "Float the orb",
-    "section": "Stage 0",
-    "start": 293,
-    "length": 67,
-    "goal": "Fill one balloon and measure what it can lift. This decides the pod."
+    "id": "motors",
+    "title": "Seat the motors",
+    "section": "Assembly",
+    "start": 148,
+    "length": 50,
+    "goal": "Check each can and lead pair separately. Leave shafts bare."
    },
    {
     "id": "spin",
-    "title": "Spin a fan",
-    "section": "Stage 0",
-    "start": 360,
-    "length": 52,
-    "goal": "Solder a motor, fit it in a printed duct and weigh its push."
+    "title": "Fit the electronics tray",
+    "section": "Assembly",
+    "start": 198,
+    "length": 66,
+    "goal": "Use two board blanks and the orange cell blank. Support the loose parts."
+   },
+   {
+    "id": "lock",
+    "title": "Check the cap",
+    "section": "Assembly",
+    "start": 264,
+    "length": 27,
+    "goal": "Test the empty shell over the mat. Keep the balloon separate."
+   },
+   {
+    "id": "meter",
+    "title": "Read the meter",
+    "section": "Assembly",
+    "start": 291,
+    "length": 39,
+    "goal": "Learn the idle display and the difference between ohms and kilohms."
+   },
+   {
+    "id": "wire",
+    "title": "Prepare a wire",
+    "section": "Assembly",
+    "start": 330,
+    "length": 51,
+    "goal": "Cut and strip a scrap of 28 AWG silicone wire before using any motor leads."
+   },
+   {
+    "id": "divider",
+    "title": "Join two resistors",
+    "section": "Assembly",
+    "start": 381,
+    "length": 91,
+    "goal": "A and C are the free ends. B is the midpoint. Keep this sample isolated."
+   },
+   {
+    "id": "routes",
+    "title": "Trace the motor pairs",
+    "section": "Assembly",
+    "start": 472,
+    "length": 48,
+    "goal": "Use the layout as a circuit diagram. Lines show functions only. Leave the iron off."
+   },
+   {
+    "id": "control",
+    "title": "Plan the control stack",
+    "section": "Assembly",
+    "start": 520,
+    "length": 50,
+    "goal": "Check the controller, camera, antenna and downward sensor against the available space."
+   },
+   {
+    "id": "power",
+    "title": "Check the power path",
+    "section": "Assembly",
+    "start": 570,
+    "length": 50,
+    "goal": "Verify ratings with all sources disconnected."
+   },
+   {
+    "id": "float",
+    "title": "Measure lift if you have helium",
+    "section": "Assembly",
+    "start": 620,
+    "length": 67,
+    "goal": "Optional. Use measured lift to check the mass budget."
+   },
+   {
+    "id": "solder",
+    "title": "Fine soldering on a spare board",
+    "section": "Assembly",
+    "start": 687,
+    "length": 81,
+    "goal": "Use one spare driver. Keep the other four untouched."
+   },
+   {
+    "id": "verify",
+    "title": "Check the assembled circuits",
+    "section": "Assembly",
+    "start": 768,
+    "length": 50,
+    "goal": "Release criteria for the wired pod. Power tests need verified hardware and controls."
+   },
+   {
+    "id": "finish",
+    "title": "Check the complete blimp",
+    "section": "Assembly",
+    "start": 818,
+    "length": 88,
+    "goal": "Review the proposed assembly and restrained tests. Leave this build unpowered."
    }
   ]
  },
@@ -357,46 +429,46 @@
     "title": "Твой перекрёсток",
     "section": "Сборка",
     "start": 0,
-    "length": 34,
-    "goal": "Узнай детали и закрепи первую стойку."
+    "length": 35,
+    "goal": "Закрепи первую из четырёх стоек. Остальные пока отложи."
    },
    {
     "id": "first",
     "title": "Первый шов",
     "section": "Сборка",
-    "start": 34,
-    "length": 241,
+    "start": 35,
+    "length": 303,
     "goal": "Впаяй R1 и R2 в одну стойку."
    },
    {
     "id": "light",
     "title": "Собери четыре стойки",
     "section": "Сборка",
-    "start": 275,
-    "length": 47,
-    "goal": "Проверь Q1, точку индикатора и полярность двенадцати огней."
+    "start": 338,
+    "length": 94,
+    "goal": "Закончи первую стойку, затем собери по очереди ещё три такие же."
    },
    {
     "id": "base",
     "title": "Обратная сторона платы",
     "section": "Сборка",
-    "start": 322,
-    "length": 49,
+    "start": 432,
+    "length": 245,
     "goal": "Установи контроллер и гнездо Micro USB."
    },
    {
     "id": "controls",
     "title": "Ползунок и конденсаторы",
     "section": "Сборка",
-    "start": 371,
-    "length": 29,
+    "start": 677,
+    "length": 40,
     "goal": "Сверь полярность C1 до пайки."
    },
    {
     "id": "mount",
     "title": "Поставь стойки",
     "section": "Сборка",
-    "start": 400,
+    "start": 717,
     "length": 38,
     "goal": "Совмести контактные пары по обе стороны каждой прорези."
    },
@@ -404,7 +476,7 @@
     "id": "power",
     "title": "Первое включение",
     "section": "Сборка",
-    "start": 438,
+    "start": 755,
     "length": 59,
     "goal": "Увидь смену сигналов и отсчёт на всех четырёх цифрах."
    }
@@ -612,6 +684,42 @@
   ]
  },
  {
+  "slug": "prius",
+  "title": "Prius remote start",
+  "summary": "Check starter compatibility, simulate a parked start and build a separate 4G monitor.",
+  "path": "/prius/",
+  "store": "explain.prius.parked.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "range",
+    "title": "Check what the car can do",
+    "section": "Before you spend"
+   },
+   {
+    "id": "parts",
+    "title": "Get a fit and price check",
+    "section": "Before you spend"
+   },
+   {
+    "id": "test",
+    "title": "Prove the starter works",
+    "section": "At the car"
+   },
+   {
+    "id": "link",
+    "title": "Plan the 4G connection",
+    "section": "At the bench"
+   },
+   {
+    "id": "monitor",
+    "title": "Build the independent monitor",
+    "section": "At the bench"
+   }
+  ]
+ },
+ {
   "slug": "network",
   "title": "Network, explained",
   "summary": "Your home network from zero: addresses, the router, the cluster, Tailscale and firewalls, then subnets and monitoring.",
@@ -750,6 +858,47 @@
   ]
  },
  {
+  "slug": "fieldwork",
+  "title": "Waste, Hygiene and Vulnerability Reduction",
+  "summary": "Reclaim CPU for node maintenance and tighten permissions on a running domain monitor.",
+  "path": "/fieldwork/",
+  "store": "explain.fieldwork.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "brief",
+    "title": "TL;DR",
+    "section": "Soyspray"
+   },
+   {
+    "id": "start",
+    "title": "Discover",
+    "section": "Discover"
+   },
+   {
+    "id": "capacity",
+    "title": "Analyse",
+    "section": "Analyse"
+   },
+   {
+    "id": "risk",
+    "title": "Prioritise",
+    "section": "Prioritise"
+   },
+   {
+    "id": "security",
+    "title": "Remediate",
+    "section": "Remediate"
+   },
+   {
+    "id": "usage",
+    "title": "Measure",
+    "section": "Measure"
+   }
+  ]
+ },
+ {
   "slug": "openshift",
   "title": "OpenShift",
   "summary": "Разбери работу кластера по шагам на одном примере.",
@@ -884,6 +1033,62 @@
     "goal": "Through the equator",
     "start": 288,
     "length": 96
+   }
+  ]
+ },
+ {
+  "slug": "balloons",
+  "title": "Стойка на 25 шаров",
+  "summary": "Разложи трубки по длине и собери четыре яруса в 3D.",
+  "path": "/balloons/",
+  "store": "explain.balloons.done",
+  "link": "id",
+  "pacing": "manual",
+  "chapters": [
+   {
+    "id": "parts",
+    "title": "Какая трубка куда",
+    "section": "Детали"
+   },
+   {
+    "id": "stem",
+    "title": "Основание и четыре яруса",
+    "section": "Стойка"
+   },
+   {
+    "id": "pair",
+    "title": "Короткая + средняя",
+    "section": "Ветки"
+   },
+   {
+    "id": "socket",
+    "title": "Маленькое гнездо",
+    "section": "Ветки"
+   },
+   {
+    "id": "tier",
+    "title": "Шесть мест по кругу",
+    "section": "Ветки"
+   },
+   {
+    "id": "repeat",
+    "title": "Четыре яруса",
+    "section": "Стойка"
+   },
+   {
+    "id": "top",
+    "title": "Две толстые на макушку",
+    "section": "Стойка"
+   },
+   {
+    "id": "cup",
+    "title": "Чашка и узел",
+    "section": "Шары"
+   },
+   {
+    "id": "finish",
+    "title": "Все 25 шаров",
+    "section": "Шары"
    }
   ]
  }

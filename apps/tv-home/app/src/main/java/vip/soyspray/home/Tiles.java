@@ -41,6 +41,8 @@ final class Tiles {
     static final Tile[] ROW = {
         new Tile("Watch live", null, WATCH, 0xFFE11D48, 0xFF7A1029, Tiles::live, true),
         new Tile("Guide", null, GUIDE, 0xFF3B4558, 0xFF161B26, Tiles::guide, false),
+        new Tile("PEARL", "studio.pearl.chapters", null, 0xFF087E94, 0xFF0C1C27,
+                Tiles::pearl, false),
         new Tile("Jellyfin", "org.moonfin.androidtv", null, 0xFF4B2FB8, 0xFF0A86C2,
                 Tiles::jellyfin, false),
         new Tile("YouTube", "app.smarttube.fdroid", null, 0xFFE0112B, 0xFF6E0614,
@@ -56,6 +58,18 @@ final class Tiles {
     };
 
     private Tiles() {}
+
+    /** The white envelope and mint gondola from the chapter player's icon. */
+    static void pearl(Canvas canvas, Paint paint, float s) {
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(0.5f * s, 0.37f * s, 0.34f * s, paint);
+        int color = paint.getColor();
+        paint.setColor(0xFF86FADC);
+        canvas.drawRect(0.46f * s, 0.71f * s, 0.54f * s, 0.83f * s, paint);
+        canvas.drawRoundRect(0.31f * s, 0.83f * s, 0.69f * s, 0.95f * s,
+                0.05f * s, 0.05f * s, paint);
+        paint.setColor(color);
+    }
 
     static void play(Canvas canvas, Paint paint, float s) {
         Path path = new Path();

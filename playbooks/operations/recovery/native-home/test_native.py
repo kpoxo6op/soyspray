@@ -20,6 +20,26 @@ spec.loader.exec_module(shared)
 
 
 class NativeHomeTest(unittest.TestCase):
+    def test_offline_scope_keeps_foreign_receiver_checks(self):
+        def active(cmd):
+            return SimpleNamespace(
+                returncode=1 if cmd[-1] == "soyspray-seagate-proxy.socket" else 0
+            )
+
+        with (
+            patch.object(native.subprocess, "run", side_effect=active),
+            patch.object(
+                native, "request", return_value=(403, b"<Error><Code>AccessDenied</Code></Error>")
+            ) as request,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "Immich receiver"):
+                native.check_foreign_endpoints(Mock(), "obsidian", "reader", "writer", False)
+            native.check_foreign_endpoints(Mock(), "obsidian", "reader", "writer", True)
+            self.assertEqual(request.call_count, 2 * (len(native.PROFILES) - 1))
+            request.return_value = (200, b"<ok/>")
+            with self.assertRaisesRegex(RuntimeError, "Foreign receiver"):
+                native.check_foreign_endpoints(Mock(), "obsidian", "reader", "writer", True)
+
     def test_isolated_storage_identities_and_caps(self):
         self.assertEqual(sum(p["gib"] for p in native.PROFILES.values()), 74)
         self.assertEqual(len({p["port"] for p in native.PROFILES.values()}), 5)

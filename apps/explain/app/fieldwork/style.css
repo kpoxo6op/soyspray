@@ -1,0 +1,22 @@
+@import url('report.css');
+main{width:90%;max-width:40em;margin:2.4em auto;font-size:clamp(18px,1.55vw,32px)}
+section{margin-top:2em;padding:2em 0 0}
+h1,h2,h3{margin-top:.6em}
+h1{font-size:2.35em}
+h2{font-size:1.65em}
+h3{font-size:1.15em;letter-spacing:-.015em;margin:1.5em 0 .8em}
+blockquote{margin:1.4em 0;padding-left:1.2em;border-left:3px solid var(--rust);font:1.05em/1.6 Literata,Georgia,serif}
+pre,code{white-space:pre-wrap;overflow-wrap:anywhere;font:.87em/1.55 var(--mono);tab-size:3}
+pre{background:#172221;color:#fff;padding:1.1em;margin:1.5em 0 0;border-radius:.25em;position:relative}
+code{font-size:1em}
+.result{background:#e1ebe4;color:#163c33;margin:0}
+small{color:var(--rust);font-weight:bold}
+.choice{display:grid;gap:.5em}
+.choice button{text-align:left;border:1px solid #959f98;padding:.6em .85em}
+.choice button:hover,.choice button[aria-pressed=true]{background:#1b5146;color:white}
+.why,details{margin-top:1em}
+.why{padding:1em;background:#eeeee3}
+.why p{margin-top:.3em}
+summary{color:var(--pine);cursor:pointer}
+section:last-of-type{margin-bottom:2em}
+@media print{.why[hidden]{display:block}}

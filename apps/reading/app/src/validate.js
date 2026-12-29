@@ -107,8 +107,8 @@ export function validateChapter(c, {book, glossary = {terms:{}}, path, lang = 'e
   if (count*25 > total) warnings.push(`${where}: more than one gloss per 25 words`);
   if (!c.glosses || Array.isArray(c.glosses) || typeof c.glosses !== 'object') fail(where,'invalid glosses');
   for (const [key,g] of Object.entries(c.glosses)) { identifier(key,where+'.glosses'); gloss(g,where+'.'+key,false); if (!used.has(key)) fail(where,`unused gloss ${key}`); }
-  text(c.takeaway,where+'.takeaway',45); text(c.carry,where+'.carry',16);
-  for (const [k,max] of [['takeaway',2],['carry',1]]) if ((c[k].match(/[.!?][’”]?(?:\s|$)/g)||[]).length > max) fail(where,`${k} exceeds ${max} sentences`);
+  text(c.takeaway,where+'.takeaway',45); text(c.carry,where+'.carry',75);
+  for (const [k,max] of [['takeaway',2],['carry',5]]) if ((c[k].match(/[.!?][’”]?(?:\s|$)/g)||[]).length > max) fail(where,`${k} exceeds ${max} sentences`);
   for (const [k,min,max] of [['questions',3,5],['prompts',2,3]]) { list(c[k],min,max,where+'.'+k); c[k].forEach(s => text(s,where+'.'+k)); }
   list(c.exercises,1,2,where+'.exercises');
   for (const e of c.exercises) { shape(e,['title','do','time','doneWhen'],['stopIf'],where+'.exercise'); for (const k of ['title','do','time','doneWhen']) text(e[k],where+'.exercise.'+k); if ('stopIf' in e) text(e.stopIf,where+'.stopIf',20,false,true); }

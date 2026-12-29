@@ -1,0 +1,146 @@
+[
+  {
+    "id": "brief",
+    "title": "How I reclaimed CPU for node maintenance",
+    "body": "I run my websites and family services on three mini PCs at home. Two changes on that Kubernetes cluster show how I approach capacity and security work on OpenShift.",
+    "purpose": "I needed two machines to carry the work of three. Memes, my picture-rating site, reserved more CPU than it used. I also found a permissions rule I could tighten while the domain monitor kept running.",
+    "summary": [
+      [
+        "Capacity",
+        "I cut the Memes CPU reservation from 250m to 100m. That freed 150m against a maintenance shortfall of 79m."
+      ],
+      [
+        "Security",
+        "I made the cluster reject a monitor update that left out its permission limit. The existing monitor stayed up and kept reporting."
+      ]
+    ]
+  },
+  {
+    "id": "start",
+    "title": "Find what the remaining two machines would have to carry.",
+    "body": "I built this rack for three Lenovo mini PCs. Before taking one down for maintenance, I compared the CPU the apps had reserved with the capacity of the other two.",
+    "image": "photos",
+    "after": "The reservations exceeded that capacity by 79 millicores. I checked a month of demand to find an app whose reservation I could safely reduce.",
+    "phase": "Discover",
+    "phaseTitle": "Discover"
+  },
+  {
+    "id": "discover-monitor",
+    "title": "Check what a new monitor release could get away with.",
+    "body": "My domain monitor checks expiry dates and DNS records and sends the readings to Prometheus. Its container already prevented the process from gaining extra Linux privileges. I wanted to know what would happen if a future release left that setting out.",
+    "source": "Kubernetes admission check · before the change",
+    "rows": [
+      {
+        "command": "jq -r '.[0].missing_safeguard' evidence/admission-history.json",
+        "output": "accepted",
+        "highlight": "accepted"
+      }
+    ],
+    "caption": "I submitted the altered configuration as a server-side dry run. Kubernetes accepted it. No test pod started."
+  },
+  {
+    "id": "capacity",
+    "title": "I found 150 millicores to spare on one website.",
+    "body": "Memes is my site for rating pictures. It reserved 250 millicores. Even its busiest minute in a month of Prometheus readings averaged less than half a millicore.",
+    "image": "memes",
+    "after": "At 100 millicores the site would still have room for a busy period. The 150 millicores released would cover the 79 we needed for maintenance.",
+    "diagram": "budget",
+    "link": [
+      "See the alert and the month of readings · #839",
+      "https://github.com/kpoxo6op/soyspray/pull/839"
+    ],
+    "phase": "Analyse",
+    "phaseTitle": "Analyse"
+  },
+  {
+    "id": "risk",
+    "title": "Apply the monitor rule in place. Schedule the website restart.",
+    "body": "The running monitor already met the proposed rule, so I could protect its next release without restarting it. The CPU change would replace the only copy of Memes. I checked its rollout settings before choosing a window.",
+    "source": "Memes · copies and restart behaviour",
+    "rows": [
+      {
+        "command": "kubectl -n memes get deploy memes \\\n  -o custom-columns=SITE:.metadata.name,COPIES:.spec.replicas,UPDATE:.spec.strategy.type",
+        "output": "SITE    COPIES   UPDATE\nmemes   1        Recreate",
+        "highlight": "Recreate"
+      }
+    ],
+    "caption": "There was only one copy. “Recreate” means Kubernetes stops it before starting the replacement. Anyone opening the site during the restart would have to wait.",
+    "after": "For Memes I could accept a brief restart at home. On a customer service I’d agree the interruption with the owner, or test a second copy before releasing. Reverting the Git change restores the previous reservation.",
+    "phase": "Prioritise",
+    "phaseTitle": "Prioritise"
+  },
+  {
+    "id": "security",
+    "title": "I reduced the CPU reserved for Memes.",
+    "body": "I changed one line in Git. The site now reserves 100 millicores instead of 250. It can still use a full CPU core when it gets busy.",
+    "source": "Memes · the change and the running limit",
+    "rows": [
+      {
+        "command": "git diff 852458ed^ 852458ed -- \\\n  apps/memes/manifests/deployment.yaml \\\n  | grep -E '^[-+] +cpu:'",
+        "output": "-            cpu: 250m\n+            cpu: 100m",
+        "highlight": "100m"
+      },
+      {
+        "command": "kubectl -n memes get deploy memes -o json \\\n  | jq -r '.spec.template.spec.containers[].resources.limits.cpu'",
+        "output": "1",
+        "highlight": "1"
+      }
+    ],
+    "caption": "The first command shows the 150 millicores I released. The second reads the maximum the site can use. That stayed at one core.",
+    "link": [
+      "See the change in Git · #839",
+      "https://github.com/kpoxo6op/soyspray/pull/839"
+    ],
+    "pair": "cpu",
+    "phase": "Remediate",
+    "phaseTitle": "Remediate"
+  },
+  {
+    "id": "policy",
+    "title": "Require the permission limit on every new monitor pod.",
+    "body": "I set the domain-health namespace to enforce the restricted Pod Security standard. That made Kubernetes check incoming pods while the existing monitor carried on collecting domain records.",
+    "source": "Domain checker · new deployment rule",
+    "rows": [
+      {
+        "command": "git diff ddd6db3b^ ddd6db3b -- \\\n  apps/domain-health/namespace.yaml | grep 'enforce:'",
+        "output": "+    pod-security.kubernetes.io/enforce: restricted",
+        "highlight": "restricted"
+      },
+      {
+        "command": "kubectl -n domain-health get deploy domain-health \\\n  -o custom-columns=SERVICE:.metadata.name,READY:.status.readyReplicas",
+        "output": "SERVICE         READY\ndomain-health   1",
+        "highlight": "1"
+      }
+    ],
+    "caption": "The Git change applies to the monitor’s project. One copy was ready after enforcement.",
+    "after": "On OpenShift I’d also check which Security Context Constraint admits this service account’s pods and repeat both dry runs in the target project.",
+    "link": [
+      "Review the policy · #904",
+      "https://github.com/kpoxo6op/soyspray/pull/904"
+    ]
+  },
+  {
+    "id": "usage",
+    "title": "Compare site availability and peak CPU before and after.",
+    "body": "I checked two twelve-hour windows around the change. The busiest five minutes averaged 0.34 millicores before and 0.42 after. One copy was ready at all 144 checks in each window.",
+    "after": "The later shutdown exposed a separate limit: Memes was pinned to node-0. The spare CPU was there, but Kubernetes could not start the site on either remaining host. Before the next shutdown I’d test moving it with its data.",
+    "pair": "usage",
+    "phase": "Measure",
+    "phaseTitle": "Measure"
+  },
+  {
+    "id": "measure-monitor",
+    "title": "Check that the risky release is blocked and the monitor still reports.",
+    "body": "I sent both configurations to the Kubernetes API again. It accepted the normal monitor and rejected the copy missing the permission limit. The same pod stayed ready, and Prometheus collected its next reading.",
+    "source": "Soyspray · repeat both server-side dry runs",
+    "rows": [
+      {
+        "command": "./admission-check --live",
+        "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1",
+        "highlight": "rejected by Pod Security"
+      }
+    ],
+    "caption": "Both requests stop at admission. You can repeat them without replacing the running service.",
+    "pair": "policy"
+  }
+]

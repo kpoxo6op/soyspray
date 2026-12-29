@@ -1,0 +1,55 @@
+---
+- name: Install and verify the pinned early-boot AppArmor compatibility policy
+  hosts: "{{ target_node | default('none') }}"
+  gather_facts: false
+  become: true
+  vars:
+    apparmor_preload_action: install
+  tasks:
+    - name: Validate the exact target and action
+      ansible.builtin.assert:
+        that:
+          - target_node in ['node-0', 'node-1', 'node-2']
+          - inventory_hostname == target_node
+          - apparmor_preload_action in ['install', 'verify_boot', 'verify_runtime']
+          - not ansible_check_mode
+    - name: Inspect whether the target is absent from Kubernetes
+      ansible.builtin.command:
+        argv: [kubectl, get, node, "{{ target_node }}", -o, name, --ignore-not-found]
+      delegate_to: localhost
+      become: false
+      check_mode: false
+      changed_when: false
+      register: kubernetes_node
+    - name: Guard installation on a removed target
+      ansible.builtin.assert:
+        that:
+          - target_node == 'node-2' or kubernetes_node.stdout | trim == '' or apparmor_preload_action != 'install'
+    - name: Prepare the private policy directory for installation
+      ansible.builtin.file:
+        path: /var/lib/soyspray-apparmor-compat
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      when: apparmor_preload_action == 'install'
+    - name: Preserve the pinned upstream baseline for installation
+      ansible.builtin.copy:
+        src: containerd-235-baseline.profile
+        dest: /var/lib/soyspray-apparmor-compat/baseline.profile
+        owner: root
+        group: root
+        mode: '0600'
+        force: false
+      when: apparmor_preload_action == 'install'
+    - name: Install or verify the early-boot policy
+      ansible.builtin.script:
+        cmd: >-
+          containerd-apparmor-preload.py {{ apparmor_preload_action }} {{ target_node }}
+          {{ 'true' if kubernetes_node.stdout | trim == '' else 'false' }}
+        executable: /usr/bin/python3
+      changed_when: apparmor_preload_action == 'install'
+      register: apparmor_preload_result
+    - name: Report the verified result
+      ansible.builtin.debug:
+        var: apparmor_preload_result.stdout_lines

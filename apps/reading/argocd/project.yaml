@@ -18,6 +18,8 @@ spec:
     - {group: crd.projectcalico.org, kind: GlobalNetworkPolicy}
     - {group: crd.projectcalico.org, kind: HostEndpoint}
   namespaceResourceWhitelist:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute}
+    - {group: gateway.networking.k8s.io, kind: ReferenceGrant}
     - {group: "", kind: Service}
     - {group: apps, kind: Deployment}
     - {group: networking.k8s.io, kind: Ingress}

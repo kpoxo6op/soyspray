@@ -2,6 +2,7 @@
 // content revision. `node build.mjs` writes dist/ (the shipped page, with UI SDK) and dist/network/ (the network
 // explainer, a 3D guide served from this image); `--plain` writes dist-plain/, the catalog with native controls
 // only, for the agent comparison.
+import { renderFieldwork } from './tools/render-fieldwork.mjs';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { renderShell } from './rsa/interface.js';
@@ -44,13 +45,17 @@ for (const prefix of ['', 'en', 'ru']) {
   writeFileSync(resolve(folder, 'index.html'), html);
 }
 
-for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
+for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift', 'prius', 'posture', 'balloons']) {
   const destination = resolve(out, guide);
   mkdirSync(destination, { recursive: true });
   await build({
-    entryPoints: [resolve(here, guide, 'main.js')],
-    outfile: resolve(destination, 'app.js'),
+    entryPoints: {
+      app: resolve(here, guide, 'main.js'),
+      ...(guide === 'prius' ? { solar: resolve(here, guide, 'solar.js') } : {}),
+    },
+    outdir: destination,
     bundle: true,
+    loader: { '.txt': 'text', '.mp3': 'dataurl' },
     format: 'iife',
     platform: 'browser',
     target: ['es2020', 'safari15'],
@@ -59,6 +64,19 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
     logLevel: 'warning',
   });
   const assets = ['app.js', 'app.css'];
+  if (guide === 'prius') {
+    const solar = readFileSync(resolve(here, 'prius/solar.html'), 'utf8')
+      .replace(/"solar\.(js|css)"/g, (_, ext) => `"solar.${ext}?v=${rev(resolve(destination, 'solar.' + ext))}"`);
+    writeFileSync(resolve(destination, 'solar.html'), solar);
+    const kit = resolve(here, 'prius/kit');
+    const files = ['README.md', 'project.properties', 'prius.yaml', 'card.yaml', 'secrets.example.yaml', 'telemetry.h'];
+    execFileSync('tar', ['-czf', resolve(destination, 'monitor.tar.gz'), '--mtime=@0', '--owner=0', '--group=0',
+      '--transform=s,^sensors.cpp$,src/main.cpp,', '--transform=s,^telemetry.h$,src/telemetry.h,',
+      '-C', resolve(kit, 'monitor'), 'sensors.cpp', ...files]);
+    for (const name of ['dock.scad', 'dock.stl', 'cool.cpp']) {
+      copyFileSync(resolve(here, 'prius/kit', name), resolve(destination, name));
+    }
+  }
   if (guide === 'rsa') copyFileSync(resolve(here, 'rsa/A'), resolve(destination, 'A'));
   if (guide === 'network') {
     copyFileSync(resolve(here, 'network/network.svg'), resolve(destination, 'network.svg'));
@@ -99,4 +117,5 @@ for (const guide of plain ? [] : ['network', 'four-d', 'rsa', 'openshift']) {
     }
   }
 }
+if (!plain) renderFieldwork(resolve(here, 'fieldwork'), resolve(out, 'fieldwork'));
 console.log('built', out);

@@ -4,10 +4,11 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
-TASKS = yaml.safe_load((Path(__file__).resolve().parents[1] / "bootstrap-tasks.yml").read_text())
+from tests.ansible_playbook import conditions_pass, load_playbook
+
+TASKS = load_playbook(Path(__file__).resolve().parents[1] / "bootstrap-tasks.yml")
 INPUT = {
     "domain_health_healthchecks_ping_url": "https://hc.example/test-id",
     "domain_health_expected_nameservers": "ada.ns.example,bob.ns.example",
@@ -96,15 +97,13 @@ def test_bootstrap_preserves_access_and_only_creates_missing_secrets(
     actual = []
     for task in TASKS:
         if "ansible.builtin.assert" in task:
-            condition = Conditional(loader=loader)
-            condition.when = [task["ansible.builtin.assert"]["that"]]
-            if not condition.evaluate_conditional(templar, variables):
+            expressions = task["ansible.builtin.assert"]["that"]
+            if not conditions_pass(templar, expressions):
                 break
         if "ansible.builtin.command" not in task:
             continue
-        condition = Conditional(loader=loader)
-        condition.when = [task["when"]]
-        if not condition.evaluate_conditional(templar, variables):
+        expressions = task["when"]
+        if not conditions_pass(templar, expressions):
             continue
         command = task["ansible.builtin.command"]
         assert command["argv"][-3:] == ["create", "-f", "-"]

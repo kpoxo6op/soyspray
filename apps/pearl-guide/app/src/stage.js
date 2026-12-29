@@ -233,13 +233,15 @@ export class Stage {
     if (this.pristine) this.applyPose(pose);
   }
 
-  applyPose({ p, t, fov }) {
+  applyPose({ p, t, fov, minAspect = 0 }) {
     // Portrait screens are narrow: step back along the same line so the subject still fits across. Short landscape
     // screens (a TV at 960x540) lose most of their height to the top bar and the caption: step back until the free
     // band between them holds what 60 % of the screen's height would.
     const h = this.container.clientHeight || window.innerHeight;
     const band = Math.max(1, h - this.insets.top - this.insets.bottom);
-    const k = this.camera.aspect < 1 ? Math.min(2.1, (1.25 / this.camera.aspect) ** 0.62) : Math.min(1.5, Math.max(1, (0.6 * h) / band));
+    const fit = this.camera.aspect < 1 ? Math.min(2.1, (1.25 / this.camera.aspect) ** 0.62) : Math.min(1.5, Math.max(1, (0.6 * h) / band));
+    // Some shots need both ends of a horizontal tool in view.
+    const k = Math.max(fit, minAspect / this.camera.aspect);
     this.camera.position.set(t[0] + (p[0] - t[0]) * k, t[1] + (p[1] - t[1]) * k, t[2] + (p[2] - t[2]) * k);
     this.controls.target.set(t[0], t[1], t[2]);
     if (fov && this.camera.fov !== fov) {
@@ -370,6 +372,10 @@ export class Stage {
 /** Blend two camera poses. */
 export function mixPose(a, b, t) {
   const k = smooth(t);
-  return { p: mix3(a.p, b.p, k), t: mix3(a.t, b.t, k), fov: (a.fov ?? 32) + ((b.fov ?? 32) - (a.fov ?? 32)) * k };
+  return {
+    p: mix3(a.p, b.p, k), t: mix3(a.t, b.t, k),
+    fov: (a.fov ?? 32) + ((b.fov ?? 32) - (a.fov ?? 32)) * k,
+    minAspect: (a.minAspect ?? 0) * (1 - k) + (b.minAspect ?? 0) * k,
+  };
 }
 

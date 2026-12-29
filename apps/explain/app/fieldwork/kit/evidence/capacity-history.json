@@ -1,0 +1,53 @@
+{
+  "queries": [
+    "sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"})",
+    "max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"})"
+  ],
+  "points": [
+    {
+      "at": "2026-12-04T09:00:00+13:00",
+      "cores": 0.25,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-05T09:00:00+13:00",
+      "cores": 0.25,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-05T12:00:00+13:00",
+      "cores": 0.1,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-06T09:00:00+13:00",
+      "cores": 0.1,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-07T09:00:00+13:00",
+      "cores": 0.1,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-08T09:00:00+13:00",
+      "cores": 0.1,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-09T09:00:00+13:00",
+      "cores": null,
+      "copies": null
+    },
+    {
+      "at": "2026-12-10T09:00:00+13:00",
+      "cores": 0.1,
+      "copies": 1.0
+    },
+    {
+      "at": "2026-12-11T09:00:00+13:00",
+      "cores": 0.1,
+      "copies": 0.0
+    }
+  ]
+}

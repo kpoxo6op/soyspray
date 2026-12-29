@@ -45,6 +45,7 @@ for (const page of pages) {
   await build({
     entryPoints: [resolve(here, 'src', page.entry)],
     outfile: resolve(out, 'app.js'),
+    loader: { '.stl': 'binary' },
     bundle: true,
     format: 'iife',
     platform: 'browser',

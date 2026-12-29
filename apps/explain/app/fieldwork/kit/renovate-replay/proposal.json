@@ -1,0 +1,16 @@
+{
+  "currentValue": "10.0.3",
+  "depName": "ghcr.io/emberstack/kubernetes-reflector",
+  "updates": [
+    {
+      "newValue": "10.0.81",
+      "newDigest": "sha256:818d7d62218b0cee62a7eed3e05b23af4ce3b55d8de36a34cb2a40c3871de5d8",
+      "updateType": "patch"
+    },
+    {
+      "newValue": "10.0.3",
+      "newDigest": "sha256:f37f368460ae1c809027eddcc338818c40a83e0b347c2a3b243a1baf09072d63",
+      "updateType": "pinDigest"
+    }
+  ]
+}

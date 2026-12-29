@@ -1,5 +1,7 @@
 # Seagate pilot receiver
 
+The address-specific listener uses systemd FreeBind so it can start before the node address appears. The existing storage verification remains a prerequisite; network access still requires the configured address. Updating the unit file alone does not change an already active socket.
+
 This operation adds an independent S3 endpoint at `https://192.168.20.10:9443` on node-0. It uses a new, preallocated 16 GiB LUKS2 file in `/srv/media/.soyspray-seagate-pilot-v1/`. The current filesystem, media catalog, bind mounts, Kubernetes workloads and AWS schedules stay in service. The allocation requires another 20% of the parent filesystem to remain available. The check does not limit subsequent writes by existing media services.
 
 SeaweedFS 4.56 is pinned to the published SHA-256 of the Linux amd64 archive. The download and digest verification run on node-0. A dedicated service account runs its POSIX data store inside the encrypted mount. systemd places the backend in a private network namespace and forwards only its TLS S3 port to the LAN. The public CA is specific to the pilot. [Upstream release](https://github.com/seaweedfs/seaweedfs/releases/tag/4.56)

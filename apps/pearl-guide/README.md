@@ -13,18 +13,13 @@ old path is a 301 to the same path under `/pearl/`, except `/soldering/`,
 which redirects to `https://explain.soyspray.vip/soldering/`. Keep `manifests/ingress.yaml`
 and its certificate so old links keep landing on the redirect.
 
-Stage 0 is a 3D player in seven chapters: meet Pearl, buy the kit, load the
-printer (about 2 m of leftover PETG through Boris's Bambu Lab P1S, and a first
-side duct), print the pod, solder the switched lead (it points to the soldering
-page first, then solders Pearl's power switch and its 2 × 10 kΩ battery divider
-into a battery lead, checked on the meter, once those parts arrive),
-float the first orb (lift test, with the pod's margin) and spin a fan (thrust
-test). It follows the Pearl repository's v3.1 design as of its 9 Nov 2026 design
-check: switch cradle on the hatch, 10 kΩ divider on D10, slicer print weight in
-the sums. Its staged path follows `docs/SIMULATION_AND_BUILD_PATH.md` there. Kit lists every part with its shop, link and price;
-Files serves the printable STLs with the slicer settings. `#files`, `#kit` or
-`#chapters` in the address opens that panel. Ticks in Kit and Chapters stay in
-the reader's browser. The app stores nothing and needs no backup.
+Open `/pearl/` for the interactive assembly. Choose a chapter to repeat it or
+clear the repeat checkbox for continuous playback. Step controls pause at the
+middle of the selected action. Bench includes the resistance and lift checks,
+bore selection, fit models, proposed wiring and notes. Readings stay in localStorage.
+The gauge, open shell, loose tray, blanks and hatch use the same meshes as the downloads.
+The controller, tools and routes are illustrations. Validate physical dimensions,
+retention, pinouts, protection, current and independent stopping before power.
 
 ## Traffic light on the bench
 
@@ -48,6 +43,21 @@ there is no Files panel. A null kit omits the Kit button and dialog.
 
 The Sony uses Full HD H.264 at 24 fps for the crossing. Use `?cinema=1` to select the same decoder path in any browser. To rebuild those films, serve the built app and run `node tools/render-crossing.mjs http://localhost:4173/soldering/` from `app/` with Playwright, Chrome and FFmpeg available.
 
+In chapter four (`/soldering/#base`), the [Goot TS1430](https://www.jaycar.co.nz/goot-240v-15w-240v-soldering-iron/p/TS1430)
+takes a [TS1434](https://www.jaycar.co.nz/0-3mm-conical-tip-to-suit-ts1430-goot-iron/p/TS1434)
+for the U1 close-ups. The cold change illustrates the [PX-2 arrangement](https://opttools.ru/file/goot_katalog_42_2008_rus.pdf#page=27).
+Check the actual collar and leaflet before disassembly. Follow the labels on the
+0.5 mm and 0.3 mm tips through the exchange. The [#951 marker](https://ae-pic-a1.aliexpress-media.com/kf/S811ce265e14c43a38a8772e730df3c7bn.jpg)
+is modelled from the listing. The amber tint makes the thin film of
+[flux](https://www.chemtronics.com/essential-guide-to-flux-for-soldering-electronics)
+visible on the pads. The wetting and
+[drag pass](https://www.hakko.com/english/support/maintenance/detail.php?seq=171)
+are illustrations. Use the normal-speed replay for the order of contact and release.
+To rebuild this chapter alone, append `base` to the render command above.
+Check the nose against the toe and pad, the wick lifting with the iron and
+the return to the opening shot in both player modes. Regenerate the Explain
+catalog when the duration changes.
+
 Chapter two shows the two sockets and SEL button on the [ANENG M126 front panel](https://ae-pic-a1.aliexpress-media.com/kf/S30b92a1e0c044c24918e26301f6dcbfd3.jpg).
 It demonstrates the AUTO-mode probe check, the two continuity measurements on the bare post, and sorting loose resistors by the displayed units.
 
@@ -60,7 +70,7 @@ On the soldering page the film fills the player, with step captions over the pic
 Both pages accept `#<chapter-id>`, `#t=<seconds>`, `#chapters`, `#kit` and
 `#t=<seconds>&kit` on load and when the hash changes. Pearl also accepts `#files`.
 Playback writes `#t=` so a reload restores that position. Looping pages start playing
-from restored times and chapter links; Pearl keeps restored positions paused by default.
+from restored times and chapter links.
 Panel links and reduced motion suppress autoplay. Beat links appear below the caption.
 Soldering Done ticks use `explain.soldering.done`; Pearl keeps `pearl.stage0.done`.
 Both Kit panels use `pearl.stage0.kit`. Only Pearl adopts carried old-host ticks.
@@ -71,24 +81,19 @@ chapters, R rewinds, V resets the view and F toggles full screen. Media keys sup
 PlayPause, Play, Pause, Stop (pause and return to the start), TrackNext,
 TrackPrevious, FastForward (+10 seconds) and Rewind (−10 seconds).
 
-Soldering loops by default; Pearl does not. `?loop` forces looping on and `?loop=0`
-turns it off. A completed forward playthrough restarts after 2.5 seconds; any other
-player event cancels the pending restart. Dragging or pinching the view defers the
-restart until 2.5 seconds after release. Reduced motion disables looping.
+Soldering repeats the current chapter from its first frame. Choose another chapter
+or seek into it to switch the repeat target. `?loop=0` plays through the guide.
+Pearl repeats the selected chapter by default. Reduced motion
+disables automatic repeats.
 
 ## Source
 
 - `app/src/story.js`: chapters, beats, captions, camera and animation.
-- `app/src/kit.js`, `app/src/files.js`: shopping list and print files. Prices
-  were read on the shops' NZ sites on the date in `kit.js`; recheck before buying.
-- `app/src/p1s.js`: the P1S drawn in code at its real size, with what the
-  loading chapter moves (door, toolhead, bed, screen, PTFE tube, the PETG coil).
-  The layout follows Bambu's P1S photos; the steps follow Bambu's P1 wiki;
-  temperatures are Bambu Studio presets; lengths come from slicing the real STL
-  in Bambu Studio 2.8.2.
+- `app/src/kit.js`, `app/src/files.js`: parts and measurements.
+- `app/src/workshop.js`: tools and component illustrations in millimetres.
 - `app/data/*.glb`, `app/files/*.stl`: exported from the Pearl repository with
   `pearl-v3/scripts/export_web_v3.py`. Re-export there and copy here when the
-  design changes; never edit the models here.
+  design changes. Regenerate bench_*.stl with Pearl’s bench_fit.py from app/. Do not edit meshes by hand.
 - `STANDARDS.md`: the visual, writing and teaching rules for every stage.
 
 ## Performance

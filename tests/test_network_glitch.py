@@ -10,10 +10,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
+
+from tests.ansible_playbook import conditions_pass, load_playbook
 
 SCRIPT = Path(__file__).resolve().parents[1] / "playbooks/operations/networking/network-glitch.sh"
 
@@ -92,14 +92,13 @@ def test_native_health_preflight_accepts_healthy_state_and_refuses_incomplete_re
             ]
         }
     }
-    play = yaml.safe_load((SCRIPT.parent / "test-cluster-network.yml").read_text())[0]
+    play = load_playbook(SCRIPT.parent / "test-cluster-network.yml")[0]
     task = next(
         t
         for t in play["tasks"]
         if t["name"] == "Require three Ready nodes and recovered applications and storage"
     )
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = task["ansible.builtin.assert"]["that"]
-    passed = condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
+    expressions = task["ansible.builtin.assert"]["that"]
+    passed = conditions_pass(Templar(loader=loader, variables=variables), expressions)
     assert passed == (fault is None)

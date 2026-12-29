@@ -1,0 +1,24 @@
+[
+  {
+    "label": "Before",
+    "at": "11 Dec 2026 12:58:58 NZDT",
+    "policy": "no namespace label",
+    "exporter_template": "accepted",
+    "missing_safeguard": "accepted",
+    "ready": 1
+  },
+  {
+    "label": "After",
+    "at": "11 Dec 2026 13:06:52 NZDT",
+    "policy": "restricted",
+    "exporter_template": "accepted",
+    "missing_safeguard": "rejected by Pod Security",
+    "ready": 1,
+    "monitor_scrape": {
+      "at": "2026-12-11T13:07:47.053000+13:00",
+      "query": "up{namespace=\"domain-health\",job=\"domain-health\"}",
+      "value": 1
+    },
+    "same_pod": true
+  }
+]

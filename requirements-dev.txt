@@ -1,4 +1,10 @@
--r requirements-recovery.txt
+# Kubespray supplies Ansible and crypto dependencies for this toolchain.
+# The installed backup service uses its separate requirements-recovery.txt.
+ansible-core==2.19.15
+bcrypt==4.0.1
+jsonpatch==1.33
+PyYAML==6.0.3
+kubernetes==36.0.3
 -r requirements-docs.txt
 ansible-lint==26.6.0
 pytest==8.4.1

@@ -1,0 +1,30 @@
+---
+- name: Reconcile stale Barman placement from the synced Git render
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    barman_placement_action: inspect
+    barman_placement_uid: ''
+    barman_placement_revision: ''
+  tasks:
+    - name: Validate the action and expected identities
+      ansible.builtin.assert:
+        that:
+          - barman_placement_action in ['inspect', 'apply']
+          - barman_placement_uid | length > 0
+          - barman_placement_revision | length == 40
+    - name: Verify or reconcile the exact stale placement
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ playbook_dir }}/barman-reconcile-placement.py"
+          - "{{ 'inspect' if ansible_check_mode else barman_placement_action }}"
+          - "{{ barman_placement_uid }}"
+          - "{{ barman_placement_revision }}"
+      check_mode: false
+      changed_when: barman_placement_action == 'apply' and not ansible_check_mode
+      register: placement_result
+    - name: Report placement reconciliation
+      ansible.builtin.debug:
+        var: placement_result.stdout_lines

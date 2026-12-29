@@ -155,3 +155,19 @@ test('seeking to the playing boundary finishes immediately and permits replay', 
   player.seek(0);
   assert.equal(player.playing, false);
 });
+
+test('forward playback repeats the selected chapter on animation and decoder clocks', () => {
+  const chapters = [{start: 0, end: 3}, {start: 3, end: 8}, {start: 8, end: 10}];
+  const player = new Player({duration: 10, chapters}, true);
+  player.goToChapter(1);
+  player.play();
+  player.advanceTo(8);
+  assert.equal(player.time, 3);
+  assert.equal(player.playing, true);
+  player.seek(9.98);
+  player.tick(0.05);
+  assert.equal(player.time, 8);
+  player.seek(10);
+  player.play();
+  assert.equal(player.time, 8);
+});

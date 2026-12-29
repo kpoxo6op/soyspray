@@ -1,0 +1,55 @@
+---
+- name: Stage the immutable private reader edition
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  vars:
+    pages_spec: "{{ (lookup('file', playbook_dir + '/manifests/private.yaml') | from_yaml_all | first).spec.template.spec }}"
+    pages_name: "{{ (pages_spec.volumes | selectattr('name', 'equalto', 'input') | first).secret.secretName }}"
+    pages_sha: "{{ pages_spec.initContainers[0].env[0].value }}"
+    kubeconfig_path: /etc/kubernetes/admin.conf
+  tasks:
+    - name: Require the declared archive and a versioned name before touching the cluster
+      ansible.builtin.assert:
+        that:
+          - pages_name == 'reading-pages-' + pages_sha[:12]
+          - reading_pages_b64 is defined
+          - reading_pages_b64 | length > 0
+          - reading_pages_b64 | length <= 1398104
+          - reading_pages_b64 | b64decode | hash('sha256') == pages_sha
+      no_log: true
+
+    - name: Look up only the declared edition
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Secret
+        name: "{{ pages_name }}"
+        namespace: reading
+        kubeconfig: "{{ kubeconfig_path }}"
+      register: previous_edition
+      no_log: true
+
+    - name: Refuse to replace an existing edition
+      ansible.builtin.assert:
+        that:
+          - previous_edition.resources[0].immutable | default(false)
+          - previous_edition.resources[0].data['pages.tar.xz'] == reading_pages_b64
+      when: previous_edition.resources | length > 0
+      no_log: true
+
+    - name: Create the missing edition without applying or updating other objects
+      ansible.builtin.command:
+        argv: [kubectl, --kubeconfig, "{{ kubeconfig_path }}", create, -f, '-']
+        stdin: |
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: {{ pages_name }}
+            namespace: reading
+          type: Opaque
+          immutable: true
+          data:
+            pages.tar.xz: {{ reading_pages_b64 | to_json }}
+      changed_when: true
+      no_log: true
+      when: previous_edition.resources | length == 0 and not ansible_check_mode

@@ -4,10 +4,12 @@ namespace: reading
 resources:
   - namespace.yaml
   - deployment.yaml
+  - private.yaml
   - cloudflared-deployment.yaml
   - service.yaml
   - service-origin.yaml
   - ingress.yaml
+  - shadow-route.yaml
   - networkpolicy.yaml
   - cloudflared-calico-networkpolicy.yaml
   - cloudflared-host-boundary.yaml

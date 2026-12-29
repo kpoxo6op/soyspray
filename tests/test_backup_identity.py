@@ -1,14 +1,13 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-PLAY = yaml.safe_load(
-    (
-        Path(__file__).resolve().parents[1] / "playbooks/operations/recovery/provision-s3.yml"
-    ).read_text()
+from tests.ansible_playbook import load_playbook
+
+PLAY = load_playbook(
+    Path(__file__).resolve().parents[1] / "playbooks/operations/recovery/provision-s3.yml"
 )[0]
 
 
@@ -43,6 +42,6 @@ def test_backup_identity_limits_objects_and_listing_to_one_prefix(prefix):
 def test_backup_identity_rejects_unbounded_prefixes(prefix):
     assertions = PLAY["tasks"][0]["ansible.builtin.assert"]["that"]
     condition = next(value for value in assertions if value.startswith("recovery_prefix "))
-    assert not Templar(loader=DataLoader(), variables={"recovery_prefix": prefix}).template(
-        "{{ " + condition + " }}"
-    )
+    assert not Templar(
+        loader=DataLoader(), variables={"recovery_prefix": prefix}
+    ).evaluate_conditional(condition)

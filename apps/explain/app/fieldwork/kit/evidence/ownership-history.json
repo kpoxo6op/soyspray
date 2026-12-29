@@ -1,0 +1,48 @@
+[
+  {
+    "at": "2026-12-11T14:08:02.950559+13:00",
+    "workloads": [
+      {
+        "namespace": "fieldwork-media",
+        "name": "example",
+        "owner": null,
+        "replicas": 0
+      },
+      {
+        "namespace": "fieldwork-monitor",
+        "name": "example",
+        "owner": null,
+        "replicas": 0
+      },
+      {
+        "namespace": "fieldwork-photos",
+        "name": "example",
+        "owner": null,
+        "replicas": 0
+      }
+    ]
+  },
+  {
+    "at": "2026-12-11T14:19:42.013974+13:00",
+    "workloads": [
+      {
+        "namespace": "fieldwork-media",
+        "name": "example",
+        "owner": "boris",
+        "replicas": 0
+      },
+      {
+        "namespace": "fieldwork-monitor",
+        "name": "example",
+        "owner": "boris",
+        "replicas": 0
+      },
+      {
+        "namespace": "fieldwork-photos",
+        "name": "example",
+        "owner": "boris",
+        "replicas": 0
+      }
+    ]
+  }
+]

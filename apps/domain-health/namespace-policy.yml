@@ -1,0 +1,30 @@
+---
+- name: Apply the domain monitor admission policy to its existing namespace
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    domain_health_namespace: "{{ lookup('file', playbook_dir + '/namespace.yaml') | from_yaml }}"
+  tasks:
+    - name: Confirm the target namespace exists
+      kubernetes.core.k8s_info:
+        api_version: v1
+        kind: Namespace
+        name: "{{ domain_health_namespace.metadata.name }}"
+      register: domain_health_namespace_state
+
+    - name: Require the existing domain monitor namespace
+      ansible.builtin.assert:
+        that:
+          - domain_health_namespace.metadata.name == 'domain-health'
+          - domain_health_namespace_state.resources | length == 1
+
+    - name: Update only the Pod Security labels
+      kubernetes.core.k8s:
+        state: patched
+        api_version: v1
+        kind: Namespace
+        name: "{{ domain_health_namespace.metadata.name }}"
+        definition:
+          metadata:
+            labels: "{{ domain_health_namespace.metadata.labels }}"

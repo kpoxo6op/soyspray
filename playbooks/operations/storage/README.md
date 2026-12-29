@@ -162,3 +162,58 @@ The general reservation operation preserves this extra allocation. Rollback is
 only safe once scheduled replicas fit the previous reservation; never delete
 data to make it fit. The historic Authentik replacement preflight rejects this
 new reservation until separately updated, rather than changing it silently.
+
+### Outage replica rebuild capacity
+
+After the December 11 control-plane outage, Longhorn reported insufficient
+scheduling capacity for existing protected volume replicas on node-0 and
+node-2 despite substantial physical free space. `reserve-outage-rebuild-capacity.yml`
+releases 8 GiB of reservation on each identified disk, retaining the 100%
+over-provisioning and 25% minimum-free settings. It verifies both disk identities,
+current reservations, scheduling, and physical headroom before changing either.
+Run with `--check`, then apply from merged main while holding the shared maintenance
+locks. Concurrent node updates fail the resource-version guard; recheck before
+retrying. Monitor replica rebuilds and disk free space. Rollback to the previous
+reservations is safe only after scheduled replicas fit; never delete data to fit.
+
+### Authentik replica incident, 12 December
+
+`authentik-rejoin-dec12.yml` is a single-incident guarded operation for the
+observed diverged instance 6. It requires the fresh checksum-verified logical backup and isolated
+restore on node-1, a recent completed production backup, the pinned cluster,
+member and volume identities, the exact timeline fork, a synchronous surviving
+replica, healthy storage and sufficient replacement capacity. It protects the
+original PV with Retain and invokes the CNPG vendor operation with `--keep-pvc`;
+instance 7 is the replacement. Run `authentik-rejoin-dec12-capacity.yml --check` and apply it under the
+maintenance lock only after review. It releases 1 GiB on node-0 and 2 GiB on
+node-1, preserving 1 GiB beyond the new claim; rollback requires scheduled
+replicas to fit the previous reservation. Run `rejoin_action=plan` after capacity is available, followed by `ready`. Run `replace` once under the maintenance lock and
+then `verify`. Stop on any changed state. The retained instance 6 must not be
+deleted as part of this operation. A successful database check does not prove
+an application login; test that separately.
+
+## Longhorn 1.11.3 stale webhook CA
+
+`longhorn-webhook-recovery.yml` is a narrow recovery for the upstream
+[CA regeneration deadlock](https://longhorn.io/kb/troubleshooting-webhook-ca-upgrade-deadlock/).
+Run its read-only preflight first. It refuses unless the manager targets 1.11.3,
+the CA was regenerated and both exact Longhorn webhook configurations have
+stale trust. Apply from a pushed revision with
+`-e longhorn_webhook_recovery_apply=true` only for that failure. Deletion uses
+UID and resource-version preconditions; manager pods must belong to the expected
+DaemonSet. Longhorn admission is unenforced until recreation: avoid concurrent
+Longhorn changes. The operation waits for matching trust, an endpoint and a
+server-side admission request. On partial failure stop and investigate; do not
+roll back the manager. Verify workloads and protected data separately.
+
+### Serial Longhorn 1.10 to 1.11 engine upgrade
+
+`longhorn-engine-111.yml` selects exactly one attached V1 volume by name and
+UID. Run `--check` with `-e longhorn_volume=... -e longhorn_volume_uid=...`,
+then apply with `-e longhorn_engine_apply=true` from a pushed revision under the
+shared maintenance lock. It requires manager 1.11.3, automatic engine upgrades
+turned off, and three running RW replicas on distinct nodes. A resource-version
+precondition rejects concurrent volume changes. It waits for the upgraded engine
+and three RW replicas; on timeout stop and inspect rather than retry blindly.
+Verify the application and its recovery evidence independently before and after
+each volume. Detached volumes and degraded volumes are deliberately excluded.

@@ -4,8 +4,12 @@ Authentik provides single sign-on for private cluster applications. The Ansible
 input role preserves runtime credentials and publishes blueprints. Argo CD owns
 the Authentik Application definitions.
 
-The single worker has a disruption budget of `minAvailable: 1`. Planned node
-maintenance must handle this budget explicitly and restore it afterwards.
+The single worker uses `Recreate` to serialize blueprint processing. Its disruption
+budget allows one unavailable worker, so node maintenance can briefly pause
+background tasks while Kubernetes starts it on another node. The server budget
+still keeps one login server available. Verify the worker returns Ready after
+maintenance and investigate failed or delayed tasks; the budget does not
+guarantee that an in-flight task completes.
 
 ## Normal use
 

@@ -30,7 +30,11 @@ test('models, decoder and print files ship with the page', () => {
     assert.ok(digest(`data/${m}.glb`).startsWith(ref[1]), `${m}.glb revision matches`);
   }
   for (const f of ['draco/draco_decoder.wasm', 'draco/draco_wasm_wrapper.js', ...STL.map((s) => `files/${s.file}`)]) {
-    assert.ok(existsSync(resolve(dist, f)) && statSync(resolve(dist, f)).size > 1000, `${f} is in the build`);
+    const bytes = readFileSync(resolve(dist,f));
+    if (f.endsWith('.stl')) {
+      const triangles = bytes.readUInt32LE(80);
+      assert.ok(triangles > 0 && 84 + 50 * triangles === bytes.length, f);
+    } else assert.ok(bytes.length > 1000, f);
   }
 });
 
@@ -56,7 +60,7 @@ test('soldering ships only its revisioned runtime, bench, table photo and decode
     assert.ok(statSync(resolve(dist, 'soldering/draco', file)).size > 1000);
     assert.equal(digest(`soldering/draco/${file}`), digest(`draco/${file}`));
   }
-  for (const pearlOnly of ['Stage 0 gets you ready', 'purge chute']) {
+  for (const pearlOnly of ['data/pearl.glb', 'data/prints.glb']) {
     assert.ok(readFileSync(resolve(dist, 'app.js'), 'utf8').includes(pearlOnly), `Pearl bundle has "${pearlOnly}"`);
     assert.equal(bundle.includes(pearlOnly), false, `Pearl story and printer stay out of soldering ("${pearlOnly}")`);
   }
@@ -78,5 +82,11 @@ test('the TV can request the film for every chapter and original lesson insert',
   for (const path of paths) {
     const bytes = readFileSync(resolve(dist, 'soldering', path));
     assert.equal(bytes.toString('ascii', 4, 8), 'ftyp', path);
+  }
+});
+
+test('each motor gauge result supplies both duct shapes', () => {
+  for(const kind of ['side','lift']) for(const name of ['pearl_v3_1_'+kind+'_duct','bench_'+kind+'_62','bench_'+kind+'_64']){
+    assert.ok(statSync(resolve(dist,'files',name+'.stl')).size>1000);
   }
 });

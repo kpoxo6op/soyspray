@@ -1,5 +1,9 @@
 # Bounded native Seagate pilots
 
+The address-specific listener uses systemd FreeBind so it can start before the node address appears. The existing storage verification remains a prerequisite; network access still requires the configured address. Updating the unit file alone does not change an already active socket.
+
+For existing node-0 listeners, run `ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b playbooks/operations/recovery/native-home/install-listener-freebind.yml --check`, then without `--check`. It refuses unexpected installed definitions and reloads systemd without interrupting active sockets. Validate actual boot separately.
+
 The existing 16 GiB Immich Restic receiver on port 9443 is a prerequisite. Each native service uses another preallocated LUKS2 file on the same verified One Touch filesystem, a separate device mapper, service account, backend process, bucket and TLS listener. Only the selected service is provisioned. Caps include filesystem and SeaweedFS overhead.
 
 | Profile | LAN HTTPS port | File cap | Exclusive bucket |
@@ -33,3 +37,7 @@ Select `native_lane=obsidian` to grant PutObject to the uploader and GetObject t
 Only the selected secondary lane provisions root-owned 0600 JSON at `/etc/soyspray-seagate-escrow/` on node-1. This node independently decrypts its existing envelope, verifies the seed and CA fingerprints, then reads the marker over the actual TLS port before publishing the role records. The node profile publishes `node-backup-home-reader.json`. The Obsidian profile publishes `obsidian-home-writer.json` and `obsidian-home-reader.json`, pinning the official digest of the uniquely Ready CouchDB source. No password or private key crosses the operator machine. Run the corresponding application's documented backup/restore entry point on node-1 as root with `SOYSPRAY_SECONDARY_ESCROW=1`. Only the selected pilot starts. The Jellyfin/books source and these new local copies still depend on one Seagate.
 
 For recovery from surviving media, read the stage-one escrow instructions. Each lane's `.soyspray-seagate-<profile>-v1/native.luks` has its own operator envelope beside it. Unwrap the original seed on a trusted recovery machine. Derive the lane seed using the common helper's HMAC with label `native/<profile>`. Derive `disk-key`, `writer-id`, `reader-id`, `writer-secret`, and `reader-secret` from that lane seed. Client IDs use the first 20 hex characters. Rebuild the pinned service against the recovered store and use the dedicated read role. A dry run or a reachable endpoint alone does not qualify as a successful application restore.
+
+For a failed Obsidian listener after the node address returns, use `recover-obsidian-socket.yml` under the maintenance lock, supplying `obsidian_receiver_serial` privately from the independently recorded hardware inventory. It verifies the mounted media, physical serial, original encrypted image and mapper, active backend and private access policy before starting only the existing socket; the final LAN policy probe must pass. It does not provision or replace storage. Investigate any failed identity or policy check instead of retrying blindly.
+
+For explicitly scoped maintenance with the disposable Immich receiver offline, the guarded Obsidian socket recovery accepts `-e obsidian_offline_immich=true`. Its LAN probe still tests every active foreign receiver and the full Obsidian policy; the default requires the Immich receiver.

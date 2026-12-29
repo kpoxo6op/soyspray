@@ -1,0 +1,146 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fieldwork-grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fieldwork-grafana
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fieldwork-grafana
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: load-report
+          # Replaced by kustomize with the deployed Explain image.
+          image: explain
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cd /report
+              tar xzf /usr/share/nginx/html/fieldwork/fieldwork.tar.gz soyspray-fieldwork/dashboards soyspray-fieldwork/provisioning
+              cd soyspray-fieldwork/provisioning
+              mkdir -p dashboards plugins notifiers alerting
+              cat > dashboards/report.yaml <<'PROVIDER'
+              apiVersion: 1
+              providers:
+                - name: Fieldwork
+                  type: file
+                  allowUiUpdates: false
+                  updateIntervalSeconds: 12
+                  options:
+                    path: /var/lib/grafana/report-dashboards
+              PROVIDER
+              cat > /report/viewer.ini <<'CONFIG'
+              [server]
+              root_url = https://explain.soyspray.vip/fieldwork/grafana/
+              serve_from_sub_path = true
+              [server.custom_response_headers]
+              Content-Security-Policy = frame-ancestors 'self'
+              [auth.anonymous]
+              enabled = true
+              org_role = Viewer
+              [auth]
+              disable_login_form = true
+              [auth.basic]
+              enabled = false
+              [security]
+              allow_embedding = true
+              disable_initial_admin_creation = true
+              [database]
+              query_retries = 10
+              wal = true
+              transaction_retries = 10
+              [unified_alerting]
+              enabled = false
+              [analytics]
+              reporting_enabled = false
+              check_for_updates = false
+              check_for_plugin_updates = false
+              [plugins]
+              preinstall_disabled = true
+              public_key_retrieval_disabled = true
+              [live]
+              max_connections = 0
+              CONFIG
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: report, mountPath: /report}
+      containers:
+        - name: grafana
+          image: docker.io/grafana/grafana@sha256:a0f881232a6fb71a0554a47d0fe2203b6888fe77f4cefb7ea62bed7eb54e13c3
+          env:
+            - {name: GF_PATHS_CONFIG, value: /report/viewer.ini}
+            - {name: GF_PATHS_PROVISIONING, value: /report/soyspray-fieldwork/provisioning}
+            - {name: GF_PATHS_DATA, value: /var/lib/grafana}
+            - {name: GF_PATHS_LOGS, value: /tmp}
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - /bin/sh
+                  - -ec
+                  - |
+                    base=http://127.0.0.1:3000/fieldwork/grafana/api
+                    until wget -qO /dev/null "$base/health"; do sleep 1; done
+                    mkdir -p /var/lib/grafana/report-dashboards
+                    cp /report/soyspray-fieldwork/dashboards/*.json /var/lib/grafana/report-dashboards/
+                    for dashboard in /var/lib/grafana/report-dashboards/*.json; do
+                      uid=$(basename "$dashboard" .json)
+                      tries=0
+                      until wget -qO /dev/null "$base/dashboards/uid/$uid"; do
+                        tries=$((tries + 1))
+                        test "$tries" -lt 30
+                        sleep 2
+                      done
+                    done
+          ports:
+            - {name: http, containerPort: 3000}
+          readinessProbe:
+            httpGet: {port: http, path: /fieldwork/grafana/api/health}
+          startupProbe:
+            httpGet: {port: http, path: /fieldwork/grafana/api/health}
+            periodSeconds: 3
+            failureThreshold: 40
+          resources:
+            requests: {cpu: 30m, memory: 96Mi}
+            limits: {cpu: 300m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          volumeMounts:
+            - {name: report, mountPath: /report, readOnly: true}
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: report, emptyDir: {sizeLimit: 8Mi}}
+        - {name: data, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 16Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fieldwork-grafana
+spec:
+  selector:
+    app.kubernetes.io/name: fieldwork-grafana
+  ports:
+    - {name: http, port: 80, targetPort: http}

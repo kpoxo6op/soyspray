@@ -176,3 +176,108 @@ fragment and removes the fragment before fetching the file. Keep the personal
 link in private storage. Supply the envelope with `apps/explain/personal-pages.yml`
 and the controller-side variable `explain_personal_envelope`. The regular
 course runs independently of this supplement.
+
+## Platform fieldwork
+
+Open `/fieldwork/` for the continuous Soyspray review. Playback loops after the
+handover. Scroll or tap to stop it, then use Play or Space to resume. Chapter
+links (unless explicitly opened with `?tour=1`), `?tour=0`, `?interview=1` and reduced motion start with manual scrolling.
+Each terminal replays a saved transcript locally. The page never opens a shell
+or connects to the Kubernetes API.
+
+Use `/fieldwork/guide.html` for the separate exercises. Unpack the download and
+run `./review scope` with Python 3.11 or newer. `./review followup --live` repeats
+the recorded Prometheus queries through kubectl while the samples are retained.
+The simulated OpenShift exercises need no cluster. To check a release, replay a
+terminal, check the node diagram and verify the guide download and dashboard
+pairs on a narrow screen as well as a TV.
+
+The fieldwork report loads each historical panel in a same-origin Grafana viewer
+at `/fieldwork/grafana/`. Its init container extracts the dashboard definitions
+and captured-data source from the deployed report. The viewer has no persistent
+database, cluster credentials or outbound network access. The guide keeps the
+links to the monitoring instance. A direct report visit starts the scroll;
+`?tour=0` opens it for manual reading.
+
+The main report follows the Memes CPU reservation and domain-health policy change. In the practice kit, run `./review cpu` and `./review policy` to compare the recorded outcomes.
+
+The kit's `renovate-replay/` holds a minimal input, the current image reference
+and selected fields from the Renovate 42.99.0 lookup. Run
+`renovate --platform=local --dry-run=lookup` there to repeat the version lookup.
+It needs registry access. The original change predates the replay. No update bot
+or scanner is installed in the cluster by this guide.
+
+## Prius remote start
+
+Open `/prius/` for the ZVW30 fit enquiry and parked-session simulator.
+Try signal loss before confirmation and driver takeover after READY. Neither
+path should offer another vehicle command. The page has no control endpoint.
+Edit `app/prius/chapters.json` and regenerate the catalog as above.
+
+At `/prius/#monitor`, try sample readings and compare data and power budgets.
+The download contains standalone Muon telemetry, a modem GPS dependency
+and a Home Assistant example. Keep device credentials out of this tree.
+Check missing sensors, the demo, chapter links on mobile and the archive.
+Hardware and target builds require separate bench verification.
+
+The solar package experiment is separate at `/prius/solar.html`. Keep the
+drive key with the operator. Check the supervised dock demo, wrong codes
+and expiry. Rebuild the layout in `app/prius/kit/` with
+`openscad --export-format binstl -o dock.stl dock.scad`.
+
+## Posture
+
+The image also carries an isolated recording app for the existing single-user
+Authentik route at https://gi.soyspray.vip/posture/. Only the posture process
+serves these assets. The catalog's nginx document root excludes them.
+Use Chrome and a camera exposed to the browser. Check the speaker, framing
+and floor marks in Draft. Capture a Baseline before using Follow-up. There
+is no automatic form scoring. Frame labels follow the prompts, so review
+each take before relying on it. Use History to compare, log, or explicitly
+export files. Browser capture has no persistent client store. Closing the
+tab before save confirmation can lose the take. Requests are limited to
+512 MiB. Retry after an ambiguous response can create a second entry.
+
+Build and test with the catalog commands. Rebuild spoken cues with
+`cd app/posture && sh voice.sh` (espeak-ng and ffmpeg). For a smoke check,
+verify anonymous requests enter sign-in. In an authenticated browser record
+a draft, reload, replay the video and check all four frames. The server
+requires the ingress identity header and same-origin writes. Keep its port
+restricted to ingress-nginx. Each successful request appends a directory
+under /archive with entry.json and any media. Protect the claim on rollback.
+Cluster persistence alone does not provide a verified backup.
+
+The live claim is posture-sessions (1 GiB for draft use). Check free space
+before a series. Expand through review when scheduling capacity permits.
+The initial posture-archive claim never mounted and remains protected.
+Do not change cluster reservations or retire either claim during rollout.
+
+The optional camera host uses a separate client identity. The recorder
+checks ingress-nginx's successful TLS verification and matches the client
+certificate to the mounted public leaf. The GI route continues to require
+Authentik. Each host accepts writes only from its own origin. Keep the
+NetworkPolicy limited to ingress-nginx and never publish the backend port.
+Run `python -m pytest tests/test_posture_identity.py` from the repository
+root to check identity separation, missing trust inputs and archive writes.
+
+### Camera device access
+
+The private host https://posture.soyspray.vip/posture/ requires mutual TLS.
+Its service selects only recorder pods that support device verification.
+Keep the private client key in the camera browser profile. Do not trust
+the device issuer for server certificates. Place the dedicated issuer and
+leaf public PEM files in the controller's private posture directory as
+`client-ca.crt` and `client.crt`. With the repository environment active run
+`ansible-playbook -i inventory/soycluster/hosts.yml --become --become-user=root --user ubuntu apps/explain/posture-trust.yml`.
+The playbook refuses replacement of a different identity. Missing trust
+must deny device access and leave the GI entry usable. Verify both the
+signed-in GI path and a client-authenticated history read, plus rejection
+without a certificate. Revoke by removing the device ingress and service
+through Git before retiring or rotating the trust input. Roll back the
+device service and pod label together with the digest.
+
+## Balloon stand
+
+Open /balloons/ on a WebGL2 device. Select a tube group, rotate with a drag,
+pinch to zoom and use the slider to inspect each joint. The illustrated layout
+uses four six-socket hubs. Lengths are relative and colours identify parts.

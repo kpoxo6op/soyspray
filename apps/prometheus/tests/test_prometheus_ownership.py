@@ -37,7 +37,7 @@ def test_existing_applications_use_separate_protected_projects():
     assert crds["spec"]["source"] == {
         "repoURL": "https://prometheus-community.github.io/helm-charts",
         "chart": "prometheus-operator-crds",
-        "targetRevision": "16.0.1",
+        "targetRevision": "33.0.2",
     }
     assert crds["spec"]["syncPolicy"]["automated"]["prune"] is False
 

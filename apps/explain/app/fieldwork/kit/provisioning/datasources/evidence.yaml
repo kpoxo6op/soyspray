@@ -1,0 +1,7 @@
+apiVersion: 1
+datasources:
+  - name: Captured evidence
+    type: grafana-testdata-datasource
+    uid: captured-evidence
+    access: proxy
+    editable: false

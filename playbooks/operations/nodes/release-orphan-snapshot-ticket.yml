@@ -1,0 +1,25 @@
+---
+- name: Release one verified orphan Longhorn snapshot attachment ticket
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require explicit scope and apply decision
+      ansible.builtin.assert:
+        that:
+          - orphan_volume is defined
+          - orphan_ticket is defined
+          - orphan_target is defined
+          - orphan_apply | default(false) | bool
+    - name: Check and release the exact orphan ticket
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/release-orphan-snapshot-ticket.py"
+          - --volume
+          - "{{ orphan_volume }}"
+          - --ticket
+          - "{{ orphan_ticket }}"
+          - --target
+          - "{{ orphan_target }}"
+          - --apply
+      changed_when: true

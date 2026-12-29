@@ -226,13 +226,12 @@ def test_archived_couchdb_identity_must_match_before_restore(change):
 )
 def test_native_restore_requires_a_pinned_stock_couchdb_image(image, accepted):
     from ansible.parsing.dataloader import DataLoader
-    from ansible.playbook.conditional import Conditional
     from ansible.template import Templar
 
+    from tests.ansible_playbook import conditions_pass, load_playbook
+
     root = Path(__file__).resolve().parents[3]
-    tasks = yaml.safe_load(
-        (root / "playbooks/operations/recovery/start-restored-app.yml").read_text()
-    )[0]["tasks"]
+    tasks = load_playbook(root / "playbooks/operations/recovery/start-restored-app.yml")[0]["tasks"]
     guard = next(
         condition
         for task in tasks
@@ -241,9 +240,4 @@ def test_native_restore_requires_a_pinned_stock_couchdb_image(image, accepted):
     )
     variables = {"recovery_couchdb_image": image}
     loader = DataLoader()
-    condition = Conditional(loader=loader)
-    condition.when = [guard]
-    assert (
-        condition.evaluate_conditional(Templar(loader=loader, variables=variables), variables)
-        is accepted
-    )
+    assert conditions_pass(Templar(loader=loader, variables=variables), guard) is accepted

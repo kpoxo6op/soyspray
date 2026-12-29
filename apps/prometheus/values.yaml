@@ -8,6 +8,10 @@ defaultRules:
 namespaceOverride: monitoring
 
 prometheus:
+  serviceAccount:
+    createTokenSecret: false
+  controlPlaneScrapeClass:
+    enabled: true
   service:
     type: ClusterIP
   ingress:
@@ -28,8 +32,6 @@ prometheus:
         hosts:
           - prometheus.soyspray.vip
   prometheusSpec:
-    image:
-      tag: v3.6.0
     replicas: 1
     retention: 15d
     walCompression: true
@@ -42,11 +44,10 @@ prometheus:
     enableOTLPReceiver: false
     resources:
       requests:
-        cpu: 150m
-        memory: 384Mi
+        cpu: 300m
+        memory: 768Mi
       limits:
-        cpu: 500m
-        memory: 1Gi
+        memory: 2Gi
     storageSpec:
       volumeClaimTemplate:
         spec:
@@ -124,10 +125,10 @@ grafana:
   resources:
     requests:
       cpu: 75m
-      memory: 96Mi
+      memory: 256Mi
     limits:
       cpu: 150m
-      memory: 192Mi
+      memory: 512Mi
   grafana.ini:
     auth.anonymous:
       enabled: false
@@ -168,6 +169,12 @@ grafana:
         orgId: 1
 
   additionalDataSources:
+    - name: Captured evidence
+      uid: captured-evidence
+      type: grafana-testdata-datasource
+      access: proxy
+      isDefault: false
+      editable: false
     - name: Loki
       uid: loki
       type: loki
@@ -186,8 +193,6 @@ grafana:
     existingSecret: grafana-oidc
     userKey: admin-user
     passwordKey: admin-password
-  image:
-    tag: 11.3.0
 
   ingress:
     enabled: true

@@ -61,3 +61,7 @@ The Application uses server-side apply for large CNPG schemas. Server-side
 diff lets the Kubernetes API compare fields that the older Argo schema does
 not recognize. Client-side apply migration is disabled to avoid the large
 last-applied annotation.
+
+The Barman singleton prefers a node separate from the CNPG operator. This is a
+scheduler preference, so either component can still recover if only one node
+is available. A placement change is not evidence of a completed backup or restore.

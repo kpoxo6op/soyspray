@@ -21,7 +21,7 @@ def test_chart_and_git_positions_keep_chart_pin_and_use_exact_git_commit():
         "--source-positions",
         "1",
         "--revisions",
-        "1.14.0",
+        APP["spec"]["sources"][0]["targetRevision"],
         "--source-positions",
         "2",
         "--revisions",

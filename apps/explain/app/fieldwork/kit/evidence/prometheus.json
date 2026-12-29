@@ -1,0 +1,506 @@
+{
+  "captured": "2026-12-10T23:22:45.322005+00:00",
+  "observations": {
+    "2026-12-04T09:00:00+13:00": {
+      "CPU used min_over_time": {
+        "query": "min_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.00023819622497428324"
+            ]
+          }
+        ]
+      },
+      "CPU used max_over_time": {
+        "query": "max_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.0003411501340760248"
+            ]
+          }
+        ]
+      },
+      "CPU used count_over_time": {
+        "query": "count_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "144"
+            ]
+          }
+        ]
+      },
+      "CPU used avg_over_time": {
+        "query": "avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.00027825035139746436"
+            ]
+          }
+        ]
+      },
+      "CPU reserved min_over_time": {
+        "query": "min_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.25"
+            ]
+          }
+        ]
+      },
+      "CPU reserved max_over_time": {
+        "query": "max_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.25"
+            ]
+          }
+        ]
+      },
+      "CPU reserved count_over_time": {
+        "query": "count_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "144"
+            ]
+          }
+        ]
+      },
+      "CPU reserved avg_over_time": {
+        "query": "avg_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "0.25"
+            ]
+          }
+        ]
+      },
+      "replicas available min_over_time": {
+        "query": "min_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "1"
+            ]
+          }
+        ]
+      },
+      "replicas available max_over_time": {
+        "query": "max_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "1"
+            ]
+          }
+        ]
+      },
+      "replicas available count_over_time": {
+        "query": "count_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "144"
+            ]
+          }
+        ]
+      },
+      "replicas available avg_over_time": {
+        "query": "avg_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796328000,
+              "1"
+            ]
+          }
+        ]
+      }
+    },
+    "2026-12-06T09:00:00+13:00": {
+      "CPU used min_over_time": {
+        "query": "min_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.0003088934556921624"
+            ]
+          }
+        ]
+      },
+      "CPU used max_over_time": {
+        "query": "max_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.00041811775253411225"
+            ]
+          }
+        ]
+      },
+      "CPU used count_over_time": {
+        "query": "count_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "144"
+            ]
+          }
+        ]
+      },
+      "CPU used avg_over_time": {
+        "query": "avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.0003858128731734698"
+            ]
+          }
+        ]
+      },
+      "CPU reserved min_over_time": {
+        "query": "min_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "CPU reserved max_over_time": {
+        "query": "max_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "CPU reserved count_over_time": {
+        "query": "count_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "144"
+            ]
+          }
+        ]
+      },
+      "CPU reserved avg_over_time": {
+        "query": "avg_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "replicas available min_over_time": {
+        "query": "min_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "1"
+            ]
+          }
+        ]
+      },
+      "replicas available max_over_time": {
+        "query": "max_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "1"
+            ]
+          }
+        ]
+      },
+      "replicas available count_over_time": {
+        "query": "count_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "144"
+            ]
+          }
+        ]
+      },
+      "replicas available avg_over_time": {
+        "query": "avg_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796500800,
+              "1"
+            ]
+          }
+        ]
+      }
+    },
+    "2026-12-10T23:22:45.322005+00:00": {
+      "CPU used min_over_time": {
+        "query": "min_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": []
+      },
+      "CPU used max_over_time": {
+        "query": "max_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": []
+      },
+      "CPU used count_over_time": {
+        "query": "count_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": []
+      },
+      "CPU used avg_over_time": {
+        "query": "avg_over_time((sum(rate(container_cpu_usage_seconds_total{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\"}[5m])))[12h:5m])",
+        "result": []
+      },
+      "CPU reserved min_over_time": {
+        "query": "min_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "CPU reserved max_over_time": {
+        "query": "max_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "CPU reserved count_over_time": {
+        "query": "count_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "144"
+            ]
+          }
+        ]
+      },
+      "CPU reserved avg_over_time": {
+        "query": "avg_over_time((sum(kube_pod_container_resource_requests{namespace=\"memes\",pod=~\"memes-.*\",container=\"web\",resource=\"cpu\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0.1"
+            ]
+          }
+        ]
+      },
+      "replicas available min_over_time": {
+        "query": "min_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0"
+            ]
+          }
+        ]
+      },
+      "replicas available max_over_time": {
+        "query": "max_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0"
+            ]
+          }
+        ]
+      },
+      "replicas available count_over_time": {
+        "query": "count_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "144"
+            ]
+          }
+        ]
+      },
+      "replicas available avg_over_time": {
+        "query": "avg_over_time((max(kube_deployment_status_replicas_available{namespace=\"memes\",deployment=\"memes\"}))[12h:5m])",
+        "result": [
+          {
+            "metric": {},
+            "value": [
+              1796944965.322,
+              "0"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "namespace_cpu": {
+    "query": "topk(8,sum by(namespace)(kube_pod_container_resource_requests{resource=\"cpu\"}))",
+    "result": [
+      {
+        "metric": {
+          "namespace": "otv-horoscope"
+        },
+        "value": [
+          1796944965.322,
+          "3.5"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "home-automation"
+        },
+        "value": [
+          1796944965.322,
+          "2.075"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "kube-system"
+        },
+        "value": [
+          1796944965.322,
+          "1.95"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "longhorn-system"
+        },
+        "value": [
+          1796944965.322,
+          "1.596"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "monitoring"
+        },
+        "value": [
+          1796944965.322,
+          "0.835"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "authentik"
+        },
+        "value": [
+          1796944965.322,
+          "0.6000000000000001"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "media"
+        },
+        "value": [
+          1796944965.322,
+          "0.39"
+        ]
+      },
+      {
+        "metric": {
+          "namespace": "memes"
+        },
+        "value": [
+          1796944965.322,
+          "0.1"
+        ]
+      }
+    ]
+  },
+  "disk_targets": {
+    "query": "sum by(job)(up{job=~\".*smart.*\"})",
+    "result": [
+      {
+        "metric": {
+          "job": "monitoring/smartctl-exporter"
+        },
+        "value": [
+          1796944965.322,
+          "2"
+        ]
+      }
+    ]
+  },
+  "metrics": {
+    "query": "count by(__name__)({__name__=~\"smartctl_device_smart_status|trivy_image_vulnerabilities|starboard_image_vulnerabilities\"})",
+    "result": []
+  }
+}

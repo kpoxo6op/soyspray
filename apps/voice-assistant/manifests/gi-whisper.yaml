@@ -96,7 +96,7 @@ spec:
         - --hass-api
         - http://$(HOME_ASSISTANT_SERVICE_HOST):$(HOME_ASSISTANT_SERVICE_PORT)/api
         - --initial-prompt
-        - OTV Prim, ОТВ Прим, YouTube, Jellyfin, Twitch
+        - Fan, Bedroom Fan, fan speed, OTV Prim, ОТВ Прим, YouTube, Jellyfin, Twitch
         - --hass-prompt-timeout
         - '0.2'
         env:

@@ -1,0 +1,179 @@
+[
+  {
+    "id": "start",
+    "section": "Discover",
+    "title": "Rank the CPU requests.",
+    "body": "This ranking was taken after the Memes change. It shows what each namespace asked for at that point.",
+    "command": "./practice reservations",
+    "output": "NAMESPACE        REQUESTED CORES\notv-horoscope    3.500\nhome-automation  2.075\nkube-system      1.950\nlonghorn-system  1.596\nmonitoring       0.835\nauthentik        0.600\nmedia            0.390\nmemes            0.100",
+    "question": "Is the biggest request the biggest waste?",
+    "options": [
+      "Yes, cut it first",
+      "Compare requests with busy periods first"
+    ],
+    "answer": 1,
+    "details": "A service can use all its allocation at month end. Compare the request with demand over a full cycle and ask the owner about planned peaks.",
+    "mode": "Replay",
+    "link": null
+  },
+  {
+    "id": "maintenance",
+    "section": "Analyse",
+    "title": "Work out the maintenance gap.",
+    "body": "The alert put us 79m over the two-machine budget. The change took the website from 250m to 100m. Here m means millicores.",
+    "command": "./capacity-history | head -4",
+    "output": "AUCKLAND          CPU REQUEST     AVAILABLE COPIES\n04 Dec 09:00      250m            1\n05 Dec 09:00      250m            1\n05 Dec 12:00      100m            1",
+    "question": "If everything else stays the same, how much room is left?",
+    "options": [
+      "71m",
+      "150m",
+      "229m"
+    ],
+    "answer": 0,
+    "details": "The change freed 150m. The first 79m covered the shortage. That leaves 71m. The calculation assumes the remaining machines can run the apps.",
+    "mode": "Replay",
+    "link": [
+      "Read the capacity alert and proposal · #839",
+      "https://github.com/kpoxo6op/soyspray/pull/839"
+    ]
+  },
+  {
+    "id": "openshift",
+    "section": "Analyse",
+    "title": "Check an OpenShift cluster before using its graphs.",
+    "body": "Soyspray runs Kubernetes. These two commands replay an OpenShift session. On a client system the commands start with oc.",
+    "command": "./practice oc get clusterversion\n./practice oc get clusteroperator monitoring",
+    "output": "SIMULATED OPENSHIFT\nNAME     VERSION  AVAILABLE  PROGRESSING\nversion  4.20.0   True       False\nSIMULATED OPENSHIFT\nNAME        AVAILABLE  PROGRESSING  DEGRADED\nmonitoring  True       False        False",
+    "question": "Does a healthy monitoring operator mean every app has data?",
+    "options": [
+      "Yes",
+      "No, check the app’s own time series"
+    ],
+    "answer": 1,
+    "details": "The operator can be healthy while one target has stopped reporting. Check for gaps before treating a quiet graph as low use.",
+    "mode": "OpenShift simulation",
+    "link": null
+  },
+  {
+    "id": "rollout",
+    "section": "Prioritise",
+    "title": "Find the interruption before asking for approval.",
+    "body": "Check how many copies run and how Kubernetes replaces them.",
+    "command": "kubectl -n memes get deploy memes -o json | jq -r '.spec | .replicas, .strategy.type, .template.spec.containers[].resources.limits.cpu'",
+    "output": "1\nRecreate\n1",
+    "question": "The client allows no downtime. Do you release this now?",
+    "options": [
+      "Hold it",
+      "Proceed because the CPU change is small"
+    ],
+    "answer": 0,
+    "details": "Recreate stops the old copy first. I’d explain the interruption and get an agreed window or a tested alternative. I’d record who approves, the revision, checks and rollback.",
+    "mode": "Live",
+    "link": null
+  },
+  {
+    "id": "change",
+    "section": "Prioritise",
+    "title": "Review the exact change.",
+    "body": "Run this from any folder on the laptop with the Soyspray checkout. The leading minus is the old value.",
+    "command": "git -C ~/code/soyspray diff 852458ed^ 852458ed -- apps/memes/manifests/deployment.yaml | grep -E '^[-+] +cpu:'",
+    "output": "-            cpu: 250m\n+            cpu: 100m",
+    "question": "Did this cap CPU use at 100m?",
+    "options": [
+      "Yes",
+      "No, it changed the request"
+    ],
+    "answer": 1,
+    "details": "A request affects how Kubernetes places the app. The one-core limit did not change. If I needed to undo this change, I’d restore 250m through a reviewed revision.",
+    "mode": "Git history",
+    "link": null
+  },
+  {
+    "id": "security",
+    "section": "Remediate",
+    "title": "Compare the two policy checks.",
+    "body": "The monitor checks expiry dates and DNS records. The second proposed pod left out the restriction on gaining extra permissions.",
+    "command": "./review policy",
+    "output": "Pod check        Before     After\nAs deployed      accepted   accepted\nRule omitted     accepted   rejected\nReady copies     1          1",
+    "question": "What actually changed?",
+    "options": [
+      "A vulnerable library was patched",
+      "The cluster now rejects an incomplete pod"
+    ],
+    "answer": 1,
+    "details": "The running pod already had the setting. The new project policy protects future releases. Both submissions were dry runs. No replacement pod was started.",
+    "mode": "Replay",
+    "link": [
+      "Read the policy change · #904",
+      "https://github.com/kpoxo6op/soyspray/pull/904"
+    ]
+  },
+  {
+    "id": "proposal",
+    "section": "Remediate",
+    "title": "Confirm the rule still applies.",
+    "body": "Submit the running template and a copy missing its permission limit as server-side dry runs.",
+    "command": "./admission-check --live",
+    "output": "Current exporter template: accepted\nCopy allowed to gain extra permissions: rejected by Pod Security\nReady replicas: 1",
+    "question": "What else would you check?",
+    "options": [
+      "That the monitor still sends readings",
+      "That every app uses this policy"
+    ],
+    "answer": 0,
+    "details": "The change was scoped to this project. The follow-up below checks the monitor in Prometheus.",
+    "mode": "Live",
+    "link": null
+  },
+  {
+    "id": "measurement",
+    "section": "Measure",
+    "title": "Look for availability gaps.",
+    "body": "Compare the CPU readings with the deployment’s available copies.",
+    "command": "./practice capacity",
+    "output": "WINDOW END (NZDT)  RESERVED  PEAK USED   AVAILABLE  CHECKS\n04 Dec 09:00       250m      0.34m       1          144\n06 Dec 09:00       100m      0.42m       1          144\n11 Dec 12:22       100m      no samples  0          144",
+    "question": "The last window has no CPU samples. What should you do?",
+    "options": [
+      "Check why the copy disappeared",
+      "Reduce the request again"
+    ],
+    "answer": 0,
+    "details": "The available count fell to zero. A blank CPU graph during an outage tells you nothing about how much CPU users needed.",
+    "mode": "Replay",
+    "link": null
+  },
+  {
+    "id": "placement",
+    "section": "Measure",
+    "title": "Read the scheduler’s decision.",
+    "body": "Replay the incident before looking at the healthy cluster.",
+    "command": "./review incident",
+    "output": "Online       node-1, node-2\nRequired     node-0\nScheduler    Unschedulable",
+    "question": "Would another 500m on node-1 have helped?",
+    "options": [
+      "Yes",
+      "No"
+    ],
+    "answer": 1,
+    "details": "The deployment required node-0. The scheduler had no eligible machine. Check evidence/inventory.json for the original message.",
+    "mode": "Replay",
+    "link": null
+  },
+  {
+    "id": "followup",
+    "section": "Measure",
+    "title": "Check that the site and the monitor are reporting.",
+    "body": "The follow-up reads the saved six-hour check. Add --live to ask Prometheus for that same timestamp, while it is still retained.",
+    "command": "./review followup",
+    "output": "2026-12-12T18:47:33+13:00\nDeployments              70\nPeak CPU over 6h         0.33m\nMin. ready over 6h       1\nMonitor scrape up        1",
+    "question": "Is failover finished?",
+    "options": [
+      "Yes, a copy is available",
+      "No, the site returned on its original host"
+    ],
+    "answer": 1,
+    "details": "The site was available again. A separate, approved move to a second host is still needed. I’d stop if the data didn’t attach or a saved rating went missing.",
+    "mode": "Replay",
+    "link": null
+  }
+]

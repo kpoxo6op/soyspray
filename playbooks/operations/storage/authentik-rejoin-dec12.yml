@@ -1,0 +1,74 @@
+---
+- name: Check or replace the single diverged Authentik replica while retaining its data
+  hosts: node-1
+  gather_facts: false
+  become: true
+  vars:
+    rejoin_action: plan
+    rejoin_release: /opt/soyspray-cnpg-1.27.0
+    rejoin_package: "{{ rejoin_release }}/kubectl-cnpg.deb"
+  tasks:
+    - name: Require a supported action and normal apply for mutations
+      ansible.builtin.assert:
+        that:
+          - rejoin_action in ['plan', 'ready', 'replace', 'verify']
+          - rejoin_action != 'replace' or not ansible_check_mode
+
+    - name: Read the source-bound verified isolated logical restore evidence
+      ansible.builtin.script:
+        cmd: authentik_rejoin_dec12.py receipt
+        executable: python3
+      delegate_to: node-1
+      register: rejoin_proof
+      check_mode: false
+      changed_when: false
+
+    - name: Verify the original sources and dedicated replacement capacity
+      ansible.builtin.script:
+        cmd: >-
+          authentik_rejoin_dec12.py {{ 'ready' if rejoin_action == 'replace' else rejoin_action }}
+          {{ rejoin_proof.stdout | trim | quote }}
+        executable: python3
+      check_mode: false
+      changed_when: false
+      register: rejoin_result
+      retries: "{{ 80 if rejoin_action == 'verify' else 1 }}"
+      delay: 15
+      until: rejoin_result.rc == 0
+
+    - name: Issue one protected vendor operation on the confirmed original
+      when: rejoin_action == 'replace'
+      block:
+        - name: Create root-owned paths for the verified vendor CLI and persistent issue marker
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+          loop:
+            - "{{ rejoin_release }}"
+            - /var/lib/soyspray-authentik-rejoin
+
+        - name: Fetch the fixed release package with published SHA256
+          ansible.builtin.get_url:
+            url: https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v1.27.0/kubectl-cnpg_1.27.0_linux_x86_64.deb
+            dest: "{{ rejoin_package }}"
+            checksum: sha256:1eb1a48da0c385562568a17878c79199fdc6ab0c7e2cff8dcf2c0200a825d29a
+            mode: "0600"
+
+        - name: Extract the verified binary into the private operation directory
+          ansible.builtin.command:
+            argv: [dpkg-deb, -x, "{{ rejoin_package }}", "{{ rejoin_release }}"]
+          changed_when: true
+
+        - name: Verify that the extracted official executable is available
+          ansible.builtin.command:
+            argv: ["{{ rejoin_release }}/usr/local/bin/kubectl-cnpg", destroy, --help]
+          changed_when: false
+
+        - name: Recheck the exact divergent member and invoke destroy with keep-pvc
+          ansible.builtin.script:
+            cmd: authentik_rejoin_dec12.py replace {{ rejoin_proof.stdout | trim | quote }}
+            executable: python3
+          changed_when: true

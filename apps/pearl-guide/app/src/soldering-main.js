@@ -24,6 +24,7 @@ startGuide({
     buildScene,
     cinemaOnly,
     loop: true,
+    chapterLoop: true,
     onGraphicsFailure: preference === null ? () => {
         const url = new URL(location.href);
         url.searchParams.set('cinema', '1');

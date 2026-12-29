@@ -1,0 +1,19 @@
+{
+  "checks": [
+    {
+      "conclusion": "SUCCESS",
+      "name": "scope"
+    },
+    {
+      "conclusion": "SUCCESS",
+      "name": "shared"
+    },
+    {
+      "conclusion": "SUCCESS",
+      "name": "check"
+    }
+  ],
+  "mergedAt": "2026-12-05T11:11:35Z",
+  "number": 857,
+  "revision": "9529de6a5ba4fd82eadfd025b84c1250b7305d6c"
+}

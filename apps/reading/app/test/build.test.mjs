@@ -22,7 +22,9 @@ test('Handbook 1 renders the complete paired document, margin notes and editoria
   assert.match(chapter,new RegExp(`id="o${n}"><a class="n" href="#m${n}"`));
   assert.match(chapter,new RegExp(`id="m${n}"><a class="n" href="#o${n}"`));
  }
- assert.equal((chapter.match(/class="mn" role="note"/g)||[]).length,8);
+ const links=[...chapter.matchAll(/<a class="g" href="#w-[^"]+">[^<]+<\/a>/g)];
+ assert.ok(links.length);
+ for(const link of links)assert.ok(chapter.startsWith('<span class="mn" role="note">',link.index+link[0].length));
  for(const title of ['In plain English','The point','Questions','Practice','Write','Words in this chapter'])assert.ok(chapter.includes('>'+title+'</h2>'),title);
  assert.match(chapter,/class="o same" id="o3"/);assert.match(chapter,/class="o" id="o4"/);
  assert.match(chapter,/<span class="lead">Some things are<\/span>/);
@@ -106,10 +108,17 @@ test('Discourses and Fragments build from the schema and preserve work boundarie
   const c=JSON.parse(read(join(content,'epictetus/handbook/002.json')));
   for(const [work,part,titleBy,path] of [['discourses',1,'source','discourses/1/01.json'],['discourses',2,'source','discourses/2/01.json'],['fragments',null,'editor','fragments/01.json']]) {
    const pathOut=join(content,'epictetus',path);mkdirSync(dirname(pathOut),{recursive:true});
-   writeFileSync(pathOut,JSON.stringify({...c,work,part,titleBy,chapter:1}));
+   const sections=c.sections.map((s,i)=>i?s:{...s,original:s.original+' Vilification calls for forbearance.'});
+   writeFileSync(pathOut,JSON.stringify({...c,sections,work,part,titleBy,chapter:1}));
   }
   const out=join(app,'dist-test-routes');build({content,out});
   const first=read(join(out,'epictetus/discourses/1/1/index.html')),last=read(join(out,'epictetus/discourses/2/1/index.html'));
+  // The repeated passage exercises book-wide deduplication beyond a single chapter.
+  for(const word of ['vilification','forbearance']){
+   assert.ok(first.includes('href="#w-word-'+word+'"'));
+   assert.ok(!last.includes('id="w-word-'+word+'"'));
+  }
+  assert.ok(last.includes('Vilification calls for forbearance.'));
   assert.match(first,/Chapter 1 of 30/);assert.match(first,/href="\/epictetus\/discourses\/2\/1\/" rel="next"/);
   assert.match(first,/Condensed as <a href="\/epictetus\/handbook\/1\/">Handbook 1/);
   assert.match(last,/href="\/epictetus\/" rel="next"/);

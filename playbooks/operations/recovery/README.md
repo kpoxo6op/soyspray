@@ -43,6 +43,35 @@ Observe the following days of S3 Usage Reports by bucket and operation, and
 the following bill, before recording savings. No unattended job retires an
 AWS route, deletes old objects, or enables paid fallback.
 
+## Recovery checkpoint on 10 December 2026
+
+At 05:10 UTC, the 15 production volumes assigned to the Longhorn AWS recovery target retained that assignment. No writer qualified for retirement. The Kubernetes API showed two Ready nodes and no node-0. Both production PostgreSQL clusters had two of three instances ready. The separate home PostgreSQL clusters reported plugin errors and both home ScheduledBackups were suspended. CNPG recorded hibernation on 7 December at 01:30:07 for Immich and 01:31:08 for Authentik.
+
+| Writer | Latest verified evidence (UTC) | Home recovery gate |
+| --- | --- | --- |
+| Immich paired Restic to AWS | The 05:00 Job completed at 05:01:08. Its dump and Restic containers exited 0. The same `restore-candidate` snapshot listed the DB dump directory and all three original-content roots. | Last scheduled home success was 7 December 01:07:13, over 76 hours old. The independent node-1 status recorded a failed attempt at 7 December 04:35:19 and last success at 3 December 02:11:51. Require a new scheduled pair, a checksum-matched original served by the isolated restored app, then seven days of qualifying feed. |
+| Longhorn critical to AWS | Obsidian, Boys and Vaultwarden completed at 05:00:09, 05:00:25 and 05:00:40 respectively. The daily Job also succeeded on 9 December at 14:15:50. | Boys' native seven-day verdict was false with 125 independent points and a gap over one hour. The latest home source leases for Vaultwarden and Obsidian dated to 6 December 19:36 and 7 December 01:02. Require each application's own continuous feed and independent restore. |
+| Longhorn durable-small to AWS | The 9 December Job completed at 15:47:20. Individual latest points dated to 9 December for BookLore MariaDB, Dispatcharr, Home Assistant, MQTT, Redis and Zigbee2MQTT. BookLore config/data, Jellyfin config, LazyLibrarian books/config and qBittorrent config last completed on 6 December. | Check each volume's source timestamp, local history and application drill. A successful daily Job covers only volumes it actually backed up. The latest home source leases for these workloads dated to 5–6 December. |
+| Authentik and Immich PostgreSQL to AWS | Their scheduled bases completed at 03:30:14 and 04:47:09. At inspection their production primaries reported most recent archive successes at 05:05:01 and 03:39:44 respectively. | Latest completed home bases in Kubernetes dated to 6 December at 12:45:24 and 09:47:17. Read the source-specific archived-through-WAL and isolated SQL receipts. The required windows are 30 and 60 days respectively. |
+| Obsidian daily offsite export and node-local backup | Obsidian's offsite Job completed on 9 December at 23:55:11. The separate node-backup CronJob was suspended, last success 6 December at 14:03:20. | The independent node and Obsidian daily verification records ended on 6 December. Pending records for 7–10 December do not certify data. Books and Jellyfin still require a copy on a different physical medium. Independently held bootstrap and recovery keys are also required. |
+
+The independent reader on node-1 validated the registered CA and endpoint IP on the Immich and Authentik receiver ports. The operator SSH endpoint refused a connection, so the current Seagate device, outer mount and LUKS backing identity could not be verified. Before resuming a writer, use the [receiver checks](seagate/README.md), verify the exact backing file and mount, capacity and endpoint, then observe its first **scheduled** success and independently restore it. The four parked media deployments remain at zero replicas. Coordinate physical or filesystem intervention with their operator.
+
+The home paired writer and both Immich status Jobs were suspended. Both home stale-alert rules suppress themselves during that suspension. The AWS stale rule reads the AWS CronJob's own last-success metric with a 36-hour threshold and a 15-minute hold. Inspect the Job and snapshot directly for the stricter recovery objective. The external Alertmanager watchdog measures alert delivery.
+
+For Authentik on **9 January 2027 at 11:15 UTC**, read the native weekly drill result on node-0. The same procedure reads Immich's Sunday drill with `immich` substituted for `authentik`.
+
+```sh
+sudo journalctl --utc -u soyspray-cnpg-drill@authentik.service \
+  --since '2027-01-09 11:10 UTC' --until '2027-01-09 12:05 UTC'
+sudo jq '{sample_time,base,target_lsn,target_date,tested_days,seconds}' \
+  /var/lib/soyspray-cnpg-home/authentik-historical.json
+sudo jq '{phase,last_ready,last_rpo_breach,rpo_observed_since,closed_wal}' \
+  /var/lib/soyspray-cnpg-home/authentik-continuous.json
+```
+
+Match the receipt time to the run, verify successful completion and the recovered SQL target, and require the full tested depth plus continuous recovery evidence. On 10 December the private 5/6 December drill receipts on node-0 were inaccessible. On 4 December at 09:27:05 UTC, the [isolated Authentik PITR](https://github.com/kpoxo6op/soyspray/pull/827) recovered a post-base application row from scheduled base `20261204T091700` at `76/F609D4E8` in 57.8 seconds. The owner separately confirmed Argo CD login. The archive interruption leaves the next qualifying date open until the native recorder establishes a new continuous start. Preserve the existing AWS history. The last verified daily S3 export ended on 30 November and excludes 1–10 December. For the 4 December poller change, the matching full UTC weeks are 27 November–3 December and 5–11 December. Neither complete week has been verified. Writer retirement has no cutover date. Measure requests separately from residual object storage and GST.
+
 ## Read native backup state
 
 ```sh

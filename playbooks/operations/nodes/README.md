@@ -31,6 +31,20 @@ it returns. No formatting, storage initialization or media migration.
 [Node-local backups](../../../apps/node-backup/README.md) cover selected Jellyfin
 data and books; large media trees are excluded.
 
+### December 2026 protected-workload maintenance scope
+
+For the authorized Ubuntu and Kubespray rollout, independently preserve and
+restore-check Authentik (including signing and recovery inputs), Obsidian notes
+and attachments, and Home Assistant (including secrets, registries and Zigbee
+coordinator/pairing state). Compare recovery points with current production and
+retain private escrow. Keep three-node quorum, identity, storage and system
+integrity checks. An unavailable disposable media mount or its dependent apps
+is not a gate for this rollout; report their actual state and prevent writes to
+an absent mount from falling through to the root filesystem. Do not delete PVCs,
+format disks or remove existing backups. If the mount cannot safely be restored,
+leave affected disposable services offline and record the exception. Verify the
+same Zigbee coordinator and protected application access after node-0 returns.
+
 From the repository root:
 
 ```bash
@@ -126,7 +140,7 @@ The private recovery Vault and guarded security operation maintain its valid
 UTC session cutoff. Full reconciliation and upgrades use the health and snapshot
 gates in the [inventory guide](../../../inventory/soycluster/README.md).
 
-Kubespray is pinned to upstream v2.31.0. Argo owns cert-manager v1.17.1; never
+Kubespray is pinned to upstream v2.32.0. Argo owns cert-manager v1.17.1; never
 re-enable the Kubespray addon because upstream deletes its namespace. The
 existing DNS autoscaler ConfigMap is retained. Future ConfigMap changes need
 an explicit operation; upstream does not reconcile the old fork's template.
@@ -141,7 +155,7 @@ stay unchanged. Preserve it without forcing attachment. Take the native etcd
 snapshot above and verify the laptop copy, then run full `cluster.yml` with the
 same inventory alone, without limits, tags or extra-vars files.
 
-Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.31.0/docs/operations/upgrades.md):
+Follow the [pinned upstream upgrade guide](https://github.com/kubernetes-sigs/kubespray/blob/v2.32.0/docs/operations/upgrades.md):
 
 1. Move one Kubespray tag at a time; never skip a minor release.
 2. Read its release notes and diff our `group_vars` against that tag's `inventory/sample`.
@@ -182,3 +196,124 @@ original filesystem UUIDs with `-e '{"ubuntu_repair_interrupted":true}'`.
 The play verifies the independent SSH listener, finishes package configuration
 while retaining local configuration files, and checks the kernel, initramfs and
 SSH configuration before reboot. Verify the boot and disk identities before readd.
+
+### Orphan snapshot attachment tickets
+
+A stale Longhorn `snapshot-controller` ticket can prevent detachment after its
+snapshot object has disappeared. Inspect the affected volume and snapshot
+history first. For one confirmed orphan during an authorized cordoned-node
+operation, run `release-orphan-snapshot-ticket.yml` with explicit
+`orphan_volume`, `orphan_ticket`, `orphan_target` and `orphan_apply=true`.
+The operation requires no CSI attachment, no matching snapshot, a sole ticket,
+and running RW replicas on both survivors. After a reset, it instead requires
+a stopped engine, inactive kubelet and containerd on the target, and running,
+previously healthy survivor replicas with no recorded failure. This does not
+prove current writes; verify recovery after release. It uses a resource-version test and
+removes only the specified ticket. Verify Longhorn detachment and workload
+recovery; it does not delete a volume, claim or snapshot.
+
+## CNPG preparation for the remaining December node hops
+
+The planned `cnpg-maintenance.yml` operation prepares node-1 or node-0 only
+after the preceding node's private acceptance evidence exists. Node-1 also
+requires the monitoring route to be restored; node-0 requires rotation
+reconciliation. The CNPG
+Barman plugin must be Ready on accepted node-2, and the operator must be Ready
+on a survivor and able to connect to the Barman Service. Before node-0
+maintenance the operator must also be on node-2. Merge and verify each
+separate placement change at its documented gate. The operation requires all three nodes and
+both production clusters healthy, one instance per node, two synchronous
+streaming standbys replayed through a fixed primary flush watermark, fresh completed scheduled backups, actual primary
+identity and a matching Ready RW endpoint. It also requires the Authentik and
+Immich applications and their Argo Applications healthy.
+
+The operator's `kubectl-cnpg` 1.27.0 archive must be present at
+`/dev/shm/cnpg-plugin-127/plugin.tar.gz`, with its binary at
+`/dev/shm/cnpg-plugin-127/kubectl-cnpg`. The operation verifies the pinned
+archive SHA-256 and compares the executable with the archive member before use.
+With the repository inventory and `node-2` accepted, inspect first:
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml \
+  playbooks/operations/nodes/cnpg-maintenance.yml \
+  -e cnpg_target=node-1 --check
+```
+
+Omit `--check` and add `-e cnpg_action=apply` only during the authorized
+maintenance sequence. The operation holds the shared live-maintenance lock,
+uses the native planned `promote` once for each cluster whose primary is on
+the target, and waits for a settled primary, matching RW endpoint, and two
+streaming replicas before continuing. A persistent issue marker precedes each
+native call. If the call's outcome is uncertain, inspect the native cluster
+and the issue marker; never remove it or repeat the request blindly. No
+switchover is requested when the primary already resides on a survivor.
+
+On success, the operation writes a private `node1-cnpg-ready` or
+`node0-cnpg-ready` JSON receipt. The node runner must call the same script with
+`check node-1` or `check node-0` **after acquiring the maintenance lock** and
+before drain. That read-only check expires the receipt after ten minutes and
+revalidates pod and controller UIDs, primary placement, endpoints, application
+health, quorum and backups. A stale receipt or any changed state stops the hop.
+The apply action can refresh a matching receipt only after all live gates pass
+and both primaries remain on survivors. This evidence does not
+replace the existing etcd, Longhorn, application and node acceptance gates.
+## Ubuntu 26.04 containerd AppArmor compatibility
+
+Containerd 2.3.5's generated enforced AppArmor profile does not allow its own
+stacked `//&unconfined` peers to exchange signals on Ubuntu 26.04. This can
+stall PostgreSQL recovery. The pinned baseline in this directory compiled
+byte-for-byte to the original node-2 kernel policy. The temporary preload adds
+only the upstream stacked-peer signal and ptrace rules; it preserves the
+remaining profile in enforce mode and leaves the kernel restriction enabled.
+
+After normal node removal, while the host is still reachable, install the
+preload with the normal inventory and privilege flags:
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml -u ubuntu -b \
+  playbooks/operations/nodes/containerd-apparmor-preload.yml \
+  -e target_node=node-1 -e apparmor_preload_action=install
+```
+
+The root-owned early-boot oneshot uses the pinned baseline even when Kubespray
+reset removed containerd. It is ordered after AppArmor and local filesystems
+and before containerd and kubelet. Installation enables it without starting it
+or restarting any runtime. It also removes the exact older ExecStartPost hook
+if present, avoiding competing preload mechanisms. On the real Ubuntu 26.04
+boot it installs or verifies the exact enforced policy and records the boot ID.
+Unexpected state fails without changing a different loaded policy.
+
+After reboot and host identity checks, but before stock rejoin, run the same
+play with `-e apparmor_preload_action=verify_boot`; it requires the current
+boot's proof, the enabled active unit, and the exact enforced patched policy.
+After stock rejoin, run `-e apparmor_preload_action=verify_runtime` to check
+the actual containerd and nerdctl binary digests and running runtime. Use
+`target_node=node-0` for the other host. The previously used
+`containerd-apparmor-compat.yml` can inspect or apply the in-place policy on a
+joined 26.04 host; its older `install` hook is superseded by the preload unit.
+Verify actual workloads exchange signals and recover after each node returns.
+
+Retain the root-only original baseline under
+`/var/lib/soyspray-apparmor-compat` for guarded rollback. Retire the temporary
+unit only after an independently verified runtime upgrade includes the upstream
+fix. [Containerd issue 14485](https://github.com/containerd/containerd/issues/14485)
+and [stacked-peer fix 14487](https://github.com/containerd/containerd/pull/14487)
+document the underlying regression and intended rules.
+
+If Argo reports Barman synced while its old maintenance selector and affinity
+remain stale, `barman-reconcile-placement.yml` compares the exact synced Git
+revision's Kustomize render with the live Deployment, then atomically removes
+only the old selector and installs the rendered affinity. Pass
+`barman_placement_uid` and `barman_placement_revision`, inspect with `--check`,
+and use `-e barman_placement_action=apply` under the maintenance lock. Verify
+rollout, operator-to-Barman connectivity, database replication and Argo health.
+
+After removing the temporary CNPG operator selector from Git, server-side apply
+may retain the old field while Argo reports the Application synced. The guarded
+`cnpg-clear-stale-selector.yml` operation checks the current root revision,
+chart, desired values, Deployment UID, exact selector and ready operator and
+Barman before atomically removing only that stale selector with a resourceVersion
+test. Pass `cnpg_selector_uid` and `cnpg_selector_revision`, inspect with
+`--check`, then use `-e cnpg_selector_action=apply` under the maintenance lock.
+Verify the rollout, operator-to-Barman connectivity, database replication and
+Argo health. An unexpected selector or changed object fails closed.

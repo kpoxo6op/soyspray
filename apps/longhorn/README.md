@@ -4,6 +4,13 @@ Distributed block storage system for Kubernetes. This setup is optimized for a
 resource-constrained cluster with three SSD-backed storage nodes and
 conservative resource limits.
 
+The chart installs Longhorn manager 1.11.3. Upstream supports upgrading from
+1.10.x on Kubernetes 1.34 or newer, but does not support downgrading after a
+successful upgrade. Verify protected recovery copies, source volume health and
+replica placement before promotion. Manager and engine upgrades are separate;
+keep existing engine versions until each volume's supported upgrade procedure
+and recovery checks are complete. Preserve the original drain policy.
+
 ## Configuration
 
 - New default StorageClass volumes use three replicas across the SSD-backed
@@ -34,6 +41,16 @@ Created from longhornctl output
 The worker SSD preparation playbook is
 `playbooks/operations/storage/prepare-longhorn-worker-ssd.yml`. It takes a
 stable `/dev/disk/by-id` path per host.
+
+## Rolling maintenance on the original disks
+
+During the in-place node upgrades, Longhorn permits a drain when a volume's
+last replica is already stopped. Before each drain, verify any sole stopped
+replica has an independent copy and every protected running volume has a
+healthy replica on a surviving node. Keep the original disks and update one
+node at a time. This policy applies across the cluster. Return the managed
+`node-drain-policy` value to `block-if-contains-last-replica` when rolling
+maintenance ends or before retiring a disk or node.
 
 ## Observe storage and backup state
 

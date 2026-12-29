@@ -3,11 +3,13 @@ kind: Kustomization
 
 helmCharts:
   - name: kube-prometheus-stack
-    version: 78.2.0
+    version: 95.0.0
     repo: https://prometheus-community.github.io/helm-charts
     releaseName: kube-prometheus-stack
     valuesFile: values.yaml
 
 resources:
+  - maintenance-prometheus.yaml
   - authentik-forward-auth.yaml
   - smartctl-exporter-daemonset.yaml
+

@@ -4,11 +4,12 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
 
+from tests.ansible_playbook import conditions_pass, load_playbook
+
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = yaml.safe_load((ROOT / "apps/bootstrap-secret-tasks.yml").read_text())
+TASKS = load_playbook(ROOT / "apps/bootstrap-secret-tasks.yml")
 
 
 @pytest.fixture(
@@ -42,7 +43,7 @@ def identity(request):
 
 def test_app_passes_secret_identity_to_shared_tasks(identity):
     app, name, key, input_name, namespace_file = identity
-    play = yaml.safe_load((ROOT / "apps" / app / "bootstrap.yml").read_text())[0]
+    play = load_playbook(ROOT / "apps" / app / "bootstrap.yml")[0]
     task = play["tasks"][0]
     assert task["ansible.builtin.import_tasks"] == "../bootstrap-secret-tasks.yml"
     args = task["vars"]
@@ -112,18 +113,14 @@ def test_shared_bootstrap_tasks_preserve_identity_and_create_only_missing_secret
         if "ansible.builtin.set_fact" in task:
             variables.update(templar.template(task["ansible.builtin.set_fact"]))
         if "ansible.builtin.assert" in task:
-            condition = Conditional(loader=loader)
-            condition.when = [task["ansible.builtin.assert"]["that"]]
-            if not condition.evaluate_conditional(
-                Templar(loader=loader, variables=variables), variables
-            ):
+            expressions = task["ansible.builtin.assert"]["that"]
+            if not conditions_pass(Templar(loader=loader, variables=variables), expressions):
                 passed = False
                 break
         if "when" not in task:
             continue
-        condition = Conditional(loader=loader)
-        condition.when = [task["when"]]
-        if not condition.evaluate_conditional(templar, variables):
+        expressions = task["when"]
+        if not conditions_pass(templar, expressions):
             continue
         if "kubernetes.core.k8s" in task:
             params = templar.template(task["kubernetes.core.k8s"])

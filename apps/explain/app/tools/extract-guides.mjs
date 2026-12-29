@@ -36,7 +36,7 @@ export async function extractGuides() {
   const pearl = buildTimeline().chapters.map((c) => ({
     id: c.id,
     title: c.title,
-    section: 'Stage 0',
+    section: 'Assembly',
     start: round(c.start),
     length: round(c.end - c.start),
     goal: c.goal,
@@ -65,8 +65,8 @@ export async function extractGuides() {
     },
     {
       slug: 'pearl',
-      title: 'Pearl, stage 0',
-      summary: 'Buy the kit, print the pod, learn to solder and float the first orb of the indoor helium camera robot.',
+      title: 'Pearl assembly',
+      summary: 'Build the indoor blimp step by step. Check the meter, fit the pod, trace the wiring and measure lift.',
       path: '/pearl/',
       store: 'pearl.stage0.done',
       link: 'id',
@@ -85,7 +85,17 @@ export async function extractGuides() {
       path: '/rsa/', store: 'explain.rsa.done', link: 'id', pacing: 'manual',
       chapters: frames.map(({ id, section, title }) => ({ id, section, title })),
     },
+    {
+      slug: 'prius', title: 'Prius remote start', summary: 'Check starter compatibility, simulate a parked start and build a separate 4G monitor.',
+      path: '/prius/', store: 'explain.prius.parked.done', link: 'id', pacing: 'manual',
+      chapters: JSON.parse(readFileSync(resolve(here, '../prius/chapters.json'), 'utf8')),
+    },
     await networkGuide(),
+    {
+      slug: 'fieldwork', title: 'Waste, Hygiene and Vulnerability Reduction', summary: 'Reclaim CPU for node maintenance and tighten permissions on a running domain monitor.',
+      path: '/fieldwork/', store: 'explain.fieldwork.done', link: 'id', pacing: 'manual',
+      chapters: JSON.parse(readFileSync(resolve(here, '../fieldwork/story.json'), 'utf8')).filter(scene => scene.phaseTitle || scene.id === 'brief').map(({id, phase, phaseTitle}) => ({id, title: phaseTitle || 'TL;DR', section: phase || 'Soyspray'})),
+    },
     {
       slug: "openshift", title: "OpenShift", summary: "Разбери работу кластера по шагам на одном примере.",
       path: "/openshift/", store: "explain.openshift.done", link: "id", pacing: "manual",
@@ -99,6 +109,7 @@ export async function extractGuides() {
         start: exhibits.slice(0,i).reduce((seconds, shape) => seconds + shape.length, 0), length: e.length,
       })),
     },
+    JSON.parse(readFileSync(resolve(here, '../balloons/guide.json'), 'utf8')),
   ];
 }
 

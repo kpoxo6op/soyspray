@@ -4,15 +4,16 @@ from pathlib import Path
 import pytest
 import yaml
 from ansible.parsing.dataloader import DataLoader
-from ansible.playbook.conditional import Conditional
 from ansible.template import Templar
+
+from tests.ansible_playbook import conditions_pass, load_playbook
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.mark.parametrize("case", ["ready", "missing", "wrong-type", "missing-key", "wrong-source"])
 def test_authentik_requires_the_native_tls_mirror_without_writing_certificates(case):
-    tasks = yaml.safe_load((ROOT / "apps/authentik/bootstrap/tasks/certificate.yml").read_text())
+    tasks = load_playbook(ROOT / "apps/authentik/bootstrap/tasks/certificate.yml")
     secret = {
         "type": "kubernetes.io/tls",
         "data": {"tls.crt": "synthetic", "tls.key": "synthetic"},
@@ -41,11 +42,10 @@ def test_authentik_requires_the_native_tls_mirror_without_writing_certificates(c
         assert task[modules[0]]["name"] == "prod-cert-tls"
         assert task["no_log"] is True
         loader = DataLoader()
-        condition = Conditional(loader=loader)
-        condition.when = task["until"]
-        assert condition.evaluate_conditional(
-            Templar(loader=loader, variables=variables), variables
-        ) == (case == "ready")
+        expressions = task["until"]
+        assert conditions_pass(Templar(loader=loader, variables=variables), expressions) == (
+            case == "ready"
+        )
 
 
 def test_native_certificate_allows_the_authentik_mirror_to_be_created():

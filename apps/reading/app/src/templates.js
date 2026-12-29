@@ -27,7 +27,8 @@ export function chapterPage(c,book,glossary,chapters,assets,T=strings.en) {
  const nav=(target,direction)=>target?`<a href="${base}${refOf(target)}/" rel="${direction===T.previous?'prev':'next'}"><span>${direction}</span>${target.part?`${target.part}.`:''}${target.chapter}. ${e(target.title)}</a>`:`<a href="${base}" rel="${direction===T.previous?'prev':'next'}"><span>${T.contents}</span>${e(book.author)}</a>`;
  const reverse=chapters.filter(x=>x.seeAlso.some(r=>r.ref===ref && r.relation==='source'));
  const body=`<p class="resume hint needs-js" hidden></p><header class="opening col"><span class="num" aria-hidden="true">${c.part?`${c.part}.`:''}${c.chapter}</span><h1><span class="vh">${e(citation(ref,book))}: </span>${e(c.title)}</h1><p class="src">${e(T.translatedBy(book.translator))}</p>${c.setting?`<p class="aside">${m(c.setting)}</p>`:''}</header><div class="text col"><p class="colhead oh">${e(T.first(book))}</p><p class="colhead mh">${e(T.second)}</p>${paragraphs('o')}<h2 class="plain-head" id="plain">${e(T.second)}</h2>${paragraphs('m')}</div>${figure(c.art,assets.art?.[`${book.id}/${ref}`])}
- ${section('h-point',T.point,`<p class="idea">${m(c.takeaway)}</p><p class="carry"><span class="sc">${T.carry}</span> ${m(c.carry)}</p>`)}
+ ${section('h-point',T.point,`<p class="idea">${m(c.takeaway)}</p>`)}
+ ${section('h-try',T.carry,`<p class="carry">${m(c.carry)}</p>`)}
  ${section('h-q',T.questions,`<ol class="q">${c.questions.map(q=>`<li><span>${m(q)}</span></li>`).join('')}</ol>`)}
  ${section('h-p',T.practice,c.exercises.map(x=>exercise(x,m,T)).join(''))}
  ${c.objection?section('h-push',T.pushBack,`<p class="aside">${m(c.objection.says)}</p><p class="aside">${m(c.objection.reply)}${c.objection.open?` ${m(c.objection.open)}`:''}</p>`):''}
@@ -40,7 +41,7 @@ export function chapterPage(c,book,glossary,chapters,assets,T=strings.en) {
 // Inert templates carry only the static content needed to render local notes.
 function catalog(book,chapters,T) {
  const m=s=>markup(s,{book,loaded:new Set(chapters.map(refOf)),ru:T.lang==='ru'});
- return `<div class="catalog" hidden>${chapters.map(c=>`<template data-chapter="${refOf(c)}" data-cite="${e(citation(refOf(c),book))}" data-work="${c.work}" data-total="${book.works.find(w=>w.id===c.work).chapters||book.works.find(w=>w.id===c.work).parts?.reduce((a,b)=>a+b,0)||chapters.filter(x=>x.work===c.work).length}"><h2><a href="${book.base}${refOf(c)}/">${e(citation(refOf(c),book))}: ${e(c.title)}</a></h2><p class="carry"><span class="sc">${T.carry}</span> ${m(c.carry)}</p><div class="exercise">${exercise(c.exercises[0],m,T)}</div>${c.sections.map(s=>`<p data-section="${s.n}">${e(plain(s.original))}</p>`).join('')}</template>`).join('')}</div>`;
+ return `<div class="catalog" hidden>${chapters.map(c=>`<template data-chapter="${refOf(c)}" data-cite="${e(citation(refOf(c),book))}" data-work="${c.work}" data-total="${book.works.find(w=>w.id===c.work).chapters||book.works.find(w=>w.id===c.work).parts?.reduce((a,b)=>a+b,0)||chapters.filter(x=>x.work===c.work).length}"><h2><a href="${book.base}${refOf(c)}/">${e(citation(refOf(c),book))}: ${e(c.title)}</a></h2><p class="carry"><strong>${T.carry}</strong><br>${m(c.carry)}</p><div class="exercise">${exercise(c.exercises[0],m,T)}</div>${c.sections.map(s=>`<p data-section="${s.n}">${e(plain(s.original))}</p>`).join('')}</template>`).join('')}</div>`;
 }
 export function otherPages({book,glossary,about,chapters,assets,T=strings.en}) {
  const pages={}, loaded=new Set(chapters.map(refOf)),m=s=>markup(s,{book,loaded,ru:T.lang==='ru'}), base=book.base, home=T.prefix+'/';

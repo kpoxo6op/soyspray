@@ -365,6 +365,8 @@ async def test_everyday_preserves_unmatched_open_transcript(engine, aioclient_mo
         ("Yeah.", "Turn on Peanut."),
         ("Fair enough, me know.", "Turn off Middle."),
         ("", "Turn off, Peanut."),
+        ("Fan of.", "Fan off."),
+        ("Fan power of.", "Fan power off."),
     ],
 )
 async def test_everyday_second_local_recognizer_rescues_a_misheard_command(
@@ -385,7 +387,12 @@ async def test_everyday_second_local_recognizer_rescues_a_misheard_command(
 
 @pytest.mark.parametrize(
     "heard,retried",
-    [("Turn on in it.", "Turn off Peanut."), ("Go", "Top off."), ("Talk one.", "Middle on.")],
+    [
+        ("Turn on in it.", "Turn off Peanut."),
+        ("Go", "Top off."),
+        ("Talk one.", "Middle on."),
+        ("Fan of.", "Fan on."),
+    ],
 )
 async def test_everyday_retry_never_supplies_unheard_polarity(
     engine, aioclient_mock, heard, retried
