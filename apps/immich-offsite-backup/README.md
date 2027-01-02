@@ -1,6 +1,9 @@
 # Immich offsite backup
 
-This Argo application runs Immich's paired database and original-file backup.
+This Argo application retains the suspended database and original-file backup.
+The AWS and home schedules are both off. A successful historical Job does
+not prove that its data still exists. Restoring the manifest alone cannot
+recover retired backups.
 The runtime scripts and recovery code live in `apps/immich-offsite-backup/manifests/runtime/` and
 `apps/immich/recovery/`; this directory owns the native Application package and
 its service account.
@@ -10,14 +13,14 @@ checks and `make diff APP=immich-offsite-backup` for a read-only live
 comparison. Use `make restore-check APP=immich` for the maintained isolated
 database and media restore. Merge changes to `main` for Argo delivery.
 
-The backup uses the existing private writer Secret and S3 repository. Restic
+The template references the private writer Secret and S3 repository. Restic
 owns retention. Preserve the database identity, archive identity, schedule,
 credentials, and `immich-library` claim. A completed upload is not restore
 proof; only the private restore-candidate and isolated restore evidence count.
 
 ## Parallel home pilot
 
-Argo runs `immich/immich-paired-backup-home` at minutes 07 and 37 UTC. Its template
+When enabled, `immich/immich-paired-backup-home` runs at minutes 07 and 37 UTC. Its template
 uses the production image digests and read-only library mount. PostgreSQL
 sessions default to read-only and verify the database, role and SELECT access
 before the paired dump. The Restic container uses only the home writer,
@@ -51,7 +54,6 @@ After a successful first point and an isolated home-only restore, promote
 `spec.suspend: false` in `manifests/home-pilot/paired-pilot.yaml` through Git
 to start the independent schedule at minutes 07 and 37 UTC. Check completed
 Jobs and restore-candidate age at the home destination. To pause, promote
-`suspend: true` there. An in-flight Job may finish. Both operations preserve
-the AWS schedule and the existing copies.
+`suspend: true` there. An in-flight Job may finish. Neither operation enables the AWS schedule.
 
-The first home point was verified on 2026-12-03 by closing and reopening the encrypted receiver and running the isolated application restore from an independent node. Keep the AWS schedule enabled during continuous local validation. The backup runs as a Kubernetes CronJob without a model or AI service.
+The first home point was verified on 2026-12-03 by closing and reopening the encrypted receiver and running the isolated application restore from an independent node. Recheck the receiver before enabling any scheduled writes.

@@ -18,6 +18,8 @@ spec:
             time() - max by (namespace, cronjob) (
               kube_cronjob_status_last_successful_time{namespace="immich", cronjob="immich-paired-backup"}
             ) > 36 * 60 * 60
+            unless on (namespace, cronjob)
+              kube_cronjob_spec_suspend{namespace="immich", cronjob="immich-paired-backup"} == 1
           for: 15m
           labels:
             severity: warning

@@ -43,7 +43,8 @@ spec:
     target: prefer-standby
   plugins:
     - name: barman-cloud.cloudnative-pg.io
-      isWALArchiver: true
+      enabled: false
+      isWALArchiver: false
       parameters:
         barmanObjectName: immich-offsite
         serverName: immich-db-a-post-ssd-20260506

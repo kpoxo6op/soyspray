@@ -3,6 +3,7 @@ kind: ScheduledBackup
 metadata:
   name: immich-db-daily-a
 spec:
+  suspend: true
   schedule: "0 47 4 * * *"
   backupOwnerReference: self
   method: plugin

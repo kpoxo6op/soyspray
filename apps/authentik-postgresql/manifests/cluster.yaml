@@ -39,7 +39,8 @@ spec:
     target: prefer-standby
   plugins:
     - name: barman-cloud.cloudnative-pg.io
-      isWALArchiver: true
+      enabled: false
+      isWALArchiver: false
       parameters:
         barmanObjectName: authentik-offsite
         serverName: authentik-postgresql
@@ -50,6 +51,7 @@ metadata:
   name: authentik-postgresql-daily
   namespace: authentik
 spec:
+  suspend: true
   schedule: "0 30 3 * * *"
   backupOwnerReference: self
   method: plugin

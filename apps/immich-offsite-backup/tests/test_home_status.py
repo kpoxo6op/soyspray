@@ -23,7 +23,6 @@ def jobs():
 
 def test_status_probes_only_see_their_node_aggregate(jobs):
     home = jobs["immich-paired-backup-home"]
-    assert jobs["immich-paired-backup"]["suspend"] is False
     for name, node, path in [
         ("feed", "node-0", "/var/lib/soyspray-home-feed/published.json"),
         ("restore", "node-1", "/var/lib/soyspray-home-executor-public/restore-status.json"),

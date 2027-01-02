@@ -35,11 +35,10 @@ The ObjectStores preserve the existing destinations and credential references:
 Each Secret uses the existing `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 and `AWS_REGION` keys. The ObjectStores omit `serverName`; the Cluster plugin
 configuration supplies each existing archive identity. Both
-`authentik/authentik-postgresql` and `postgresql/immich-db-a` now use
-`barman-cloud.cloudnative-pg.io`, without native `barmanObjectStore` backup
-configuration. Their application sources own the Cluster and ScheduledBackup
-settings. Preserve archive identities, credentials, schedules, retention and WAL
-when changing the operator or plugin. Use each database's README for completed
+`authentik/authentik-postgresql` and `postgresql/immich-db-a` retain the
+disabled plugin configuration and suspended daily schedules. Their application
+sources own these settings. Keep the writers off during operator upgrades.
+Existing ObjectStores and Backup records do not establish AWS coverage. Use each database's README for completed
 backup and isolated restore checks; healthy controllers alone are insufficient.
 
 Validate locally:
