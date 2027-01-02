@@ -1,0 +1,124 @@
+---
+- name: Reduce S3 scans and separate local capture from offsite uploads
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  vars:
+    kubeconfig_path: /etc/kubernetes/admin.conf
+    desired: "{{ lookup('file', playbook_dir ~ '/longhorn-jobs.yaml') | from_yaml_all | list }}"
+    previous:
+      critical-recent: {task: backup-force-create, retain: 48}
+      durable-small-daily: {task: backup-force-create, retain: 30}
+    target_interval: 12h0m0s
+  module_defaults:
+    kubernetes.core.k8s_info:
+      namespace: longhorn-system
+      kubeconfig: "{{ kubeconfig_path }}"
+    kubernetes.core.k8s_json_patch:
+      namespace: longhorn-system
+      kubeconfig: "{{ kubeconfig_path }}"
+  tasks:
+    - name: Read only the managed AWS target
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: BackupTarget
+        name: critical-s3
+      register: target
+
+    - name: Verify the protected and available backup destination
+      vars:
+        current: "{{ target.resources[0] }}"
+      ansible.builtin.assert:
+        that:
+          - target.resources | length == 1
+          - current.metadata.deletionTimestamp is not defined
+          - current.metadata.annotations['argocd.argoproj.io/sync-options'] == 'Prune=false,Delete=false'
+          - current.status.available
+          - current.spec.credentialSecret == 'longhorn-recovery-s3'
+          - current.spec.backupTargetURL is match('^s3://soyspray-recovery-au2-[0-9]{12}@ap-southeast-2/longhorn/$')
+          - current.spec.pollInterval in ['5m0s', target_interval]
+
+    - name: Check for active runs before changing job types
+      kubernetes.core.k8s_info:
+        api_version: batch/v1
+        kind: Job
+        label_selectors:
+          - recurring-job.longhorn.io in (critical-recent,critical-daily,durable-small-daily,durable-small-weekly)
+      register: jobs
+
+    - name: Require idle jobs and deliberate execution
+      ansible.builtin.assert:
+        that:
+          - >-
+            jobs.resources | selectattr('status.active', 'defined') |
+            selectattr('status.active', 'gt', 0) | list | length == 0
+          - ansible_check_mode or apply_schedules | default(false) | bool
+
+    - name: Read the four policy names without touching volumes
+      kubernetes.core.k8s_info:
+        api_version: longhorn.io/v1beta2
+        kind: RecurringJob
+        name: "{{ item.metadata.name }}"
+      loop: "{{ desired }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      register: policies
+
+    - name: Require either the previous policy or its exact replacement
+      vars:
+        policy_name: "{{ item.item.metadata.name }}"
+        spec: "{{ item.item.spec | combine({'parameters': {}}) }}"
+      ansible.builtin.assert:
+        that:
+          - item.resources | length == 1 or policy_name == 'durable-small-weekly'
+          - item.resources | length == 0 or item.resources[0].metadata.deletionTimestamp is not defined
+          - >-
+            item.resources | length == 0 or item.resources[0].spec == spec
+            or item.resources[0].spec == (spec | combine(previous.get(policy_name, {})))
+      loop: "{{ policies.results }}"
+      loop_control:
+        label: "{{ item.item.metadata.name }}"
+
+    - name: Establish the weekly upload before switching the daily source to snapshots
+      kubernetes.core.k8s:
+        state: present
+        kubeconfig: "{{ kubeconfig_path }}"
+        definition: "{{ item.item }}"
+      loop: "{{ policies.results }}"
+      loop_control:
+        label: "{{ item.item.metadata.name }}"
+      when:
+        - not ansible_check_mode
+        - item.item.metadata.name == 'durable-small-weekly'
+        - item.resources | length == 0
+
+    - name: Keep source names and cadence while moving frequent points to local snapshots
+      kubernetes.core.k8s_json_patch:
+        api_version: longhorn.io/v1beta2
+        kind: RecurringJob
+        name: "{{ item.item.metadata.name }}"
+        patch:
+          - {op: test, path: /metadata/uid, value: "{{ item.resources[0].metadata.uid }}"}
+          - {op: test, path: /spec, value: "{{ item.resources[0].spec }}"}
+          - {op: replace, path: /spec/task, value: "{{ item.item.spec.task }}"}
+          - {op: replace, path: /spec/retain, value: "{{ item.item.spec.retain }}"}
+      loop: "{{ policies.results }}"
+      loop_control:
+        label: "{{ item.item.metadata.name }}"
+      when:
+        - not ansible_check_mode
+        - item.item.metadata.name in previous
+        - item.resources[0].spec.task != item.item.spec.task
+
+    - name: Reduce full store discovery while retaining immediate per-volume updates
+      kubernetes.core.k8s_json_patch:
+        api_version: longhorn.io/v1beta2
+        kind: BackupTarget
+        name: critical-s3
+        patch:
+          - {op: test, path: /metadata/uid, value: "{{ target.resources[0].metadata.uid }}"}
+          - {op: test, path: /spec, value: "{{ target.resources[0].spec }}"}
+          - {op: replace, path: /spec/pollInterval, value: "{{ target_interval }}"}
+      when:
+        - not ansible_check_mode
+        - target.resources[0].spec.pollInterval != target_interval

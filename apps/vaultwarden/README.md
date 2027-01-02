@@ -40,8 +40,8 @@ With the standard inventory and privilege options from AGENTS.md, run
 first with `--check`. Keep the Vault password and a separate recovery copy outside
 the cluster. Restore the data volume and server keys before using restored access.
 
-The critical Longhorn policy keeps 48 recent backups every 30 minutes and 30 daily
-backups. Use the [isolated recovery procedure](../../playbooks/operations/recovery)
+Longhorn keeps two local half-hourly snapshots and 30 daily S3 backups.
+A site loss can cost a day of password changes. Use the [isolated recovery procedure](../../playbooks/operations/recovery)
 to check SQLite integrity, encrypted records and attachments, and restricted-record
 decryption. Human unlock and seven-day recovery-point proof remain separate checks.
 Run `make restore-check APP=vaultwarden` from a committed, pushed branch. It runs

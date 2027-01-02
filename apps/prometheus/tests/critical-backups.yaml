@@ -54,29 +54,29 @@ tests:
   - eval_time: 1h
     alertname: CriticalBackupInventoryMissing
     exp_alerts: []
-- name: Warn before the one-hour target and fail the target at exactly one hour
+- name: Warn on a missed daily upload and fail the target at 26 hours
   interval: 1m
   input_series:
   - series: soyspray_longhorn_volume_info{volume="v1",backup_target="s3",volume_uid="uid1",app_namespace="boys",pvc="boys-data",critical_group="enabled",pv_status="Bound",pod="first"}
-    values: 1+0x120
+    values: 1+0x1570
   - series: soyspray_longhorn_backup_snapshot_timestamp_seconds{volume="v1",backup_target="s3",state="Completed",progress="100",backup="good"}
-    values: 60+0x120
+    values: 60+0x1570
   promql_expr_test:
   - expr: soyspray:critical_backup_rpo_met
-    eval_time: 60m
+    eval_time: 1560m
     exp_samples:
     - labels: soyspray:critical_backup_rpo_met{volume="v1",backup_target="s3",volume_uid="uid1",app_namespace="boys",pvc="boys-data"}
       value: 1
   - expr: soyspray:critical_backup_rpo_met
-    eval_time: 61m
+    eval_time: 1561m
     exp_samples:
     - labels: soyspray:critical_backup_rpo_met{volume="v1",backup_target="s3",volume_uid="uid1",app_namespace="boys",pvc="boys-data"}
       value: 0
   alert_rule_test:
-  - eval_time: 50m
+  - eval_time: 1505m
     alertname: CriticalBackupGettingOld
     exp_alerts: []
-  - eval_time: 52m
+  - eval_time: 1507m
     alertname: CriticalBackupGettingOld
     exp_alerts:
     - exp_labels:
@@ -88,7 +88,7 @@ tests:
         severity: critical
       exp_annotations:
         summary: Critical backup is getting old
-        description: boys/boys-data has no successful snapshot from the last 45 minutes. Inspect Longhorn Backup records and the Longhorn UI.
+        description: boys/boys-data has no completed backup from the last 25 hours. Inspect Longhorn Backup records and the Longhorn UI.
 - name: Invalid or unavailable backups leave age and RPO unknown
   interval: 1m
   input_series:

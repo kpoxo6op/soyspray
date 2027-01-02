@@ -187,7 +187,7 @@
           spec:
             backupTargetURL: "s3://{{ recovery_bucket }}@{{ recovery_region }}/longhorn/"
             credentialSecret: "{{ recovery_secret }}"
-            pollInterval: 5m0s
+            pollInterval: 12h0m0s
 
     - name: Wait until Longhorn can use the store
       kubernetes.core.k8s_info:

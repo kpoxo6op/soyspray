@@ -18,7 +18,7 @@ def evaluate(expressions, variables):
     return conditions_pass(Templar(loader=loader, variables=variables), expressions)
 
 
-def test_explicit_groups_preserve_critical_retention_and_exclude_other_data():
+def test_explicit_groups_keep_only_small_claims_and_separate_snapshots_from_backups():
     claims = CONFIGURE["vars"]["recovery_claims"]
     critical = {(c["namespace"], c["claim"]) for c in claims if c["group"] == "critical"}
     assert critical == {
@@ -37,16 +37,26 @@ def test_explicit_groups_preserve_critical_retention_and_exclude_other_data():
     }
     assert not any(c["namespace"] in {"monitoring", "postgresql", "authentik"} for c in claims)
     policies = list(yaml.safe_load_all((RECOVERY / "longhorn-jobs.yaml").read_text()))
-    actual = {
-        p["metadata"]["name"]: (p["spec"]["groups"], p["spec"]["cron"], p["spec"]["retain"])
+    # Local readers select these snapshots by job label. They must not upload to S3.
+    sources = {
+        p["metadata"]["name"]: (p["spec"]["groups"], p["spec"]["cron"])
         for p in policies
+        if p["spec"]["task"] == "snapshot-force-create" and 2 <= p["spec"]["retain"] <= 3
     }
-    assert actual == {
-        "critical-recent": (["critical"], "*/30 * * * *", 48),
-        "critical-daily": (["critical"], "15 14 * * *", 30),
-        "durable-small-daily": (["durable-small"], "45 15 * * *", 30),
+    assert sources == {
+        "critical-recent": (["critical"], "*/30 * * * *"),
+        "durable-small-daily": (["durable-small"], "45 15 * * *"),
     }
-    assert all(p["spec"]["task"] == "backup-force-create" for p in policies)
+    backups = [
+        (p["spec"]["groups"], p["spec"]["cron"], p["spec"]["retain"])
+        for p in policies
+        if p["spec"]["task"] == "backup-force-create"
+    ]
+    assert sorted(backups) == [
+        (["critical"], "15 14 * * *", 30),
+        (["durable-small"], "45 16 * * 6", 4),
+    ]
+    assert len(policies) == len(sources) + len(backups)
 
 
 @pytest.mark.parametrize("claim", CONFIGURE["vars"]["recovery_claims"], ids=lambda c: c["app"])
@@ -84,7 +94,7 @@ def test_group_patch_preserves_volume_identity_and_is_retryable(claim):
 
 def daily_variables():
     template = {
-        "metadata": {"labels": {"recurring-job.longhorn.io": "durable-small-daily"}},
+        "metadata": {"labels": {"recurring-job.longhorn.io": "durable-small-weekly"}},
         "spec": {"containers": [{"name": "native-manager", "image": "installed-manager"}]},
     }
     cron = {

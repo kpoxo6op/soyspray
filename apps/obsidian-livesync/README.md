@@ -47,7 +47,7 @@ With the standard inventory and privilege options from AGENTS.md, run
 first with `--check`. Keep recovery keys outside the cluster. Restore data before
 starting clients against a replacement cluster.
 
-Longhorn keeps 48 recent backups every 30 minutes and 30 daily backups. Use the
+Longhorn keeps two local half-hourly snapshots and 30 daily S3 backups. Use the
 [isolated recovery operations](../../playbooks/operations/recovery) to
 start stock CouchDB on a scratch claim with archived configuration and credentials.
 Compare restored notes with the real local vault. Report attachment recovery as
