@@ -1,8 +1,9 @@
 # Node-local recovery backup
 
 This package creates a daily Restic snapshot from the durable node-local paths
-that were verified on `node-0`. The daily CronJob is enabled at 03:00 Auckland time after a real
-backup and isolated restore passed. It uses a tested immutable image digest.
+that were verified on `node-0`. The 03:00 Auckland CronJob is suspended. Its previous AWS history shares a
+Restic repository with the independent recovery-input service. Keep that
+service and its snapshots intact.
 
 The backup runs on `node-0` and reads these paths through read-only host mounts:
 
@@ -19,7 +20,9 @@ are never copied. The Python SQLite backup API writes a consistent shadow
 and writes `/work/reports/report.json`. A failed Restic command leaves a failed
 report and returns a non-zero status.
 
-Restic retains 30 daily snapshots, grouped by host.
+The original retention rule kept 30 daily snapshots, grouped by host.
+For the reduced AWS history, follow the [artwork retirement and restore
+procedure](../../playbooks/operations/recovery/README.md#remove-jellyfin-artwork).
 
 The backup does not include caches, transcodes, reproducible voice models,
 large media trees, or broad host configuration such as `/etc`. The two unique
