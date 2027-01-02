@@ -11,6 +11,37 @@ schedules are suspended. Both production WAL writers are disabled. Do not
 assume the old archives or a replacement home backup are available. Historical
 migration checks below describe how to qualify a replacement if one is wanted.
 
+## Retire discontinued S3 archives
+
+Use this one-time operation only for approved permanent loss of the production
+Immich and Authentik archive history. The home recovery procedures below do
+not establish that another copy exists. A completed Kubernetes Backup record
+cannot restore an object that has been removed.
+
+Check application reads, SQL replication and unchanged volume identities.
+Hold the maintenance lock. Use the operator SDK profile described below,
+an absolute Python path with boto3 supporting conditional deletes, and
+the production kubectl context. From the delivered revision run
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml --user ubuntu --become --become-user=root \
+  playbooks/operations/recovery/retire-bulk-s3.yml \
+  -e retirement_python="$sdk_python" --check
+```
+
+The play runs locally without privilege escalation. It checks the stopped
+writers, application health, S3 ownership, destination, versioning, pending
+uploads and 30 minutes of inactivity. Review the byte count, version and
+marker counts, and each prefix. Only the old database and media archives
+and the paired repository's snapshots, indexes and packs are in scope.
+Its config and keys remain. No other recovery path is selected.
+
+Replace `--check` with `-e retire_sha256="$reviewed_sha256"` to apply the
+same inventory. Deletion is permanent and batches are not atomic. On any
+failure, inspect the remaining versions before reviewing a fresh preview.
+Verify an empty preview, small backup recovery and application reads after
+execution. Do not resume a writer against a retired history.
+
 ## Recover from the Seagate on node-0
 
 The local destination shares the existing One Touch mounted at `/srv/media`.
