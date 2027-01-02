@@ -22,8 +22,15 @@ def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--snapshot", required=True)
     parser.add_argument("--profile", choices=("aws", "home-pilot"), default="aws")
+    parser.add_argument(
+        "--without-artwork",
+        action="store_true",
+        help="Verify a rewritten AWS snapshot without Jellyfin artwork",
+    )
     args = parser.parse_args()
     home = args.profile == "home-pilot"
+    if args.without_artwork and (home or not re.fullmatch("[0-9a-f]{64}", args.snapshot)):
+        parser.exit(2, "An artwork-free restore requires a full AWS snapshot ID.\n")
     if home and (
         socket.gethostname().split(".")[0] != "node-1"
         or not re.fullmatch("[0-9a-f]{64}", args.snapshot)
@@ -85,6 +92,23 @@ def run():
             flags = ["--no-lock", "--cacert", str(ca), "--no-cache"]
         env = {**os.environ, **credentials}
         binary = str(Path.home() / ".local/bin/restic")
+        if args.without_artwork:
+            selected = json.loads(
+                subprocess.check_output(
+                    [binary, "snapshots", "--json", args.snapshot],
+                    env=env,
+                    stderr=subprocess.PIPE,
+                    timeout=60,
+                )
+            )
+            if (
+                len(selected) != 1
+                or selected[0].get("id") != args.snapshot
+                or selected[0].get("hostname") != "soyspray-node-0"
+                or sorted(selected[0].get("tags", [])) != ["node-local", "rewrite"]
+                or not re.fullmatch("[0-9a-f]{64}", selected[0].get("original", ""))
+            ):
+                raise ValueError("Expected the compact node backup")
         if home:
             if not os.access(binary, os.X_OK):
                 binary = shutil.which("restic")
@@ -116,8 +140,13 @@ def run():
                 or "node-local" not in selected[0].get("tags", [])
             ):
                 raise ValueError("Unexpected home snapshot identity.")
-        with tempfile.TemporaryDirectory(dir=output) as temporary:
+        with tempfile.TemporaryDirectory(dir=None if args.without_artwork else output) as temporary:
             destination = Path(temporary)
+            if args.without_artwork:
+                env["RESTIC_CACHE_DIR"] = str(destination / "cache")
+                env["TMPDIR"] = temporary
+                destination = destination / "restore"
+                destination.mkdir()
             for command in (
                 ["check"],
                 [
@@ -142,10 +171,23 @@ def run():
             base = manifests[0].parent
             count = 0
             total = 0
+            if args.without_artwork:
+                if os.path.lexists(base / "jellyfin/metadata"):
+                    raise ValueError("Artwork unexpectedly present")
+                report["omitted_artwork"] = 0
             for item in manifest["files"]:
                 path = base / item["path"]
                 if not path.parent.resolve().is_relative_to(base.resolve()):
                     raise ValueError("Restored path escapes the snapshot")
+                if (
+                    args.without_artwork
+                    and item["type"] == "file"
+                    and path.is_relative_to(base / "jellyfin/metadata")
+                    and ".." not in path.parts
+                    and path.suffix.lower() in {".jpg", ".png", ".svg"}
+                ):
+                    report["omitted_artwork"] += 1
+                    continue
                 if item["type"] == "symlink":
                     if not path.is_symlink() or os.readlink(path) != item["target"]:
                         raise ValueError("Restored link differs")
@@ -158,6 +200,8 @@ def run():
                         raise ValueError("Restored file differs from the backup manifest")
                     count += 1
                     total += item["bytes"]
+            if args.without_artwork and not report["omitted_artwork"]:
+                raise ValueError("No omitted artwork in source manifest")
             db_path = base / "jellyfin/data/jellyfin.db"
             if not db_path.is_file() or not db_path.resolve().is_relative_to(base.resolve()):
                 raise ValueError("Restored Jellyfin database missing.")

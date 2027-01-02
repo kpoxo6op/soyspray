@@ -42,6 +42,31 @@ failure, inspect the remaining versions before reviewing a fresh preview.
 Verify an empty preview, small backup recovery and application reads after
 execution. Do not resume a writer against a retired history.
 
+## Remove Jellyfin artwork
+
+The AWS node writer is suspended. Its old snapshots share a repository with
+active recovery inputs. Never delete individual S3 objects from this store.
+Use the existing operator Vault, Restic 0.18.1 and maintenance lock away
+from the daily recovery-input run. With the standard inventory and privilege
+options, run `playbooks/operations/recovery/retire-artwork.yml --check`.
+Review the 30 sources and protected snapshot count. Replace `--check` with
+`-e artwork_step=stage -e artwork_review="$digest"`. This creates compact
+snapshots while retaining every original. Review the new digest and counts.
+
+Use `-e artwork_step=retire -e artwork_review="$staged_digest"` only for
+permanent loss of the artwork. This compares each pair, restores and verifies
+the latest compact snapshot, forgets the exact superseded IDs and prunes
+unreferenced data through Restic. Recheck the repository and the independent
+recovery-input restore. Stop on any discrepancy. Before retirement the
+originals remain usable. After removal the omitted artwork cannot be recovered
+from this store.
+
+The compact snapshots have both `node-local` and `rewrite` tags. The original
+checksum manifest still lists the omitted images. Use
+`soyspray-venv/bin/python apps/node-backup/restore.py --snapshot "$full_id" --without-artwork`
+to verify the remainder, including books, settings and the SQLite database.
+The default and home restore checks still require all files.
+
 ## Recover from the Seagate on node-0
 
 The local destination shares the existing One Touch mounted at `/srv/media`.

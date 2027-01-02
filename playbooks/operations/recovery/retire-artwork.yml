@@ -1,0 +1,28 @@
+---
+- name: Retire only the Jellyfin artwork in the stopped AWS history
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  vars:
+    artwork_action: "{{ 'inspect' if ansible_check_mode else artwork_step | default('') }}"
+  tasks:
+    - name: Require a preview or a reviewed repository state
+      ansible.builtin.assert:
+        that:
+          - ansible_check_mode or artwork_action in ['stage', 'retire']
+          - ansible_check_mode or artwork_review | default('') is match('^[0-9a-f]{64}$')
+
+    - name: Inspect, stage or verify and retire exact snapshot IDs through Restic
+      ansible.builtin.command:
+        chdir: "{{ playbook_dir }}/../../.."
+        argv: >-
+          {{ ['soyspray-venv/bin/python', '-m', 'playbooks.operations.recovery.retire_artwork',
+              artwork_action] + ([] if ansible_check_mode else ['--review', artwork_review]) }}
+      check_mode: false
+      register: artwork_result
+      changed_when: artwork_result.rc == 0 and not ansible_check_mode
+
+    - name: Report only aggregate results and the review digest
+      ansible.builtin.debug:
+        msg: "{{ artwork_result.stdout | from_json }}"
