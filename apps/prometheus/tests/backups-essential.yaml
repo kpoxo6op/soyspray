@@ -1,0 +1,19 @@
+rule_files: [backups-essential.yaml]
+evaluation_interval: 1m
+tests:
+  - name: An explicitly suspended paired backup stays quiet until it resumes
+    interval: 1m
+    input_series:
+      - series: 'kube_cronjob_status_last_successful_time{namespace="immich",cronjob="immich-paired-backup"}'
+        values: '60+0x2280'
+      - series: 'kube_cronjob_spec_suspend{namespace="immich",cronjob="immich-paired-backup"}'
+        values: '1+0x2220 0+0x59'
+    alert_rule_test:
+      - {eval_time: 37h, alertname: ImmichMediaBackupStale, exp_alerts: []}
+      - eval_time: 38h
+        alertname: ImmichMediaBackupStale
+        exp_alerts:
+          - exp_labels: {namespace: immich, cronjob: immich-paired-backup, severity: warning}
+            exp_annotations:
+              summary: "Media backup stale (immich-paired-backup)"
+              description: "Last successful CronJob run is older than 36h in namespace=immich."

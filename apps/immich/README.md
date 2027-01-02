@@ -6,11 +6,11 @@ when changing deployment ownership.
 
 ## Paired recovery backup
 
-The paired backup runs every 30 minutes through the existing
-`immich-offsite-backup` Application. It replaces the nightly media-only copy.
-Run `make restore-check APP=immich` for an isolated recovery check. The initial
-real source has zero assets, zero albums, and one user. Its ten historical files
-were restored and verified. The Seagate pilot checks one restored original through
+The AWS and home paired CronJobs are suspended. Production PostgreSQL also
+has no scheduled base backups or continuous WAL archive. Do not assume that a
+historical backup record still has a readable repository. Use
+`make restore-check APP=immich` only with an available recovery source.
+The Seagate pilot checks one restored original through
 the isolated application API, streaming it inside the test namespace and
 reporting only aggregate results. See the [home restore procedure](recovery/README.md#seagate-pilot).
 
@@ -26,7 +26,7 @@ ineligible even when Restic reports success. The snapshot time is the database
 dump start in UTC. The fixed hostname is `immich`; retention groups by hostname
 so changes to paths cannot create separate retention groups.
 
-The policy keeps 48 recent successful snapshots and 30 daily snapshots. Restic
+When enabled, the policy keeps 48 recent successful snapshots and 30 daily snapshots. Restic
 owns retention. Do not apply S3 object expiry to its repository. Retention failures
 fail the job but do not invalidate a complete, verified restore candidate.
 External libraries require explicit mounts and inclusion rules before this

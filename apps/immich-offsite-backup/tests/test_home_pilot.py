@@ -20,7 +20,7 @@ def test_parallel_writer_isolated_from_aws_and_keeps_paired_dump():
     }
     aws = jobs["immich-paired-backup"]
     home = jobs["immich-paired-backup-home"]
-    assert (aws["suspend"], aws["schedule"]) == (False, "*/30 * * * *")
+    assert aws["suspend"] is True
     # Suspension may be lifted by an explicit Git promotion.
     assert isinstance(home["suspend"], bool)
     assert (home["concurrencyPolicy"], home["schedule"]) == ("Forbid", "7,37 * * * *")

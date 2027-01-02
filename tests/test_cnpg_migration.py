@@ -31,9 +31,11 @@ def test_archive_switch_is_one_identity_guarded_patch():
     assert "before.resources[0].status.systemID == db.system_id" in guard
 
 
-def test_immich_preserves_archive_identity_and_daily_schedule():
+def test_immich_stops_both_writers_and_preserves_archive_identity():
     base = ROOT / "apps/immich/database/production"
     spec = yaml.safe_load((base / "cluster.yaml").read_text())["spec"]
+    assert spec["plugins"][0]["enabled"] is False
+    assert spec["plugins"][0]["isWALArchiver"] is False
     assert spec["plugins"][0]["parameters"] == {
         "barmanObjectName": "immich-offsite",
         "serverName": "immich-db-a-post-ssd-20260506",
@@ -41,6 +43,7 @@ def test_immich_preserves_archive_identity_and_daily_schedule():
     assert spec["postgresql"]["parameters"]["archive_timeout"] == "5min"
     assert spec["backup"] == {"target": "prefer-standby"}
     schedule = yaml.safe_load((base / "scheduledbackup.yaml").read_text())["spec"]
+    assert schedule["suspend"] is True
     assert schedule["method"] == "plugin"
     assert schedule["schedule"] == "0 47 4 * * *"
     assert schedule["target"] == "prefer-standby"
@@ -68,13 +71,15 @@ def test_immich_database_apps_are_direct_and_non_pruning():
         assert "automated" not in app["spec"]["syncPolicy"]
 
 
-def test_authentik_preserves_archive_and_replication():
+def test_authentik_stops_both_writers_and_preserves_replication():
     resources = list(
         yaml.safe_load_all((ROOT / "apps/authentik-postgresql/manifests/cluster.yaml").read_text())
     )
     cluster, schedule = resources
     assert cluster["spec"]["instances"] >= 2
     assert cluster["spec"]["imageName"] == "ghcr.io/cloudnative-pg/postgresql:17.5"
+    assert cluster["spec"]["plugins"][0]["enabled"] is False
+    assert cluster["spec"]["plugins"][0]["isWALArchiver"] is False
     assert cluster["spec"]["plugins"][0]["parameters"] == {
         "barmanObjectName": "authentik-offsite",
         "serverName": "authentik-postgresql",
@@ -82,6 +87,7 @@ def test_authentik_preserves_archive_and_replication():
     assert cluster["spec"]["backup"] == {"target": "prefer-standby"}
     assert cluster["spec"]["postgresql"]["parameters"]["archive_timeout"] == "270s"
     assert schedule["spec"]["schedule"] == "0 30 3 * * *"
+    assert schedule["spec"]["suspend"] is True
     assert schedule["spec"]["method"] == "plugin"
 
 

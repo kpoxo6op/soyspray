@@ -1,0 +1,89 @@
+---
+- name: Sync the approved Immich archive stop from main without pruning
+  hosts: kube_control_plane[0]
+  gather_facts: false
+  become: true
+  vars:
+    kubeconfig_path: /etc/kubernetes/admin.conf
+    application_name: immich-db-a-initdb
+    identity: "{{ (lookup('file', playbook_dir ~ '/migrate-cnpg-backup.yml') | from_yaml)[0].vars.cnpg_targets.immich }}"
+  tasks:
+    - name: Read the production database
+      kubernetes.core.k8s_info:
+        api_version: postgresql.cnpg.io/v1
+        kind: Cluster
+        namespace: postgresql
+        name: immich-db-a
+        kubeconfig: "{{ kubeconfig_path }}"
+      register: db
+
+    - name: Require the existing healthy replicated database
+      ansible.builtin.assert:
+        that:
+          - db.resources | length == 1
+          - db.resources[0].metadata.uid == identity.uid
+          - db.resources[0].status.systemID == identity.system_id
+          - db.resources[0].status.phase == 'Cluster in healthy state'
+          - db.resources[0].status.readyInstances == 3
+          - db.resources[0].spec.plugins | length == 1
+          - db.resources[0].spec.plugins[0].parameters.serverName == identity.server
+          - db.resources[0].spec.plugins[0].parameters.barmanObjectName == identity.store
+
+    - name: Read the manual Application
+      kubernetes.core.k8s_info:
+        api_version: argoproj.io/v1alpha1
+        kind: Application
+        namespace: argocd
+        name: "{{ application_name }}"
+        kubeconfig: "{{ kubeconfig_path }}"
+      register: app
+
+    - name: Require the reviewed main revision and no unrelated drift
+      vars:
+        current: "{{ app.resources[0] }}"
+      ansible.builtin.assert:
+        that:
+          - app.resources | length == 1
+          - current.metadata.deletionTimestamp is not defined
+          - current.operation is not defined
+          - current.spec.syncPolicy.automated is not defined
+          - current.spec.sources | length == 1
+          - current.spec.sources[0].repoURL == 'https://github.com/kpoxo6op/soyspray.git'
+          - current.spec.sources[0].targetRevision == 'main'
+          - current.spec.sources[0].path == 'apps/immich/database/production'
+          - current.spec.destination.namespace == 'postgresql'
+          - current.spec.destination.server == 'https://kubernetes.default.svc'
+          - reviewed_main | default('') is match('^[0-9a-f]{40}$')
+          - current.status.sync.revisions == [reviewed_main]
+          - current.status.sync.status in ['OutOfSync', 'Synced']
+          - current.status.health.status == 'Healthy'
+          - current.status.resources | length == 3
+          - >-
+            current.status.resources | rejectattr('status', 'equalto', 'Synced') |
+            map(attribute='name') | difference(['immich-db-a', 'immich-db-daily-a']) | length == 0
+
+    - name: Ask Argo to apply only the cluster and schedule at the reviewed revision
+      kubernetes.core.k8s_json_patch:
+        api_version: argoproj.io/v1alpha1
+        kind: Application
+        name: "{{ application_name }}"
+        namespace: argocd
+        kubeconfig: "{{ kubeconfig_path }}"
+        patch:
+          - op: test
+            path: /metadata/resourceVersion
+            value: "{{ app.resources[0].metadata.resourceVersion }}"
+          - op: add
+            path: /operation
+            value:
+              initiatedBy:
+                username: ansible
+              sync:
+                revisions: ["{{ reviewed_main }}"]
+                prune: false
+                resources:
+                  - {group: postgresql.cnpg.io, kind: Cluster, name: immich-db-a, namespace: postgresql}
+                  - {group: postgresql.cnpg.io, kind: ScheduledBackup, name: immich-db-daily-a, namespace: postgresql}
+      when:
+        - not ansible_check_mode
+        - app.resources[0].status.sync.status == 'OutOfSync'

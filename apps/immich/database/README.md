@@ -13,7 +13,7 @@ service alias. Argo CD owns both paths as direct, non-pruning Applications.
 `immich-db-a-rw.postgresql.svc.cluster.local`.
 
 The production database keeps its current PostgreSQL system identity, image,
-PVC, credentials, Barman archive server, and daily backup schedule. Do not
+PVC, credentials, and inactive Barman archive configuration. Do not
 rename or recreate these resources during recovery work.
 
 ## Normal checks
@@ -44,7 +44,22 @@ restores into a new namespace and a new database. It does not use this folder's
 historical A/B suffix or role overlays, and it does not cut production over to
 a restored database.
 
-The production archive writer uses Barman Cloud plugin v0.15.0 and archive
-server `immich-db-a-post-ssd-20260506`. Daily base backups run at 04:47 UTC,
-WAL archiving uses a five-minute timeout, and retention is owned by the backup
-repository. A schedule alone is not restore evidence.
+The daily ScheduledBackup is suspended and the Barman plugin and WAL archiver
+are disabled. No new AWS recovery points are expected. Old Backup objects can
+outlive their files. Do not use them as proof of recoverability. To resume,
+verify the destination, enable the plugin and WAL archiver, then re-enable the
+schedule and verify a fresh base backup and isolated recovery.
+
+For the manual archive stop, first verify that Authentik has finished rolling
+and that the only Immich differences are the disabled archiver and suspended
+schedule. From a reviewed merge on `main`, run the following in the repository
+environment with `reviewed_main` set to the inspected commit SHA.
+
+```sh
+ansible-playbook -i inventory/soycluster/hosts.yml --become --become-user=root --user ubuntu \
+  playbooks/operations/recovery/sync-immich-archive-stop.yml -e "reviewed_main=$reviewed_main" --check
+```
+
+Remove `--check` to request the non-pruning sync. Verify Argo sync and health,
+three ready instances, synchronous replication, application reads, an empty
+archive queue and a quiet destination before considering archive retirement.

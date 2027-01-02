@@ -4,7 +4,7 @@ This folder defines the paired backup CronJob for Immich. The
 existing `immich-offsite-backup` Application keeps its current identity and
 source path and includes this folder from its Kustomization.
 
-The CronJob runs every 30 minutes (`*/30 * * * *`). It uses `Forbid` concurrency
+The suspended CronJob is configured for a 30-minute interval (`*/30 * * * *`). It uses `Forbid` concurrency
 and runs three ordered stages:
 
 1. Copy `dump.sh`, `dump.sql`, and `backup.sh` from the pinned script bundle.
@@ -38,8 +38,9 @@ script image is the tested immutable digest recorded in `kustomization.yaml`.
 The library PVC is mounted read-only at `/usr/src/app/upload`, and required pod
 affinity keeps the job with the Immich server because the claim is RWO.
 
-The CronJob is not suspended and runs on its schedule. It has replaced the
-nightly media-only copy.
+Keep the AWS CronJob suspended. A future restart needs an explicitly
+approved destination, a usable Restic repository and a verified restore.
+A retired repository cannot be recreated by unsuspending the CronJob.
 
 ## Operator commands
 
