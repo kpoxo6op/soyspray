@@ -1,0 +1,31 @@
+---
+- name: Retire stopped bulk archives from a reviewed inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    retirement_reviewed: "{{ retire_sha256 | default('') }}"
+  tasks:
+    - name: Require an explicit plan or the reviewed content digest
+      ansible.builtin.assert:
+        that:
+          - retirement_python is defined
+          - retirement_python is match('^/')
+          - ansible_check_mode or retirement_reviewed is match('^[0-9a-f]{64}$')
+
+    - name: Inspect stopped writers and reconcile the exact retired object versions
+      ansible.builtin.command:
+        argv: >-
+          {{ [retirement_python, '-m', 'playbooks.operations.recovery.retire_bulk_s3']
+          + ([] if ansible_check_mode else ['--apply-reviewed-sha256', retirement_reviewed]) }}
+        chdir: "{{ playbook_dir }}/../../.."
+      check_mode: false
+      register: retirement
+      changed_when: >-
+        retirement.rc == 0 and not ansible_check_mode and
+        (retirement.stdout | from_json).objects_and_markers > 0
+
+    - name: Report counts without listing object names
+      ansible.builtin.debug:
+        msg: "{{ retirement.stdout | from_json }}"
