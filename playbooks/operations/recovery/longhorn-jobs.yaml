@@ -6,9 +6,9 @@ metadata:
 spec:
   name: critical-recent
   cron: '*/30 * * * *'
-  task: backup-force-create
+  task: snapshot-force-create
   groups: [critical]
-  retain: 48
+  retain: 2
   concurrency: 1
   labels:
     soyspray-policy: critical-recent
@@ -36,9 +36,24 @@ metadata:
 spec:
   name: durable-small-daily
   cron: '45 15 * * *'
-  task: backup-force-create
+  task: snapshot-force-create
   groups: [durable-small]
-  retain: 30
+  retain: 2
   concurrency: 1
   labels:
     soyspray-policy: durable-small-daily
+---
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: durable-small-weekly
+  namespace: longhorn-system
+spec:
+  name: durable-small-weekly
+  cron: '45 16 * * 6'
+  task: backup-force-create
+  groups: [durable-small]
+  retain: 4
+  concurrency: 1
+  labels:
+    soyspray-policy: durable-small-weekly

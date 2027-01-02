@@ -3,6 +3,14 @@
 Use these operations before changing ownership of durable applications. Keep
 the existing backup stores until the replacement has passed a real restore.
 
+## Current coverage
+
+AWS stores the small Longhorn backups, the CouchDB export and the encrypted
+recovery inputs. The paired Immich job and both production PostgreSQL backup
+schedules are suspended. Both production WAL writers are disabled. Do not
+assume the old archives or a replacement home backup are available. Historical
+migration checks below describe how to qualify a replacement if one is wanted.
+
 ## Recover from the Seagate on node-0
 
 The local destination shares the existing One Touch mounted at `/srv/media`.
@@ -220,18 +228,39 @@ ansible-playbook -i inventory/soycluster/hosts.yml \
   --vault-password-file ~/.config/soyspray/recovery/vault-password --check
 ```
 
-The `critical-recent` job runs every 30 minutes and retains 48 backups per
-volume. `critical-daily` runs at 14:15 UTC and retains 30 backups per volume.
-Both use Longhorn's `backup-force-create` task so a successful check can also
-be recorded when data has not changed. Native backup jobs retain the remote
-backups separately from their local snapshots. Keep
-`auto-cleanup-recurring-job-backup-snapshot` enabled.
+Longhorn makes frequent frozen snapshots locally and backs up selected
+small volumes to S3 less often. Deleting a remote recovery point can list
+the entire volume's block tree, even if the snapshot changed very little.
 
-The `durable-small-daily` job runs at 15:45 UTC and retains 30 backups. It covers
-Home Assistant configuration, Mosquitto, Zigbee2MQTT, BookLore configuration/data
-and MariaDB, Dispatcharr, active Jellyfin configuration, LazyLibrarian books and
-configuration, qBittorrent configuration, and persistent Redis data. These volumes
-keep three replicas. The operation preserves the critical schedules.
+| Group | Local source | S3 upload (UTC) |
+| --- | --- | --- |
+| Vaultwarden, Boys and Obsidian | `critical-recent` every 30 minutes, two snapshots | `critical-daily` at 14:15, 30 backups |
+| Small durable volumes | `durable-small-daily` at 15:45, two snapshots | `durable-small-weekly` Saturday at 16:45, four backups |
+
+The second group covers small application configuration, Redis, the BookLore
+database and books. Detached volumes can miss runs. Check the actual backup
+time on each active claim. Local snapshots share the production disks. The
+daily and weekly uploads set the offsite recovery intervals.
+
+Both cloud jobs use `backup-force-create`. Keep
+`auto-cleanup-recurring-job-backup-snapshot` enabled. Old S3 histories
+belonging to the former schedules remain in place and incur storage costs.
+The AWS target polls every 12 hours for external changes. Longhorn requests
+a per-volume update when it finishes an upload. Other targets keep their
+own intervals.
+
+To update an existing deployment, check all three critical backups, available
+snapshot slots and current volume identities first. From the merged revision,
+under the maintenance lock, run the standard inventory and privilege options
+with `playbooks/operations/recovery/longhorn-schedules.yml --check`. Once the
+weekly job and revised alerts have been reviewed, replace `--check` with
+`-e apply_schedules=true`. The operation checks for idle jobs, installs the
+weekly policy, switches the two frequent sources to snapshots and slows
+the AWS poller. It leaves the daily critical uploader, volumes, credentials
+and home target unchanged. Rerun to verify no changes. Inspect each next
+scheduled point and the alert rules separately. If rollback is needed,
+restore the previous policies and discovery interval through a reviewed
+change. Keep all backup data and use an explicit point for any coverage gap.
 
 No job uses the default group. Database operator volumes, the Immich library,
 monitoring data, the retired Jellyfin claim, and node-local media are not selected.
@@ -239,7 +268,7 @@ The Speech-to-Phrase and Piper volumes contain downloaded models and generated
 training output. Home Assistant stores the source configuration. Unique GI model
 and node-local file recovery need separate coverage; this policy does not prove it.
 
-Run the native daily job once after bootstrap to establish initial coverage. Give
+Run the native weekly uploader once after bootstrap to establish initial coverage. Give
 each deliberate run a new identifier; retries inspect the same Job:
 
 ```bash
@@ -250,7 +279,7 @@ ansible-playbook -i inventory/soycluster/hosts.yml \
 ```
 
 This uses Longhorn's generated CronJob template and its native retention policy.
-It requires the CronJob's owner UID to match the daily policy. A retry must match
+The historical command name now selects the weekly uploader. Its CronJob owner UID must match that policy. A retry must match
 the original template and identity. The completed Job expires after one day;
 Longhorn retains backup records and S3 objects under its own policy. Verify a
 completed backup for every selected claim in native Longhorn Backup records.
@@ -266,12 +295,12 @@ kubectl -n longhorn-system get backups
 kubectl -n longhorn-system get jobs
 ```
 
-The first scheduled run starts at the next half hour. A schedule alone is not
+Local capture and remote upload have separate schedules. A schedule alone is not
 recovery evidence. Require a completed backup for each volume, then perform an
 isolated restore. SQLite databases and their WAL files must be restored
 together and pass an integrity check. Measure the recovery point and elapsed
-restore time. Keep seven days of backup evidence before accepting the
-one-hour recovery-point target.
+restore time. The critical S3 age alert fires after 25 hours plus a five-minute hold.
+The offsite recovery target is under 26 hours. A local snapshot does not meet it.
 
 Before a data migration, also export the runtime secrets and configuration
 needed to use restored data into encrypted off-cluster inputs. A volume
@@ -282,7 +311,7 @@ stored in a Kubernetes Secret.
 
 Use `backup-now.yml` before a migration or restore exercise. It uses native
 Longhorn Snapshot and Backup resources. The identifier makes a retry refer to
-the same recovery point. Its retention belongs to `critical-recent`.
+the same recovery point. Its retention belongs to `critical-daily`.
 
 ```bash
 source soyspray-venv/bin/activate
@@ -497,10 +526,10 @@ merge, select `main`; this restores the existing automatic sync policy.
 After both writer migrations, merge the Prometheus metric change. Verify the
 Barman backup timestamp queries after Argo reconciles `main`.
 
-## Daily small-volume restore checks
+## Small-volume restore checks
 
 Run `python -m scripts.restore_durable` from the repository venv. The command runs
-one full preflight, then restores each declared daily small-volume backup in
+one full preflight, then restores each declared small-volume backup in
 sequence. It uses the existing isolated volume and guarded cleanup commands.
 It checks file readability, SQLite integrity and real table counts, JSON, XML,
 and book archives. MariaDB, PostgreSQL, Redis, and Mosquitto also use their pinned

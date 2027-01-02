@@ -32,15 +32,15 @@ spec:
             (soyspray:critical_backup_age_seconds >= bool 0)
             or (soyspray:critical_backup_expected * 0)
         - record: soyspray:critical_backup_rpo_met
-          expr: soyspray:critical_backup_age_seconds < bool 3600
+          expr: soyspray:critical_backup_age_seconds < bool 93600
         - alert: CriticalBackupGettingOld
-          expr: soyspray:critical_backup_age_seconds > 2700
+          expr: soyspray:critical_backup_age_seconds > 90000
           for: 5m
           labels:
             severity: critical
           annotations:
             summary: "Critical backup is getting old"
-            description: "{{ $labels.app_namespace }}/{{ $labels.pvc }} has no successful snapshot from the last 45 minutes. Inspect Longhorn Backup records and the Longhorn UI."
+            description: "{{ $labels.app_namespace }}/{{ $labels.pvc }} has no completed backup from the last 25 hours. Inspect Longhorn Backup records and the Longhorn UI."
         - alert: CriticalBackupEvidenceMissing
           expr: soyspray:critical_backup_observed == 0
           for: 5m

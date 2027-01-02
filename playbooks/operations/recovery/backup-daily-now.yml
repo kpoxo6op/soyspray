@@ -12,11 +12,11 @@
         that:
           - recovery_backup_id | default('') is match('^[a-z0-9][a-z0-9-]{0,23}$')
 
-    - name: Read the native daily policy and its generated CronJob
+    - name: Read the native weekly policy and its generated CronJob
       kubernetes.core.k8s_info:
         api_version: "{{ item.api }}"
         kind: "{{ item.kind }}"
-        name: durable-small-daily
+        name: durable-small-weekly
         namespace: longhorn-system
         kubeconfig: "{{ kubeconfig_path }}"
       loop:
@@ -31,7 +31,7 @@
           - recovery_daily.results[1].resources | length == 1
           - recovery_daily.results[0].resources[0].spec.task == 'backup-force-create'
           - recovery_daily.results[0].resources[0].spec.groups == ['durable-small']
-          - recovery_daily.results[0].resources[0].spec.retain == 30
+          - recovery_daily.results[0].resources[0].spec.retain == 4
           - >-
             recovery_daily.results[1].resources[0].metadata.ownerReferences
             | selectattr('kind', 'equalto', 'RecurringJob')
@@ -39,7 +39,7 @@
             | list | length == 1
           - >-
             recovery_daily.results[1].resources[0].spec.jobTemplate.spec.template.metadata.labels['recurring-job.longhorn.io']
-            == 'durable-small-daily'
+            == 'durable-small-weekly'
 
     - name: Read an existing run before creation
       kubernetes.core.k8s_info:
